@@ -61,6 +61,76 @@ for (const dev of [false, true]) {
     await assert.rejects(compile(),/Server-only dependency/)
   })
 
+  test(mode + ' bundles a package whose index reaches its own server.js', async t => {
+    const { dir, put, compile } = project(t, dev)
+    const pkg = 'node_modules/@demo/icons/'
+    put(pkg+'package.json', JSON.stringify({name:'@demo/icons',type:'module',exports:{'.':'./index.js','./rack':'./server.js'}}))
+    put(pkg+'index.js', `export { default as House } from './house.js'; export { default as Server } from './server.js'`)
+    put(pkg+'house.js', `export default 'house'`)
+    put(pkg+'server.js', `export default 'server'`)
+    const page = name => `
+      import { useState } from 'react'
+      ${name}
+      export default function Page() { const [n,set]=useState(0); return <button onClick={()=>set(n+1)}>{Icon}{n}</button> }
+    `
+    put('app/page.tsx', page(`import { House as Icon } from '@demo/icons'`))
+    await compile()
+    put('app/page.tsx', page(`import Icon from '@demo/icons/rack'`))
+    await assert.rejects(compile(), /Server-only dependency/)
+    put(pkg+'index.js', `export { default as House } from './house.server.js'`)
+    put(pkg+'house.server.js', `export default 'house'`)
+    put('app/page.tsx', page(`import { House as Icon } from '@demo/icons'`))
+    await assert.rejects(compile(), /belongs on the server/)
+    put(pkg+'server.json', '"private"')
+    put(pkg+'index.js', `export { default as House } from './server.json'`)
+    await assert.rejects(compile(), /belongs on the server/)
+    put(pkg+'.server/server.js', `export default 'private'`)
+    put(pkg+'index.js', `export { default as House } from './.server/server.js'`)
+    await assert.rejects(compile(), /belongs on the server/)
+    put('lib/server.js', `export default 'private'`)
+    symlinkSync('server.js', join(dir, 'lib/linked.js'))
+    put('app/page.tsx', page(`import Icon from '../lib/linked.js'`))
+    await assert.rejects(compile(), /belongs on the server/)
+  })
+
+  test(mode + ' checks every app import of a package server.js, even when the package uses it too', async t => {
+    const { dir, put, compile } = project(t, dev)
+    put('node_modules/icons/package.json', JSON.stringify({ main:'server.js' }))
+    put('node_modules/icons/server.js', `export default 'server icon'`)
+    put('node_modules/icons/index.js', `export { default } from './server.js'`)
+    put('package.json', JSON.stringify({ browser:{ './lib/view.js':'./node_modules/icons/server.js' } }))
+    put('lib/view.js', `export default 'view'`)
+    symlinkSync('../node_modules/icons/server.js', join(dir, 'lib/linked.js'))
+    const page = path => `
+      import Icon from 'icons/index.js'
+      import Other from '${path}'
+      export default function Page() { return <button onClick={()=>{}}>{Icon}{Other}</button> }
+    `
+    for (const path of ['../lib/linked.js', '../lib/linked.js?icon', '../node_modules/icons', '../lib/view.js']) {
+      put('app/page.tsx', page(path))
+      await assert.rejects(compile(), /Server-only dependency.*app\/page\.tsx.*icons\/server\.js\. Move/, path)
+    }
+    put('app/page.tsx', page('icons/index.js'))
+    await compile()
+  })
+
+  test(mode + ' rejects re-exports of server scripts from other packages', async t => {
+    const { put, compile } = project(t, dev)
+    put('app/page.tsx', `
+      import { invalidate } from '@demo/shared'
+      export default function Page() { return <button onClick={invalidate}>Refresh</button> }
+    `)
+    const pkg = 'node_modules/@demo/shared/'
+    put('node_modules/@demo/framework/package.json', JSON.stringify({ exports:{ './server':'./src/server.mjs' } }))
+    put('node_modules/@demo/framework/src/server.mjs', 'export function invalidate() {}')
+    put(pkg+'index.js', `export { invalidate } from '@demo/framework/server'`)
+    await assert.rejects(compile(), /Server-only dependency.*shared\/index\.js.*framework\/src\/server\.mjs/)
+
+    put(pkg+'node_modules/helper/server.cjs', 'exports.invalidate = () => {}')
+    put(pkg+'index.js', `export { invalidate } from 'helper/server.cjs'`)
+    await assert.rejects(compile(), /Server-only dependency.*helper\/server\.cjs/)
+  })
+
   test(mode + ' resolves package styles and CSS modules with the same exports on both sides', async t => {
     const { out, put, compile } = project(t, dev)
     const pkg = 'node_modules/@demo/theme/'
