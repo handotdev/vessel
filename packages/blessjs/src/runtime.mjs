@@ -32,9 +32,10 @@ const skipped = new Set(['connection', 'keep-alive', 'transfer-encoding', 'conte
 const invalidation = Symbol.for('bless.invalidate')
 const compress = compressionBudget()
 
+const siteOrigin = (req, configured) => configured?.origin ?? 'http://' + (req.headers.host ?? 'localhost')
+
 function toRequest(req, signal, configured, route, body) {
-  const origin = configured?.origin ?? 'http://' + (req.headers.host ?? 'localhost')
-  const url = origin + req.url
+  const url = siteOrigin(req, configured) + req.url
   const pageRead = route.kind === 'page' && (req.method === 'GET' || req.method === 'HEAD')
   if ((pageRead && (!route.loader || (route.omitRequest === true && !route.stream && !route.seconds))) ||
       (route.kind === 'api' && req.method === 'GET' && route.omitGetRequest === true)) {
@@ -161,6 +162,19 @@ async function pageFailure(app, req, res, status, changes, hint, issues) {
   } catch {
     return fallback()
   } finally { manifest.memory?.end() }
+}
+
+// A fetch cannot follow a redirect to a site that blocks cross-origin requests.
+// Send the URL as data so the browser opens it as a document.
+function documentRedirect(req, res, location) {
+  res.setHeader('X-Bless-Redirect', '1')
+  return json(req, res, 200, { redirect: location })
+}
+
+function leavesOrigin(req, location, configured) {
+  const base = new URL(siteOrigin(req, configured))
+  const target = URL.parse(location, base)
+  return target !== null && target.origin !== base.origin
 }
 
 // Node keeps only the first Host in req.headers. Scan the original names
@@ -327,14 +341,9 @@ async function handle(req, res, current, engine, signal, changes, observation, d
   if (app.routing) {
     const redirect = routeRedirect(app.routing, req.url, path)
     if (redirect) {
-      // A cross-origin fetch redirect may be blocked by CORS. Hand the URL
-      // to the browser for a full document navigation in that case.
       res.setHeader('Cache-Control', 'no-store')
       res.setHeader('Vary', 'Accept')
-      if (req.method === 'GET' && navigation(req)) {
-        res.setHeader('X-Bless-Redirect', '1')
-        return json(req, res, 200, { redirect: redirect.location })
-      }
+      if (req.method === 'GET' && navigation(req)) return documentRedirect(req, res, redirect.location)
       res.writeHead(redirect.status, { Location: redirect.location })
       return res.end()
     }
@@ -608,6 +617,14 @@ async function handle(req, res, current, engine, signal, changes, observation, d
       if (route.kind === 'api') {
         stopped(status)
         return await webResponse(req, res, error, record, observation.progress)
+      }
+      const location = [301, 302, 303, 307, 308].includes(status) && error.headers.get('location')
+      if (location && navigation(req) && leavesOrigin(req, location, app.origin)) {
+        record(status)
+        const cookies = error.headers.getSetCookie()
+        if (cookies.length) res.setHeader('Set-Cookie', cookies)
+        res.setHeader('Cache-Control', 'no-store')
+        return documentRedirect(req, res, location)
       }
       outgoing(res, error.headers)
       if (status >= 300 && status < 400 && error.headers.has('location')) {

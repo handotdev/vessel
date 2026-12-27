@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { createServer } from 'node:http'
 import { dirname, join } from 'node:path'
 import { chromium } from 'playwright'
-import { command, json, root, serve, text, watchErrors } from './support.mjs'
+import { build, command, json, root, serve, text, watchErrors } from './support.mjs'
 
 function fixture(dir) {
   function put(file, body) {
@@ -26,6 +26,7 @@ function fixture(dir) {
         <Link href="/missing">Missing</Link>
         <Link href="/docs/broken">Broken</Link>
         <Link href="/old/new/path?q=1">Old guide</Link>
+        <Link href="/docs/partner">Partner</Link>
       </nav>{children}</main>
     }
   `)
@@ -44,6 +45,8 @@ function fixture(dir) {
     export function generateStaticParams() { return [{ parts: ['café', 'start'] }] }
     export function load({params}: LoadContext<never, 'parts'>) {
       if (params.parts[0] === 'broken') throw Error('private loader error')
+      if (params.parts[0] === 'partner')
+        throw new Response(null, { status: 303, headers: { location: 'https://partner.example/start' } })
       return params.parts.join(' / ')
     }
     export default function Guide({data}: PageProps<typeof load>) { return <h1 id="intro">{data}</h1> }
@@ -147,6 +150,12 @@ async function checkServer(browser, dir) {
     await heading(page, 'new / path')
     await ready(page)
     assert.equal(page.url(), server.url + '/docs/new/path?q=1#intro')
+    await page.route('https://partner.example/start', route => route.fulfill({
+      contentType: 'text/html', body: '<h1>Partner site</h1>'
+    }))
+    await click(page, 'Partner')
+    await heading(page, 'Partner site')
+    assert.equal(page.url(), 'https://partner.example/start')
     assert.deepEqual(errors.filter(message => !message.includes('expected client render failure')), [])
     await page.close()
   } finally { await server.stop() }
@@ -216,6 +225,50 @@ async function checkScroll(browser, dir) {
   } finally { await server.stop() }
 }
 
+// Pages with an action cannot be exported, so add this one after the export.
+function checkoutPage(dir) {
+  mkdirSync(join(dir, 'app/checkout'))
+  writeFileSync(join(dir, 'app/checkout/page.tsx'), `
+    import type { LoadContext, PageProps } from 'blessjs'
+    export function load({request}: LoadContext) {
+      if (!request.headers.get('cookie')?.includes('order=ready')) return null
+      throw new Response(null, { status: 303, headers: {
+        location: 'https://partner.example/pay', 'set-cookie': 'order=; Path=/; Max-Age=0'
+      } })
+    }
+    export function action() {
+      return new Response(null, { status: 303, headers: { location: '/checkout', 'set-cookie': 'order=ready; Path=/' } })
+    }
+    export default function Checkout({pending}: PageProps<typeof load, typeof action>) {
+      return <><h1>Checkout</h1><form method="post"><button disabled={pending}>Pay</button></form></>
+    }
+  `)
+}
+
+async function checkFormRedirect(browser, dir) {
+  const server = await serve(dir, { engine: 'node' })
+  try {
+    const page = await browser.newPage()
+    page.setDefaultTimeout(7000)
+    await page.route('https://partner.example/pay', route => route.fulfill({
+      contentType: 'text/html', body: '<h1>Partner payment</h1>'
+    }))
+    await page.goto(server.url)
+    await page.goto(server.url + '/checkout')
+    await ready(page)
+    const [post] = await Promise.all([
+      page.waitForRequest(req => req.method() === 'POST'),
+      page.getByRole('button', { name: 'Pay' }).click()
+    ])
+    assert.equal(post.resourceType(), 'fetch')
+    await heading(page, 'Partner payment')
+    // Back would redirect again if the loader had not cleared the cookie.
+    await page.goBack()
+    await heading(page, 'Checkout')
+    await page.close()
+  } finally { await server.stop() }
+}
+
 async function checkStatic(browser, dist) {
   // Serve exported bytes only. There is no JSON navigation endpoint.
   const files = new Set(readdirSync(dist, { recursive: true, withFileTypes: true })
@@ -264,6 +317,9 @@ try {
   await checkServer(browser, dir)
   await checkScroll(browser, dir)
   await checkStatic(browser, join(dir, 'dist'))
+  checkoutPage(dir)
+  build(dir)
+  await checkFormRedirect(browser, dir)
   console.log('Verified server navigation, custom error recovery, redirects, scroll restoration and hydrated static links')
 } finally {
   await browser?.close()
