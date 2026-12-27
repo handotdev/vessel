@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { Agent, get as httpGet, request as httpRequest } from 'node:http'
+import { createConnection } from 'node:net'
 import { dirname, join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { build, cli, eventually, root, serve } from './support.mjs'
@@ -94,6 +95,22 @@ async function firstWave() {
   }
 }
 
+// Send the exact wire size, including the request line and final CRLF.
+async function traceHeaderLimit(url) {
+  const { hostname, port } = new URL(url)
+  const head = 'TRACE / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nX-Test: '
+  for (const size of [16384,16385]) {
+    const socket = createConnection({host:hostname,port:Number(port),signal:AbortSignal.timeout(5000)})
+    socket.write(head + 'a'.repeat(size - head.length - 4) + '\r\n\r\n')
+    let reply = ''
+    for await (const chunk of socket) reply += chunk
+    if (size === 16384) {
+      assert.match(reply,/^HTTP\/1\.1 405 /)
+      assert.match(reply,/^Allow: GET, HEAD\r?$/im)
+    } else assert.match(reply,/^HTTP\/1\.1 431 /)
+  }
+}
+
 async function trace() {
   const routes = [
     ['/',405,'GET, HEAD'],
@@ -104,6 +121,7 @@ async function trace() {
   for (const engine of ['blood','node']) for (const mode of ['start','dev']) {
     const server = await serve(app,{engine,mode,bin:binary})
     try {
+      if (engine === 'blood' && mode === 'start') await traceHeaderLimit(server.url)
       const cases = mode === 'dev' ? [...routes, ['/_bless/dev',405,'GET']] : routes
       for (const [path,status,allow] of cases) {
         const [res] = await once(httpRequest(server.url+path,

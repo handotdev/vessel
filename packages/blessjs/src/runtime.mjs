@@ -228,7 +228,10 @@ export function startRuntime({ directory, manifest, engine, changes, metadata = 
   const shutdown = shutdownScope()
   let active = 0
   const requestTimeout = Math.max(10000, limits.requestMs + 1000)
-  const server = createServer({ maxHeaderSize: 16384, headersTimeout: 10000, requestTimeout,
+  // Blood enforces 16 KiB on the wire. Its private socket also carries the
+  // route ID (up to 128 bytes), timings, flags and normalized framing.
+  const maxHeaderSize = 16384 + (engine === 'blood' ? 512 : 0)
+  const server = createServer({ maxHeaderSize, headersTimeout: 10000, requestTimeout,
     keepAliveTimeout: 5000, connectionsCheckingInterval: 1000 }, (req, res) => {
     res.setHeader('X-Bless-Engine', engine)
     res.setHeader('X-Content-Type-Options', 'nosniff')
