@@ -8,7 +8,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rename
 import { Agent, get as httpGet, request as httpRequest } from 'node:http'
 import { dirname, join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
-import { build, cli, eventually, root } from './support.mjs'
+import { build, cli, eventually, root, serve } from './support.mjs'
 import { testSDK } from './test-sdk.mjs'
 
 mkdirSync(join(root,'.work'),{recursive:true})
@@ -92,6 +92,26 @@ async function firstWave() {
     for (const agent of clients) agent.destroy()
     assert.deepEqual(await server.stop(),[0,null],server.logs())
   }
+}
+
+async function trace() {
+  for (const engine of ['blood','node']) {
+    const server = await serve(app,{engine,bin:binary})
+    try {
+      for (const [path,status,allow] of [
+        ['/',405,'GET, HEAD'],
+        ['/identity',405,'GET, POST, HEAD, OPTIONS'],
+        ['/native.txt',405,'GET, HEAD'],
+        ['/missing',404,undefined]
+      ]) {
+        const [res] = await once(httpRequest(server.url+path,
+          {method:'TRACE',signal:AbortSignal.timeout(5000)}).end(),'response')
+        res.resume()
+        assert.deepEqual([res.statusCode,res.headers.allow],[status,allow],engine+' '+path)
+      }
+    } finally { await server.stop() }
+  }
+  console.log('TRACE listed the exact methods of a page, an API route and a file on both engines')
 }
 
 async function stopped(pid) {
@@ -260,6 +280,7 @@ try {
   `)
   writeFileSync(join(app,'public/native.txt'), token)
   build(app,process.env,binary)
+  await trace()
   await firstWave()
   const fallback = await launch({legacy:true})
   try {

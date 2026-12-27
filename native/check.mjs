@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
-import { createServer } from 'node:http'
+import { createServer, request as rawRequest } from 'node:http'
 import { createInterface } from 'node:readline'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -24,6 +24,7 @@ const renderer = createServer(async (req, res) => {
   res.setHeader('X-Bless-Engine', 'blood')
   res.setHeader('Set-Cookie', ['a=b; HttpOnly', 'c=d; Path=/'])
   res.setHeader('X-ID', route)
+  if (req.method === 'TRACE') { res.writeHead(405, { Allow: 'GET, HEAD' }).end(); return }
   if (req.url === '/?stream') {
     res.write('first')
     await wait(100)
@@ -77,6 +78,9 @@ try {
   assert.equal((await request('/records//')).status, 400)
   assert.equal((await request('/missing')).status, 404)
   assert.equal(metrics.calls, 3)
+  const [trace] = await once(rawRequest(origin + '/records/new', { method: 'TRACE' }).end(), 'response')
+  trace.resume()
+  assert.deepEqual([trace.statusCode, trace.headers['x-id'], trace.headers.allow], [405, 'r1', 'GET, HEAD'])
   assert.equal((await request('/', { method: 'HEAD' })).status, 200)
   assert.equal((await request('/?empty')).status, 204)
   const stream = (await request('/?stream')).body.getReader()

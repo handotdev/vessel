@@ -430,7 +430,7 @@ async function handle(req, res, current, engine, signal, changes, observation, d
       incoming = toRequest(req, signal, app.origin, route)
     } else {
       [components, incoming] = await Promise.all([
-        components, receiveRequest(req, signal, app.origin, route, observation.bodyBytes)
+        components, req.method === 'TRACE' ? undefined : receiveRequest(req, signal, app.origin, route, observation.bodyBytes)
       ])
     }
     let request = incoming

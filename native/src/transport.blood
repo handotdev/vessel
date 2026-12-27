@@ -186,6 +186,18 @@ pub fn refuse(mut c: Connection, status: u16) {
     c.sent = 0
 }
 
+priv fn route_head(bytes: [u8], routes: Routes, mut send: std.bytes.Bytes) -> RequestHead fails { Refusal } {
+    if !std.bytes.starts_with(bytes, "TRACE ") { return request_head(bytes, routes, mut send)? }
+    let head = std.bytes.Bytes.new()
+    head.push_str("OPTIONS")
+    head.push_bytes(bytes[5..bytes.len])
+    let forward = std.bytes.Bytes.new()
+    let req = request_head(head, routes, mut forward)?
+    send.push_str("TRACE")
+    send.push_bytes(forward.view_range(7, forward.len()))
+    req
+}
+
 priv fn begin_request(mut runtime: Runtime, mut c: Connection)
         needs { std.sys.Fs, std.sys.Clock } fails { Refusal } {
     let n = c.inbuf.len()
@@ -198,7 +210,7 @@ priv fn begin_request(mut runtime: Runtime, mut c: Connection)
     let before = std.sys.Clock.now()
     let current = try { refresh(mut runtime)?; true } catch { std.sys.IoError { .. } => false }
     if !current { fail Refusal { status: 503 } }
-    c.request = request_head(c.inbuf.view_range(0, end), runtime.routes, mut c.to_node)?
+    c.request = route_head(c.inbuf.view_range(0, end), runtime.routes, mut c.to_node)?
     c.route_ns = std.sys.Clock.now() - before
     let handled = direct(runtime.routes, mut c, end)
     c.inbuf.consume(end)
