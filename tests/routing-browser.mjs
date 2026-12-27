@@ -20,14 +20,18 @@ function fixture(dir) {
     import { Link } from 'blessjs'
     import './base.css'
     export default function Layout({children}: {children: React.ReactNode}) {
-      return <main><nav>
+      return <><header><p role="alert">Offline</p><h1>Field notes</h1></header><main><nav>
         <Link href="/">Home</Link>
         <Link href="/docs/caf%C3%A9/start">Guide</Link>
+        <Link href="/search">Search</Link>
+        <Link href="/order">Order</Link>
+        <Link href="/send">Send</Link>
+        <Link href="/about">About</Link>
         <Link href="/missing">Missing</Link>
         <Link href="/docs/broken">Broken</Link>
         <Link href="/old/new/path?q=1">Old guide</Link>
         <Link href="/docs/partner">Partner</Link>
-      </nav>{children}</main>
+      </nav>{children}</main></>
     }
   `)
   put('app/base.css', 'h1 { color: rgb(16, 16, 16) } main { min-height: 3000px }')
@@ -38,6 +42,18 @@ function fixture(dir) {
       if (failed) throw Error('expected client render failure')
       return <><h1>Welcome</h1><button onClick={() => setFailed(true)}>Crash</button></>
     }
+  `)
+  put('app/search/page.tsx', `
+    export default function Search() { return <><div data-focus contentEditable suppressContentEditableWarning>Query</div><button>Go</button></> }
+  `)
+  put('app/send/page.tsx', `
+    export default function Send() { return <button data-focus disabled>Send now</button> }
+  `)
+  put('app/order/page.tsx', `
+    export default function Order() { return <><p role="alert">Payment failed</p><h1>Order</h1></> }
+  `)
+  put('app/about/page.tsx', `
+    export default function About() { return <h2>About</h2> }
   `)
   put('app/docs/[...parts]/page.tsx', `
     import type { LoadContext, PageProps } from 'blessjs'
@@ -74,6 +90,7 @@ async function checkServer(browser, dir) {
     page.on('request', req => { if (req.resourceType() === 'document') documents.push(req.url()) })
     await page.goto(server.url)
     await ready(page)
+    assert.equal(await page.title(), 'Welcome')
     async function visit(link, path, title, status) {
       const [response] = await Promise.all([
         page.waitForResponse(res => res.url() === server.url + path && res.request().resourceType() === 'fetch'),
@@ -82,6 +99,8 @@ async function checkServer(browser, dir) {
       assert.equal(response.status(), status)
       assert.doesNotMatch(await response.text(), /private loader error/)
       await heading(page, title)
+      assert.ok(await page.locator('main h1').evaluate(el => el === document.activeElement))
+      assert.equal(await page.title(), title)
       assert.equal(page.url(), server.url + path)
     }
     // The loader fails before the predicted Guide script finishes. The
@@ -92,7 +111,7 @@ async function checkServer(browser, dir) {
     assert.equal(map.find(item => item.pattern === '/').css, undefined, 'omit common layout styles')
     const css = guide.browser.css.at(-1)
     assert.deepEqual(map.find(item => item.pattern === guide.pattern).css, [css])
-    const color = () => page.locator('h1').evaluate(el => getComputedStyle(el).color)
+    const color = () => page.locator('main h1').evaluate(el => getComputedStyle(el).color)
     const script = server.url + guide.browser.modules.at(-1)
     const gate = Promise.withResolvers()
     await page.route(script, async route => {
@@ -146,6 +165,25 @@ async function checkServer(browser, dir) {
     await click(page, 'Home')
     await heading(page, 'Welcome')
     assert.deepEqual(documents, [server.url + '/'])
+    // An alert inside main gets focus ahead of the heading.
+    await click(page, 'Order')
+    await page.locator('main [role=alert]:focus').waitFor()
+    // Navigation leaves a disabled button's tabindex unset.
+    await click(page, 'Send')
+    const send = page.getByRole('button', { name: 'Send now' })
+    await send.waitFor()
+    assert.equal(await send.getAttribute('tabindex'), null)
+    // Without a heading, main gets focus ahead of the site's alert.
+    await click(page, 'About')
+    await page.locator('main:focus').waitFor()
+    // Shift+Tab returns to an editor focused by navigation.
+    await click(page, 'Search')
+    const search = page.locator('[contenteditable]:focus')
+    await search.waitFor()
+    await page.keyboard.press('Tab')
+    await page.locator('button:focus').waitFor()
+    await page.keyboard.press('Shift+Tab')
+    await search.waitFor()
     await click(page, 'Old guide')
     await heading(page, 'new / path')
     await ready(page)

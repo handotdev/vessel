@@ -106,14 +106,20 @@ function Screen({ parts, state, error, sequence, reset, move }) {
     if (!document.title) {
       const title = document.createElement('title')
       title.dataset.blessFallback = ''
-      title.textContent = document.querySelector('h1')?.textContent || 'Bless'
+      title.textContent = (document.querySelector('main h1') || document.querySelector('h1'))?.textContent || 'Bless'
       document.head.append(title)
     }
     if (!move) return
-    const heading = document.querySelector('main h1, main [data-focus], h1, [role=alert]') || document.querySelector('main')
+    // A selector list matches in document order. Look inside main first.
+    const heading = document.querySelector('main[role=alert], main [role=alert], main h1, main [data-focus]') ||
+      document.querySelector('main') || document.querySelector('h1, [role=alert]')
     if (heading instanceof HTMLElement) {
-      if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1
       heading.focus({ preventScroll: true })
+      // Add a tabindex only if focus needs one. Controls keep their tab stop.
+      if (document.activeElement !== heading && heading.tabIndex < 0) {
+        heading.tabIndex = -1
+        heading.focus({ preventScroll: true })
+      }
     }
     let target
     try { target = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1))) } catch {}
