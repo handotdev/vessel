@@ -96,12 +96,14 @@ test('only Blood owns idle time on its private socket and active requests keep t
   }
 })
 
-test('external loader redirects report the status sent for each kind of request', async t => {
+test('external loader redirects keep Clear-Site-Data and report the status sent for each kind of request', async t => {
   const directory = mkdtempSync(join(tmpdir(), 'vessel-redirect-'))
   t.after(() => rmSync(directory, { recursive:true, force:true }))
   const target = 'https://partner.example/sign-in'
   writeFileSync(join(directory, 'page.mjs'), `
-    export function load() { throw Response.redirect('${target}', 303) }
+    export function load() {
+      throw new Response(null, { status:303, headers:{ location:'${target}', 'clear-site-data':'"storage"' } })
+    }
   `)
   const route = { id:'r0', kind:'page', pattern:'/sign-in', loader:true, server:['page.mjs'] }
   const manifest = { id:'test', routes:[route], assets:[] }
@@ -113,9 +115,11 @@ test('external loader redirects report the status sent for each kind of request'
     const doc = await fetch(url, { redirect:'manual' })
     assert.equal(doc.status, 303)
     assert.equal(doc.headers.get('location'), target)
+    assert.equal(doc.headers.get('clear-site-data'), '"storage"')
     const data = await fetch(url + '?nav', { redirect:'manual', headers:{ Accept:'application/vnd.vessel+json' } })
     assert.equal(data.status, 200)
     assert.equal(data.headers.get('x-bless-redirect'), '1')
+    assert.equal(data.headers.get('clear-site-data'), '"storage"')
     assert.deepEqual(await data.json(), { redirect:target })
   } finally { await runtime.close() }
   assert.equal(inspectTrace(directory, manifest.id, route.pattern).status, 303)
