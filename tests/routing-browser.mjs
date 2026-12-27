@@ -33,10 +33,12 @@ function fixture(dir) {
   put('app/base.css', 'h1 { color: rgb(16, 16, 16) } main { min-height: 3000px }')
   put('app/page.tsx', `
     import { useState } from 'react'
+    import { Link } from 'blessjs'
     export default function Home() {
       const [failed, setFailed] = useState(false)
       if (failed) throw Error('expected client render failure')
-      return <><h1>Welcome</h1><button onClick={() => setFailed(true)}>Crash</button></>
+      return <><h1>Welcome</h1><button onClick={() => setFailed(true)}>Crash</button>
+        <input aria-label="Search" /><Link href="#">Top</Link></>
     }
   `)
   put('app/docs/[...parts]/page.tsx', `
@@ -221,6 +223,19 @@ async function checkScroll(browser, dir) {
     await page.goBack()
     await heading(page, 'café / start')
     await scrolled(800)
+
+    // A link to # scrolls to the top and keeps the page's state.
+    await click(page, 'Home')
+    await heading(page, 'Welcome')
+    await page.getByLabel('Search').fill('Blue')
+    await page.evaluate(() => scrollTo(0, 900))
+    const requests = []
+    page.on('request', request => requests.push(request.url()))
+    await page.getByRole('link', { name: 'Top', exact: true }).evaluate(link => link.click())
+    await scrolled(0)
+    assert.equal(page.url(), server.url + '/#')
+    assert.equal(await page.getByLabel('Search').inputValue(), 'Blue')
+    assert.deepEqual(requests, [])
     await page.close()
   } finally { await server.stop() }
 }
