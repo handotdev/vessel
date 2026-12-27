@@ -117,8 +117,10 @@ function Screen({ parts, state, error, sequence, reset, move }) {
     }
     let target
     try { target = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1))) } catch {}
+    // Scroll to the section first so any box around it shows it too, then
+    // restore the window's saved position.
     if (target) target.scrollIntoView()
-    else window.scrollTo({ left: move[0], top: move[1], behavior: 'instant' })
+    if (!target || move.length) window.scrollTo({ left: move[0] ?? 0, top: move[1] ?? 0, behavior: 'instant' })
   }, [sequence])
   let content = error ? h(Failure, error) :
     __VESSEL_FORMS__ && route.action ? h(FormPage, { Page:parts.at(-1).default, data, actionData:state.actionData,
@@ -204,11 +206,11 @@ function enter(url, mode) {
   if (mode === 'pop') {
     current = history.state?.__blessID ?? Math.random()
     if (location.href !== url.href) history.replaceState({ ...history.state, __blessID: current }, '', url)
-    return positions.get(current) ?? [0,0]
+    return positions.get(current) ?? []
   }
   current = Math.random()
   history.pushState({ __blessID: current }, '', url)
-  return [0,0]
+  return []
 }
 
 async function navigate(url, mode = 'push', body) {
@@ -318,6 +320,8 @@ async function navigate(url, mode = 'push', body) {
 }
 
 if (!initial.static) document.addEventListener('click', event => {
+  // Some browsers scroll to a #section before popstate, so save the position now.
+  remember()
   if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.shiftKey || event.ctrlKey || event.altKey) return
   const anchor = event.target.closest?.('a[data-bless-link]')
   if (!anchor || anchor.hasAttribute('download') || (anchor.target && anchor.target !== '_self')) return
@@ -335,7 +339,6 @@ if (!initial.static) window.addEventListener('popstate', event => {
     serial++
     document.getElementById('bless').removeAttribute('aria-busy')
     if (id == null) {
-      remember()
       current = Math.random()
       history.replaceState({ ...history.state, __blessID: current }, '')
     }
