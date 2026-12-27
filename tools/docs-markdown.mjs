@@ -1,7 +1,7 @@
 // The setup handoff in start.md is intentionally shorter than the human tutorial.
 // Generate the other chapters from the same sections, listings and links as the site.
 import { studies } from '../examples/docs/lib/studies.ts'
-import { adjacentGuides, benchmarkPage, guideGroups, siteOrigin } from '../examples/docs/lib/contents.ts'
+import { adjacentGuides, benchmarkPage, demos, demosRepo, guideGroups, siteOrigin } from '../examples/docs/lib/contents.ts'
 import { format, median } from '../examples/docs/lib/trial-stats.ts'
 
 export function guideIndex() {
@@ -14,6 +14,7 @@ export function guideIndex() {
     '> A React framework with file-based routing, server loaders and same-page form actions.',
     'Choose the guide for the task. For an existing Vessel app, check its installed version and scripts before making changes.',
     ...groups,
+    '## Examples\n\n- [Vessel demos](' + demos + ') Browse complete apps, download an example or read the [source on GitHub](' + demosRepo + ').',
     '## Performance\n\n- [Benchmarks](' + siteOrigin + benchmarkPage.path + '.md) ' + benchmarkPage.hint,
     '## Releases\n\n- [Changelog](' + siteOrigin + '/changelog) Review release notes before an upgrade.\n- [Upgrade an app](' + siteOrigin + '/start#upgrade) Check the version and verify the new build.'
   ].join('\n\n') + '\n'

@@ -447,13 +447,14 @@ export async function checkBrowser(origin, paths, boot) {
       assert.deepEqual(await labels.allTextContents(), ['Vessel', 'Vessel', 'Vessel'], path)
       const active = chapters.some(c => c.path === path) ? ['Documentation']
         : path.startsWith('/benchmarks') ? ['Benchmarks'] : path === '/changelog' ? ['Changelog'] : []
-      const links = [['Documentation', '/start'], ['Benchmarks', '/benchmarks'], ['Changelog', '/changelog']]
+      const links = [['Documentation', '/start'], ['Demos', 'https://handotdev.github.io/vessel-demos/'], ['Benchmarks', '/benchmarks'], ['Changelog', '/changelog']]
       const repo = ['GitHub', 'https://github.com/handotdev/vessel']
       for (const menu of ['#topbar', '#phoneNav']) {
         assert.deepEqual(await page.locator(menu + ' a:not(.brand)').evaluateAll(links =>
           links.map(a => [a.textContent, a.getAttribute('href')])), menu === '#topbar' ? [...links, repo] : links, path)
         assert.deepEqual(await page.locator(menu + ' [aria-current="page"]').allTextContents(), active, path)
       }
+      assert.equal(await page.locator('#resources a[href="https://handotdev.github.io/vessel-demos/"]').innerText(), 'Demos', path)
       const github = page.locator('nav a[href^="https://github.com/"]')
       assert.deepEqual(await github.evaluateAll(links => links.map(a => getComputedStyle(a).textDecorationLine)),
         ['none', 'none'], path)
@@ -533,6 +534,12 @@ export async function checkBrowser(origin, paths, boot) {
       assert.ok(await repo.locator('svg[aria-hidden="true"]').isVisible(), 'Missing GitHub icon at ' + width)
       const box = await repo.boundingBox()
       assert.ok(box && box.height >= 44 && box.x >= 0 && box.x + box.width <= width, 'GitHub link at ' + width)
+      assert.equal(await page.locator('#topbar').getByText('Demos', { exact: true }).isVisible(), width > 700)
+      if (width > 700) {
+        const rows = await page.locator('#resources nav a').evaluateAll(links =>
+          new Set(links.map(a => a.getBoundingClientRect().top)).size)
+        assert.equal(rows, 1, 'Footer links at ' + width)
+      }
     }
     await page.setViewportSize(initial)
 

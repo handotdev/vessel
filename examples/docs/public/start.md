@@ -1,6 +1,6 @@
 # Start a Vessel app
 
-Use this guide to set up a new Vessel app or work in an existing one. For a specific task, choose a chapter from the [guide index](https://vesseljs.com/llms.txt).
+Use this guide to set up a new Vessel app or work in an existing one. For a specific task, choose a chapter from the [guide index](https://vesseljs.com/llms.txt). Browse the [Vessel demos](https://handotdev.github.io/vessel-demos/) for complete apps with [source code](https://github.com/handotdev/vessel-demos).
 
 ## Choose the project
 

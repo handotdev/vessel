@@ -51,6 +51,8 @@ Save the file below as `app/preferences/page.tsx`. Open `/preferences`, click Us
 
 The clicked button sends its `name` and `value` as `view=list`. Read them from `formData`. Check permissions and validate the submitted values before you write.
 
+Run the [workshop booking demo](https://handotdev.github.io/vessel-demos/examples/studio-booking/) locally. Disable JavaScript and reserve the last seat in a class.
+
 ### app/preferences/page.tsx
 
 ```tsx

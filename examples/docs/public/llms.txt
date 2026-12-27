@@ -21,6 +21,10 @@ Choose the guide for the task. For an existing Vessel app, check its installed v
 - [Debugging](https://vesseljs.com/debugging.md) Fix a broken edit and trace a request from the URL to the response.
 - [Deployment](https://vesseljs.com/deployment.md) Choose a build for your app, deploy it and verify the result.
 
+## Examples
+
+- [Vessel demos](https://handotdev.github.io/vessel-demos/) Browse complete apps, download an example or read the [source on GitHub](https://github.com/handotdev/vessel-demos).
+
 ## Performance
 
 - [Benchmarks](https://vesseljs.com/benchmarks.md) Compare server response times, browser downloads and the time it takes to see an edit.

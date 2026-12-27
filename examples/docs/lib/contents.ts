@@ -1,4 +1,6 @@
 export const siteOrigin = "https://vesseljs.com"
+export const demos = "https://handotdev.github.io/vessel-demos/"
+export const demosRepo = "https://github.com/handotdev/vessel-demos"
 export const headline = ["The fastest", "React framework"]
 export const pickerTitle = "Record picker"
 export const selectorTitle = "Record selector"

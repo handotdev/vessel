@@ -387,6 +387,9 @@ try {
   const guideIndex = await index.text()
   assert.match(guideIndex, /^# Vessel\n/)
   assert.equal(guideIndex, expectedGuideIndex())
+  const demos = 'https://handotdev.github.io/vessel-demos/'
+  const demosRepo = 'https://github.com/handotdev/vessel-demos'
+  assert.ok(guideIndex.includes(demos) && guideIndex.includes(demosRepo))
   const markdownPages = new Map()
   for (const { path } of [...chapters, benchmarkPage]) {
     const file = path + '.md'
@@ -417,6 +420,11 @@ try {
   assert.match(agentGuide.headers.get('content-type'), /^text\/markdown\b/)
   const startText = await agentGuide.text()
   assert.match(startText, /^# Start a Vessel app/)
+  assert.ok(startText.includes(demos) && startText.includes(demosRepo))
+  assert.ok(markdownPages.get('/data').includes(demos + 'examples/studio-booking/'))
+  for (const id of ['recipe', 'train-board']) {
+    assert.ok(markdownPages.get('/rendering').includes(demos + 'examples/' + id + '/'))
+  }
   assert.ok(startText.includes(command.replace('npx ', 'npx --yes ')))
   assert.ok(startText.includes('npm run dev -- --no-open --port 0'))
   assert.doesNotMatch(startText, /<!doctype html|<script id="__bless"/i)
@@ -943,6 +951,8 @@ try {
       assert.ok(document.includes('aria-label="Read Quick start as Markdown"'))
       const markdownLink = document.match(/<a href="\/start\.md"[^>]*>(.*?)<\/a>/s)
       assert.equal(markdownLink?.[1].replace(/<[^>]+>/g, '').trim(), 'Markdown')
+      assert.ok(document.includes('href="' + demosRepo + '"'))
+      assert.ok(document.includes('href="' + demos + '">Browse the demos</a>'))
       assert.ok(document.includes('href="/data#load-and-action"'))
       assert.ok(startText.includes('https://vesseljs.com/data#load-and-action'))
       assert.ok(document.includes('<code>' + quickStart + '</code>'), path)

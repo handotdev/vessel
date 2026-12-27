@@ -8,12 +8,14 @@
 
 <p align="center">
   <a href="https://vesseljs.com/start">Docs</a> ·
-  <a href="https://vesseljs.com/example">Demo</a> ·
+  <a href="https://github.com/handotdev/vessel-demos">Demos</a> ·
   <a href="https://vesseljs.com/benchmarks">Benchmarks</a> ·
   <a href="https://vesseljs.com/changelog">Changelog</a>
 </p>
 
 Write a database query and a React hook in the same TypeScript file. Vessel runs the query on the server and gives your component typed data. Use [plain HTML forms](https://vesseljs.com/data#forms) or [hydrate a single control](docs/delivery.md).
+
+Try the [record picker](https://vesseljs.com/example) or [browse the demos](https://handotdev.github.io/vessel-demos/). Each demo includes a code walkthrough and a ZIP you can run locally.
 
 ## Create an app
 
@@ -70,7 +72,7 @@ export default function Show({ data }: PageProps<typeof load>) {
 }
 ```
 
-Open `/shows/Oslo`. The server runs `load` and renders **Live in Oslo** with a total of `$20`. Click **Add ticket** and React updates the total to `$40` without another request.
+Open `/shows/Oslo`. The server runs `load` and renders **Live in Oslo** with a total of `$20`. Click **Add ticket** and React updates the total to `$40` without another request. Try the same pattern in the [ticket booth](https://handotdev.github.io/vessel-demos/examples/ticket-booth/).
 
 `PageProps<typeof load>` infers the type of `data`. The same pattern works with a [SQLite query](START-HERE.md#change-a-query-without-losing-your-search).
 

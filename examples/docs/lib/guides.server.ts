@@ -1,6 +1,6 @@
 import samples from "./snippets.json" with { type: "json" }
 import { releases } from "./releases.server.ts"
-import { chapters, quickStart } from "./contents.ts"
+import { chapters, demos, demosRepo, quickStart } from "./contents.ts"
 import { migrationSections, type Topic } from "./migration.ts"
 
 type Example = { file:string, source:string, terminal?:boolean, engine?:boolean }
@@ -36,6 +36,9 @@ const pages: Record<string,Section[]> = {
       "Stop the dev server with Ctrl-C. Build the app, start it locally and visit `/weather` again."
     ], examples:[{...shell("npm run build\nnpm start"), engine:true}],
       after:"Ready to keep building? Switch back to `npm run dev` and [add a page for each city](/routing#part-2). To put the app online, see [Deployment](/deployment)." },
+    { id:"demos", title:"Explore the demos", text:[
+      `[Browse the demos](${demos}) to find an app like yours. Each example includes a walkthrough, a ZIP you can run locally and the [source on GitHub](${demosRepo}).`
+    ] },
     { id:"part-6", title:"Installation options", anchor:"installation", divider:true, text:[
       "The CLI requires Node.js 22.18 or newer and npm 10+. [create-vessel-app](https://www.npmjs.com/package/create-vessel-app) installs React, TypeScript and [vessel-react](https://www.npmjs.com/package/vessel-react).",
       "To create the app in an empty folder, run `npx create-vessel-app@latest .` there and skip `cd my-app`.",
@@ -111,7 +114,8 @@ const pages: Record<string,Section[]> = {
       after:"You should see “Hello, Emi”. Click Add a star. React updates the count in the browser. `PageProps<typeof load>` gives `data` the return type of your loader." },
     { id:"forms", title:"Save a change with action()", text:[
       "Save the file below as `app/preferences/page.tsx`. Open `/preferences`, click Use list and reload. The page remembers your choice because `action()` writes a cookie and `load()` reads it.",
-      "The clicked button sends its `name` and `value` as `view=list`. Read them from `formData`. Check permissions and validate the submitted values before you write."
+      "The clicked button sends its `name` and `value` as `view=list`. Read them from `formData`. Check permissions and validate the submitted values before you write.",
+      `Run the [workshop booking demo](${demos}examples/studio-booking/) locally. Disable JavaScript and reserve the last seat in a class.`
     ], examples:[code(samples.preferences,"app/preferences/page.tsx")],
       after:"This form works with JavaScript disabled. It needs a server to handle the POST, so it can’t be [exported as static files](/deployment#export). If you need a custom click handler, [submit with fetch](#without-form)." },
     { id:"submissions", title:"Show validation errors", text:[
@@ -175,7 +179,8 @@ const pages: Record<string,Section[]> = {
     ], examples:[code(samples.plain,"app/plain/page.tsx")],
       after:"An HTML-only page can still run a loader on every request. The [preference form](/data#forms) can even save a cookie. A [static export](/deployment#export) is different because it has no server to run actions." },
     { id:"islands", title:"Make one control interactive", text:[
-      "Create `app/about/page.tsx`. Only the vote button needs state. Vessel starts React for this control and leaves the rest of the article as HTML."
+      "Create `app/about/page.tsx`. Only the vote button needs state. Vessel starts React for this control and leaves the rest of the article as HTML.",
+      `Try doubling the servings in the [recipe calculator](${demos}examples/recipe/). React updates the ingredient amounts while the instructions stay plain HTML.`
     ], examples:[code(samples.vote,"app/about/page.tsx")],
       after:"Keep the control as the only child of a stable element such as `aside`. Pass simple values from a loader or literal props. Independent controls can’t share React context." },
     { id:"full", title:"Share state across the page", text:[
@@ -185,7 +190,8 @@ const pages: Record<string,Section[]> = {
     ] },
     { id:"streaming", title:"Stream a slower section", text:[
       "On the regular server, set `export const stream = true` on a page. In `load()`, await access checks and anything that determines the status or headers. Return a slower read as a top-level promise and pass `request.signal` to the read.",
-      "Open `/reading` directly. React shows the heading and fallback while the book is loading. The delay stands in for a database call. Each resolved value must be JSON data you can send to the browser."
+      "Open `/reading` directly. React shows the heading and fallback while the book is loading. The delay stands in for a database call. Each resolved value must be JSON data you can send to the browser.",
+      `Run the [train departures demo](${demos}examples/train-board/) locally. The timetable appears first, then the platform numbers stream in.`
     ], examples:[code(samples.stream,"app/reading/page.tsx")],
       after:"Link navigation waits for the completed data. Direct visits stream HTML and use JavaScript to reveal each section. The full page hydrates when the document finishes. For a strict script policy, use the `nonce` supplied to an uncached document loader. Deferred reads require a page without shared loader caching. Static export and standalone builds reject streamed pages." },
     { id:"inspect", title:"Check the production output", text:[

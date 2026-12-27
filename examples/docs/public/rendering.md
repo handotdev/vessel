@@ -34,6 +34,8 @@ An HTML-only page can still run a loader on every request. The [preference form]
 
 Create `app/about/page.tsx`. Only the vote button needs state. Vessel starts React for this control and leaves the rest of the article as HTML.
 
+Try doubling the servings in the [recipe calculator](https://handotdev.github.io/vessel-demos/examples/recipe/). React updates the ingredient amounts while the instructions stay plain HTML.
+
 ### app/about/page.tsx
 
 ```tsx
@@ -66,6 +68,8 @@ An interactive layout, a shared provider or an import the compiler cannot verify
 On the regular server, set `export const stream = true` on a page. In `load()`, await access checks and anything that determines the status or headers. Return a slower read as a top-level promise and pass `request.signal` to the read.
 
 Open `/reading` directly. React shows the heading and fallback while the book is loading. The delay stands in for a database call. Each resolved value must be JSON data you can send to the browser.
+
+Run the [train departures demo](https://handotdev.github.io/vessel-demos/examples/train-board/) locally. The timetable appears first, then the platform numbers stream in.
 
 ### app/reading/page.tsx
 
