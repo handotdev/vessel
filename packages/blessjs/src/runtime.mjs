@@ -620,7 +620,7 @@ async function handle(req, res, current, engine, signal, changes, observation, d
       }
       const location = [301, 302, 303, 307, 308].includes(status) && error.headers.get('location')
       if (location && navigation(req) && leavesOrigin(req, location, app.origin)) {
-        record(status)
+        record(200)
         const cookies = error.headers.getSetCookie()
         if (cookies.length) res.setHeader('Set-Cookie', cookies)
         res.setHeader('Cache-Control', 'no-store')

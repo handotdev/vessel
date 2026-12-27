@@ -10,7 +10,7 @@ import { requestOrigin, transportOnly, validAuthority } from '../packages/blessj
 import { readBuild } from '../packages/blessjs/src/manifest.mjs'
 import { serverLimits } from '../packages/blessjs/src/server-limits.mjs'
 import { needsDocument } from '../packages/blessjs/src/document.mjs'
-import { accessLog, accessLogEnabled } from '../packages/blessjs/src/trace.mjs'
+import { accessLog, accessLogEnabled, inspectTrace } from '../packages/blessjs/src/trace.mjs'
 
 test('JSON access logs are opt-in and drop records while the collector is blocked', () => {
   assert(!accessLogEnabled({}))
@@ -94,6 +94,32 @@ test('only Blood owns idle time on its private socket and active requests keep t
       rmSync(directory, { recursive:true, force:true })
     }
   }
+})
+
+test('external loader redirects report the status sent for each kind of request', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'vessel-redirect-'))
+  t.after(() => rmSync(directory, { recursive:true, force:true }))
+  const target = 'https://partner.example/sign-in'
+  writeFileSync(join(directory, 'page.mjs'), `
+    export function load() { throw Response.redirect('${target}', 303) }
+  `)
+  const route = { id:'r0', kind:'page', pattern:'/sign-in', loader:true, server:['page.mjs'] }
+  const manifest = { id:'test', routes:[route], assets:[] }
+  const runtime = startRuntime({ directory, manifest, engine:'node' })
+  try {
+    runtime.server.listen(0, '127.0.0.1')
+    await once(runtime.server, 'listening')
+    const url = 'http://127.0.0.1:' + runtime.server.address().port + route.pattern
+    const doc = await fetch(url, { redirect:'manual' })
+    assert.equal(doc.status, 303)
+    assert.equal(doc.headers.get('location'), target)
+    const data = await fetch(url + '?nav', { redirect:'manual', headers:{ Accept:'application/vnd.vessel+json' } })
+    assert.equal(data.status, 200)
+    assert.equal(data.headers.get('x-bless-redirect'), '1')
+    assert.deepEqual(await data.json(), { redirect:target })
+  } finally { await runtime.close() }
+  assert.equal(inspectTrace(directory, manifest.id, route.pattern).status, 303)
+  assert.equal(inspectTrace(directory, manifest.id, route.pattern + '?nav').status, 200)
 })
 
 test('trusted deployments canonicalize the public origin and host together', () => {
