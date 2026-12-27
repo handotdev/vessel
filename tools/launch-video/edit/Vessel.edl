@@ -1,0 +1,46 @@
+TITLE: Vessel - Blue Hour
+FCM: NON-DROP FRAME
+
+001  AX       V     C        00:00:00:00 00:00:02:00 00:00:00:00 00:00:02:00
+* FROM CLIP NAME: Vessel-Square.mp4
+* COMMENT: Cue the record
+
+002  AX       V     C        00:00:02:00 00:00:03:00 00:00:02:00 00:00:03:00
+* FROM CLIP NAME: Vessel-Square.mp4
+* COMMENT: Needle drop
+
+003  AX       V     C        00:00:03:00 00:00:09:15 00:00:03:00 00:00:09:15
+* FROM CLIP NAME: Vessel-Square.mp4
+* COMMENT: Vessel, React and Blood
+
+004  AX       V     C        00:00:09:15 00:00:14:15 00:00:09:15 00:00:14:15
+* FROM CLIP NAME: Vessel-Square.mp4
+* COMMENT: Response time
+
+005  AX       V     C        00:00:14:15 00:00:16:15 00:00:14:15 00:00:16:15
+* FROM CLIP NAME: Vessel-Square.mp4
+* COMMENT: Benchmark table
+
+006  AX       V     C        00:00:16:15 00:00:21:15 00:00:16:15 00:00:21:15
+* FROM CLIP NAME: Vessel-Square.mp4
+* COMMENT: Save Blue Hour
+
+007  AX       V     C        00:00:21:15 00:00:26:15 00:00:21:15 00:00:26:15
+* FROM CLIP NAME: Vessel-Square.mp4
+* COMMENT: Hydrate the meter
+
+008  AX       V     C        00:00:26:15 00:00:29:00 00:00:26:15 00:00:29:00
+* FROM CLIP NAME: Vessel-Square.mp4
+* COMMENT: Build one executable
+
+009  AX       V     C        00:00:29:00 00:00:32:15 00:00:29:00 00:00:32:15
+* FROM CLIP NAME: Vessel-Square.mp4
+* COMMENT: Run the shop
+
+010  AX       V     C        00:00:32:15 00:00:36:22 00:00:32:15 00:00:36:22
+* FROM CLIP NAME: Vessel-Square.mp4
+* COMMENT: Agent prompt
+
+011  AX       V     C        00:00:36:22 00:00:38:00 00:00:36:22 00:00:38:00
+* FROM CLIP NAME: Vessel-Square.mp4
+* COMMENT: Loop to the record

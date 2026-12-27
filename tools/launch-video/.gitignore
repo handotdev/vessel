@@ -1,0 +1,10 @@
+/out/
+/.venv/
+__pycache__/
+/runout-records/dist/
+/runout-records/node_modules/
+# The full project ZIP carries the original movie, audio and report snapshots.
+/edit/*.mp4
+/edit/*.wav
+/media/*.wav
+/reports/

@@ -1,0 +1,51 @@
+1
+00:00:03,530 --> 00:00:04,780
+Meet Vessel.
+
+2
+00:00:05,030 --> 00:00:06,820
+The fastest React framework,
+
+3
+00:00:06,960 --> 00:00:09,280
+with a native server written in Blood.
+
+4
+00:00:10,070 --> 00:00:11,760
+Same catalog. Same machine.
+
+5
+00:00:11,890 --> 00:00:13,960
+Vessel took just over a millisecond.
+
+6
+00:00:14,120 --> 00:00:15,760
+Next.js took about twenty.
+
+7
+00:00:17,020 --> 00:00:18,460
+I’ll save Blue Hour.
+
+8
+00:00:18,770 --> 00:00:20,820
+Zero JavaScript in the browser.
+
+9
+00:00:21,500 --> 00:00:23,160
+Hydrate only what you need.
+
+10
+00:00:26,170 --> 00:00:27,010
+One twenty.
+
+11
+00:00:27,650 --> 00:00:29,960
+The whole shop in one executable.
+
+12
+00:00:30,870 --> 00:00:32,430
+It runs without Node.
+
+13
+00:00:33,210 --> 00:00:35,490
+Give your agent this link.

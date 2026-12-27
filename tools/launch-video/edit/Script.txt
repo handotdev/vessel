@@ -1,0 +1,15 @@
+Meet Vessel.
+
+The fastest React framework, with a native server written in Blood.
+
+Same catalog. Same machine. Vessel took just over a millisecond. Next.js took about twenty.
+
+I’ll save Blue Hour. Zero JavaScript in the browser.
+
+Hydrate only what you need.
+
+One twenty.
+
+The whole shop in one executable. It runs without Node.
+
+Give your agent this link.
