@@ -1,9 +1,9 @@
 {
-  "run": "trace-methods",
+  "run": "trace-limits",
   "target": "linux-x64",
   "blood": "0.0.23",
-  "started": "2026-12-27T10:14:37.674Z",
-  "ended": "2026-12-27T10:15:03.387Z",
+  "started": "2026-12-27T16:23:59.388Z",
+  "ended": "2026-12-27T16:24:41.043Z",
   "source": {
     ".work/blood/0.0.23/macos-arm64/blood": "afa1d66753c45e036ff0764befcddab2395ea34f7819cd72b9e70ff7fcab03e3",
     "native/blood.version": "f068779e0494295597aa26e6d873a9d5585a5f7056773e056bb2f89247505326",
@@ -23,7 +23,7 @@
     "native/src/server.blood": "47d353ff0716eca5471218ae4759a0464409f47d06d7fbe9eb0ae6b995083097",
     "native/src/static.blood": "b6a9d54348ed0e0e1a11f13f97a31c6ffdcd696d994ed0b234b75e54b5a88973",
     "native/src/supervisor.blood": "8c34e88dfd494dda91788480233ab3ab6372a826c2436895e38e41376d7c874d",
-    "native/src/transport.blood": "f579bccdc7b4f9866d28ac68520324c78f60c1e2863bceddf305b25542242180",
+    "native/src/transport.blood": "fd0ebe02c89c70b62f4438709ff50226dd52cfa574f98a60d6e7678cd551bbc1",
     "native/check.mjs": "477510d82f27d65bf6cfd8ab2e049901c0d8c94fceb9b6e5d88a52462b71b62e",
     "native/static-check.mjs": "8affe054ca41e2bbef44dd749d150851c11d3cb2591cc67e7ba8592fe11032b9",
     "native/backlog-check.mjs": "1ac0088fdebb14ee9326617cc8eecab7e7ea6e055c21112cb3214d519d4924d8",
@@ -46,7 +46,7 @@
         "calls": 276,
         "connections": 42,
         "cancelled": 1,
-        "medianIngressUs": 2838
+        "medianIngressUs": 3650
       },
       {
         "engine": "blood",
@@ -61,18 +61,18 @@
       },
       {
         "filled": 4,
-        "expiryMs": 517,
+        "expiryMs": 516,
         "writes": 48,
         "cancelled": true,
         "direct": true,
         "pipelined": true
       }
     ],
-    "ir": "24926e9aa14c978785fbef0f129f39ce267d4380bb7d671a9b62bfd4fa983183"
+    "ir": "c90097dc9cdc017683b966e72be7d628ddf0651d8bc4bb2d497eafd2f2f97c97"
   },
   "output": {
     "name": "listener",
-    "sha256": "1557e1aadf5db805e8e1d0d8f7ac5e2422dbadeeb568922ab4957e00c9e2c08a",
+    "sha256": "5c82940a69631186c4340c0f83babbd87110984adef5ed73fce32e65fe20f1a5",
     "bytes": 561664
   }
 }

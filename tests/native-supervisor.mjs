@@ -95,19 +95,21 @@ async function firstWave() {
 }
 
 async function trace() {
-  for (const engine of ['blood','node']) {
-    const server = await serve(app,{engine,bin:binary})
+  const routes = [
+    ['/',405,'GET, HEAD'],
+    ['/identity',405,'GET, POST, HEAD, OPTIONS'],
+    ['/native.txt',405,'GET, HEAD'],
+    ['/missing',404,undefined]
+  ]
+  for (const engine of ['blood','node']) for (const mode of ['start','dev']) {
+    const server = await serve(app,{engine,mode,bin:binary})
     try {
-      for (const [path,status,allow] of [
-        ['/',405,'GET, HEAD'],
-        ['/identity',405,'GET, POST, HEAD, OPTIONS'],
-        ['/native.txt',405,'GET, HEAD'],
-        ['/missing',404,undefined]
-      ]) {
+      const cases = mode === 'dev' ? [...routes, ['/_bless/dev',405,'GET']] : routes
+      for (const [path,status,allow] of cases) {
         const [res] = await once(httpRequest(server.url+path,
           {method:'TRACE',signal:AbortSignal.timeout(5000)}).end(),'response')
         res.resume()
-        assert.deepEqual([res.statusCode,res.headers.allow],[status,allow],engine+' '+path)
+        assert.deepEqual([res.statusCode,res.headers.allow],[status,allow],engine+' '+mode+' '+path)
       }
     } finally { await server.stop() }
   }

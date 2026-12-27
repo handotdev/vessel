@@ -188,13 +188,15 @@ pub fn refuse(mut c: Connection, status: u16) {
 
 priv fn route_head(bytes: [u8], routes: Routes, mut send: std.bytes.Bytes) -> RequestHead fails { Refusal } {
     if !std.bytes.starts_with(bytes, "TRACE ") { return request_head(bytes, routes, mut send)? }
+    // The parser shared with standalone rejects TRACE before routing. Use a
+    // non-read method of the same length so the header limit stays exact.
     let head = std.bytes.Bytes.new()
-    head.push_str("OPTIONS")
+    head.push_str("PATCH")
     head.push_bytes(bytes[5..bytes.len])
     let forward = std.bytes.Bytes.new()
     let req = request_head(head, routes, mut forward)?
     send.push_str("TRACE")
-    send.push_bytes(forward.view_range(7, forward.len()))
+    send.push_bytes(forward.view_range(5, forward.len()))
     req
 }
 
@@ -441,4 +443,16 @@ pub fn timeout(mut c: Connection) needs { std.sys.Net } {
         refuse(mut c, status)
         let _ = send(c.browser, mut c.to_client, mut c.sent)
     }
+}
+
+test "TRACE uses the original request size at the header limit" {
+    let .Some(routes) = parse_routes("r0\tpage\t/\n") else { assert false; return }
+    let head = std.bytes.Bytes.with_capacity(HEAD_LIMIT)
+    head.push_str("TRACE / HTTP/1.1\r\nHost: local\r\nX-Test: ")
+    while head.len() < HEAD_LIMIT - 4 { head.push_byte('a') }
+    head.push_str("\r\n\r\n")
+    let out = std.bytes.Bytes.new()
+    let req = route_head(head, routes, mut out)?
+    assert req.id == "r0" && !req.read
+    assert std.bytes.starts_with(out, "TRACE / HTTP/1.1\r\n")
 }

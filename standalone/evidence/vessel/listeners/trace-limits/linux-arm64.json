@@ -1,9 +1,9 @@
 {
-  "run": "trace-methods",
-  "target": "darwin-arm64",
+  "run": "trace-limits",
+  "target": "linux-arm64",
   "blood": "0.0.23",
-  "started": "2026-12-27T10:14:21.344Z",
-  "ended": "2026-12-27T10:14:27.811Z",
+  "started": "2026-12-27T16:23:33.023Z",
+  "ended": "2026-12-27T16:23:59.356Z",
   "source": {
     ".work/blood/0.0.23/macos-arm64/blood": "afa1d66753c45e036ff0764befcddab2395ea34f7819cd72b9e70ff7fcab03e3",
     "native/blood.version": "f068779e0494295597aa26e6d873a9d5585a5f7056773e056bb2f89247505326",
@@ -23,45 +23,30 @@
     "native/src/server.blood": "47d353ff0716eca5471218ae4759a0464409f47d06d7fbe9eb0ae6b995083097",
     "native/src/static.blood": "b6a9d54348ed0e0e1a11f13f97a31c6ffdcd696d994ed0b234b75e54b5a88973",
     "native/src/supervisor.blood": "8c34e88dfd494dda91788480233ab3ab6372a826c2436895e38e41376d7c874d",
-    "native/src/transport.blood": "f579bccdc7b4f9866d28ac68520324c78f60c1e2863bceddf305b25542242180",
+    "native/src/transport.blood": "fd0ebe02c89c70b62f4438709ff50226dd52cfa574f98a60d6e7678cd551bbc1",
     "native/check.mjs": "477510d82f27d65bf6cfd8ab2e049901c0d8c94fceb9b6e5d88a52462b71b62e",
     "native/static-check.mjs": "8affe054ca41e2bbef44dd749d150851c11d3cb2591cc67e7ba8592fe11032b9",
-    "native/backlog-check.mjs": "1ac0088fdebb14ee9326617cc8eecab7e7ea6e055c21112cb3214d519d4924d8"
+    "native/backlog-check.mjs": "1ac0088fdebb14ee9326617cc8eecab7e7ea6e055c21112cb3214d519d4924d8",
+    "standalone/vessel/link-listener.sh": "63d996e07434168188b6f2e38216f9046223257bdd6669b7e842a7400a5fe5e6",
+    "standalone/native/Dockerfile": "3b680f41f724b558dd7248d9bdd38365ac685c6b9b5605d6f0ccc0aa3b30e76b"
   },
   "data": {
-    "system": "26.6.2",
+    "triple": "aarch64-unknown-linux-gnu",
+    "platform": "linux/arm64",
+    "system": "Linux aarch64",
+    "compiler": "Debian clang version 19.1.7 (3~deb12u1)",
+    "recipe": "4b9325a24f9557cb3c3750249e3de7f6dca7dcdd7102ae9cb5be5a17b7d743fc",
     "libs": [
-      "/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1359.40.3)"
-    ],
-    "uuid": "1499a5aa099c8e5c8d6308ca1af21789",
-    "tests": [
-      {
-        "args": [
-          "check"
-        ],
-        "data": "ok: check"
-      },
-      {
-        "args": [
-          "lint"
-        ],
-        "data": "ok: 0 lint findings"
-      },
-      {
-        "args": [
-          "test",
-          "--release"
-        ],
-        "data": "ok listed=0 picked=13 executed=13 passed=13 failed=0 skipped=0 refused=0"
-      }
+      "libm.so.6",
+      "libc.so.6"
     ],
     "checks": [
       {
         "engine": "blood",
         "calls": 276,
-        "connections": 58,
+        "connections": 43,
         "cancelled": 1,
-        "medianIngressUs": 844
+        "medianIngressUs": 1418
       },
       {
         "engine": "blood",
@@ -75,25 +60,19 @@
         "orphanExit": 0
       },
       {
-        "filled": 3,
-        "expiryMs": 511,
+        "filled": 4,
+        "expiryMs": 508,
         "writes": 48,
         "cancelled": true,
         "direct": true,
         "pipelined": true
       }
     ],
-    "options": [
-      "--opt",
-      "z",
-      "--lto",
-      "full"
-    ],
-    "compiler": "Apple clang version 21.0.0 (clang-2100.4.1.1)"
+    "ir": "6b7cbe38ab59d7a65f3d27fc18b5ac2fb225535723dc1dd0b548d7c40db3cb10"
   },
   "output": {
     "name": "listener",
-    "sha256": "2a0e7f9c8989b733f80515adf01c353f40865d93aa3f51d014653a260a322b7e",
-    "bytes": 420992
+    "sha256": "89f8e96f59ec35029fbffa5f771026cb1bdd1f0d73ce25a1b81f5b03d160981f",
+    "bytes": 503304
   }
 }

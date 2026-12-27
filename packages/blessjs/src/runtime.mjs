@@ -315,9 +315,9 @@ async function handle(req, res, current, engine, signal, changes, observation, d
   const path = pathname(req.url)
   if (!path) return problem(req, res, 400)
   if (changes && path === '/_bless/dev') {
+    if (req.method !== 'GET') return methodError(req, res, ['GET'])
     const frame = new URL(req.url, 'http://localhost').searchParams.get('frame')
     if (frame === null) return changes.poll(req, res)
-    if (req.method !== 'GET') return methodError(req, res, ['GET'])
     return json(req, res, 200, app.manifest.memory?.locateBrowser(frame) ?? null)
   }
   if (changes?.error && !path.startsWith('/_bless/')) return buildFailure(app, req, res, changes, app.select(req, path)?.route)
