@@ -6,9 +6,10 @@ import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { Agent, get as httpGet, request as httpRequest } from 'node:http'
+import { createConnection } from 'node:net'
 import { dirname, join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
-import { build, cli, eventually, root } from './support.mjs'
+import { build, cli, eventually, root, serve } from './support.mjs'
 import { testSDK } from './test-sdk.mjs'
 
 mkdirSync(join(root,'.work'),{recursive:true})
@@ -92,6 +93,45 @@ async function firstWave() {
     for (const agent of clients) agent.destroy()
     assert.deepEqual(await server.stop(),[0,null],server.logs())
   }
+}
+
+// Send the exact wire size, including the request line and final CRLF.
+async function traceHeaderLimit(url) {
+  const { hostname, port } = new URL(url)
+  const head = 'TRACE / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nX-Test: '
+  for (const size of [16384,16385]) {
+    const socket = createConnection({host:hostname,port:Number(port),signal:AbortSignal.timeout(5000)})
+    socket.write(head + 'a'.repeat(size - head.length - 4) + '\r\n\r\n')
+    let reply = ''
+    for await (const chunk of socket) reply += chunk
+    if (size === 16384) {
+      assert.match(reply,/^HTTP\/1\.1 405 /)
+      assert.match(reply,/^Allow: GET, HEAD\r?$/im)
+    } else assert.match(reply,/^HTTP\/1\.1 431 /)
+  }
+}
+
+async function trace() {
+  const routes = [
+    ['/',405,'GET, HEAD'],
+    ['/identity',405,'GET, POST, HEAD, OPTIONS'],
+    ['/native.txt',405,'GET, HEAD'],
+    ['/missing',404,undefined]
+  ]
+  for (const engine of ['blood','node']) for (const mode of ['start','dev']) {
+    const server = await serve(app,{engine,mode,bin:binary})
+    try {
+      if (engine === 'blood' && mode === 'start') await traceHeaderLimit(server.url)
+      const cases = mode === 'dev' ? [...routes, ['/_bless/dev',405,'GET']] : routes
+      for (const [path,status,allow] of cases) {
+        const [res] = await once(httpRequest(server.url+path,
+          {method:'TRACE',signal:AbortSignal.timeout(5000)}).end(),'response')
+        res.resume()
+        assert.deepEqual([res.statusCode,res.headers.allow],[status,allow],engine+' '+mode+' '+path)
+      }
+    } finally { await server.stop() }
+  }
+  console.log('TRACE listed the exact methods of a page, an API route and a file on both engines')
 }
 
 async function stopped(pid) {
@@ -260,6 +300,7 @@ try {
   `)
   writeFileSync(join(app,'public/native.txt'), token)
   build(app,process.env,binary)
+  await trace()
   await firstWave()
   const fallback = await launch({legacy:true})
   try {

@@ -228,7 +228,10 @@ export function startRuntime({ directory, manifest, engine, changes, metadata = 
   const shutdown = shutdownScope()
   let active = 0
   const requestTimeout = Math.max(10000, limits.requestMs + 1000)
-  const server = createServer({ maxHeaderSize: 16384, headersTimeout: 10000, requestTimeout,
+  // Blood enforces 16 KiB on the wire. Its private socket also carries the
+  // route ID (up to 128 bytes), timings, flags and normalized framing.
+  const maxHeaderSize = 16384 + (engine === 'blood' ? 512 : 0)
+  const server = createServer({ maxHeaderSize, headersTimeout: 10000, requestTimeout,
     keepAliveTimeout: 5000, connectionsCheckingInterval: 1000 }, (req, res) => {
     res.setHeader('X-Bless-Engine', engine)
     res.setHeader('X-Content-Type-Options', 'nosniff')
@@ -315,9 +318,9 @@ async function handle(req, res, current, engine, signal, changes, observation, d
   const path = pathname(req.url)
   if (!path) return problem(req, res, 400)
   if (changes && path === '/_bless/dev') {
+    if (req.method !== 'GET') return methodError(req, res, ['GET'])
     const frame = new URL(req.url, 'http://localhost').searchParams.get('frame')
     if (frame === null) return changes.poll(req, res)
-    if (req.method !== 'GET') return methodError(req, res, ['GET'])
     return json(req, res, 200, app.manifest.memory?.locateBrowser(frame) ?? null)
   }
   if (changes?.error && !path.startsWith('/_bless/')) return buildFailure(app, req, res, changes, app.select(req, path)?.route)
@@ -430,7 +433,7 @@ async function handle(req, res, current, engine, signal, changes, observation, d
       incoming = toRequest(req, signal, app.origin, route)
     } else {
       [components, incoming] = await Promise.all([
-        components, receiveRequest(req, signal, app.origin, route, observation.bodyBytes)
+        components, req.method === 'TRACE' ? undefined : receiveRequest(req, signal, app.origin, route, observation.bodyBytes)
       ])
     }
     let request = incoming
