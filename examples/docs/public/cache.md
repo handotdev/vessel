@@ -57,7 +57,7 @@ An older request still in progress cannot put stale data back after invalidation
 
 Declare a literal `cache` object beside `load` with an integer duration from 1 to 86,400 seconds. A renderer shares the validated data for a route and complete URL, including the origin and query order. Requests for the same missing entry can share one load. Vessel still renders each HTML response.
 
-A shared loader receives a request without headers. Cookies, Authorization, Range and nonstandard headers bypass reuse. Explicit no-cache, no-store and max-age=0 do too. Setting response headers prevents storage. Never depend on mutable globals in a shared loader.
+A shared loader receives a request without headers. Cookies, Authorization, Range and unrecognized headers bypass reuse. Explicit no-cache, no-store and max-age=0 do too. Setting response headers prevents storage. Never depend on mutable globals in a shared loader.
 
 The store holds up to 512 entries and 16 MiB, including reusable compressed navigation data. The Gzip row in the [request trace](https://vesseljs.com/debugging#part-3) shows whether the server reused it. Fingerprinted assets are immutable for a year in production. Ordinary public files require revalidation.
 

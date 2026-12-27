@@ -174,6 +174,16 @@ test('an empty private header is enough to bypass a prerendered page', () => {
   for (const method of ['POST','PUT','OPTIONS']) assert.equal(publicRead({method,headers}),false)
 })
 
+test('tracing headers allow prerender reuse only for public reads', () => {
+  const headers = {host:'localhost',traceparent:'00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01',
+    'x-cloud-trace-context':'0af7651916cd43dd8448eb211c80319c/1;o=1'}
+  for (const method of ['GET','HEAD']) {
+    assert.equal(publicRead({method,headers}),true)
+    for (const key of ['authorization','cookie','x-serverless-authorization','baggage','tracestate'])
+      assert.equal(publicRead({method,headers:{...headers,[key]:''}}),false,key)
+  }
+})
+
 test('anonymous pages can ignore only the forwarding fields hidden from loaders', () => {
   const proxy = ['forwarded','x-real-ip','x-forwarded-for','x-forwarded-host','x-forwarded-proto','x-forwarded-port']
   const headers = {host:'localhost',...Object.fromEntries(proxy.map(key=>[key,'untrusted']))}
