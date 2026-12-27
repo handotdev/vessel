@@ -256,7 +256,7 @@ async function navigate(url, mode = 'push', body) {
         const target = new URL(snapshot.redirect, location.href)
         if (!['http:', 'https:'].includes(target.protocol)) throw Error()
         if (!signal.aborted) {
-          // Keep the form in history so Back returns to it.
+          // Let Back return to the current page after a form submission.
           if (mode === 'push' || (__VESSEL_FORMS__ && body)) location.assign(target)
           else location.replace(target)
         }
