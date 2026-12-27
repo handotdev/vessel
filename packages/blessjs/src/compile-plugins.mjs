@@ -8,12 +8,14 @@ import { viewReason } from './delivery.mjs'
 import { contentPlan, widgetPlan } from './widget-plan.mjs'
 import { hash } from './routes.mjs'
 
+const serverDirectory = /\.server(?:\/|$)/i
+
 // Apply the same convention to imports, their resolved targets and public
 // assets. An explicit .server directory is private. A /server URL is legal.
 export function serverOnly(path) {
   const suffix = path.search(/[?#]/)
   const file = suffix < 0 ? path : path.slice(0, suffix)
-  if (/\.server(?:\/|$)|(?:^|\/)route\.ts$/i.test(file) ||
+  if (serverDirectory.test(file) || /(?:^|\/)route\.ts$/i.test(file) ||
     /\.env(?:\.[^/]+)?$|\.(?:key|pem|p12|pfx)$|(?:^|\/)id_(?:rsa|dsa|ecdsa|ed25519)$/i.test(file)) return true
   // A literal server.svg is a normal asset. Keep *.server.svg private, and
   // reserve bare server imports, code and data files such as server.json.
@@ -21,6 +23,8 @@ export function serverOnly(path) {
     !/(?:^|\/)server\.(?:svg|png|jpe?g|webp|avif|gif|ico|woff2?|ttf|otf|mp3|mp4|pdf|(?:module\.)?css)$/i.test(file)
 }
 const application = path => !path.includes('/node_modules/')
+// Use the innermost installation, including the full scope and package name.
+const packageRoot = path => path.match(/^.*\/node_modules\/(?:@[^/]+\/)?[^/]+(?=\/)/)?.[0]
 const local = (root, path) => path.startsWith(root + sep) && !path.includes('/node_modules/')
 const codeFile = /\.[cm]?[jt]sx?$/
 
@@ -130,16 +134,31 @@ export function preparePages(root, routes, runtime) {
 export function clientBoundary(root, pageFiles, dev, policies, history, layoutFiles, prepared, transformed) {
   const parents = new Map()
   const seen = new Set()
+  const packageServers = new Map()
   return { name: 'bless-browser', setup(build) {
     build.onStart(() => {
       parents.clear()
       seen.clear()
+      packageServers.clear()
       // Warm scope analysis alongside the dev bootstrap so the first edit
       // that adds a loader or reads build flags never pays the import cost.
       if (dev) loadTraversal()
     })
     if (dev) build.onEnd(() => {
       for (const path of transformed.keys()) if (!seen.has(path)) transformed.delete(path)
+    })
+    build.onEnd(({ metafile }) => {
+      if (!packageServers.size || !metafile) return
+      // An icon set may import its own server.js. A file is loaded only once,
+      // so check every resolved import, even if a valid one was seen first.
+      for (const [from, input] of Object.entries(metafile.inputs)) {
+        for (const { path, external } of input.imports) {
+          const target = packageServers.get(path)
+          if (!target || external) continue
+          const importer = resolve(root, from)
+          if (packageRoot(importer) !== target.owner) return importError(root, { importer }, parents, target.file)
+        }
+      }
     })
     if (prepared?.entries.size) {
       build.onResolve({filter:/^vessel-widget:/}, args => {
@@ -170,11 +189,15 @@ export function clientBoundary(root, pageFiles, dev, policies, history, layoutFi
       if (!parents.has(result.path)) parents.set(result.path, args.importer)
       return { path: result.path, external: result.external, sideEffects: result.sideEffects, namespace: result.namespace, suffix: result.suffix }
     })
-    build.onLoad({ filter: /.*/, namespace:'file' }, ({ path }) => {
+    build.onLoad({ filter: /.*/, namespace:'file' }, ({ path, suffix }) => {
       // Check the final physical path, including symlinks, workspace packages
       // and imports reached through a shared module outside the app directory.
       const file = relative(root, path)
-      if (serverOnly(file)) throw new Error(`${file} belongs on the server. Import it only from load(), action() or a route.ts handler.`)
+      if (serverOnly(file)) {
+        const owner = /\/server\.[cm]?js$/i.test(file) && !serverDirectory.test(file) && packageRoot(path)
+        if (!owner) throw new Error(`${file} belongs on the server. Import it only from load(), action() or a route.ts handler.`)
+        packageServers.set(file + suffix, { file, owner })
+      }
       if (!application(path) || !codeFile.test(path)) return
       const planned = prepared?.pages.get(file)
       const original = planned?.contents ?? prepared?.deferred.get(file) ?? readFileSync(path, 'utf8')
