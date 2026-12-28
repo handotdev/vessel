@@ -735,9 +735,8 @@
   }
 }
 @media (max-width: 800px) {
-  #top #topbar,
-  #top #resources nav {
-    gap: 18px;
+  #top #topbar {
+    gap: 21px;
   }
   #top #topbar #theme {
     margin-left: 0;
