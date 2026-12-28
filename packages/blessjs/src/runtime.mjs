@@ -141,19 +141,23 @@ function changedBuild(req, manifest) {
 
 // Error pages receive only public, status-based details. Avoid running the
 // failed loader again and fall back to the built-in UI if a layout fails.
-async function pageFailure(app, req, res, status, changes, hint, issues) {
+// A POST to an unknown URL keeps the built-in UI.
+async function pageFailure(app, req, res, status, changes, hint, issues, submitted) {
   const route = app.special.get(status === 404 ? '404' : 'error')
   const watch = changes?.id
   const { manifest } = app
   const fallback = () => problem(req, res, status, hint, watch, { boot: manifest.boot, issues })
-  if (!route || (status !== 404 && status < 500) || !['GET','HEAD'].includes(req.method))
+  if (!route || (status !== 404 && status < 500) || !(submitted || ['GET','HEAD'].includes(req.method)))
     return fallback()
-  if (navigation(req) && changedBuild(req, manifest)) return json(req, res, status, documentFallback())
+  // Reloading an older tab would hide the failed submission.
+  if (navigation(req) && changedBuild(req, manifest))
+    return submitted ? fallback() : json(req, res, status, documentFallback())
   manifest.memory?.begin()
   try {
     const components = await app.loadModules(route)
     const data = problemDetails(status)
-    const snapshot = { build: manifest.id, route: route.browser, index: manifest.index, edit: watch, data, issues }
+    const snapshot = { build: manifest.id, route: route.browser, index: manifest.index, edit: watch, data, issues,
+      submitted: submitted || undefined }
     const markup = renderToString(pageTree(components, data))
     if (res.headersSent || res.destroyed) return
     res.setHeader('Cache-Control', 'private, no-store')
@@ -648,7 +652,7 @@ async function handle(req, res, current, engine, signal, changes, observation, d
       if (terminal) hint += ' Check the dev terminal for details.'
     }
     stopped(status)
-    if (route.kind === 'page') return await pageFailure(app, req, res, status, changes, manifest.dev ? hint : undefined, issues)
+    if (route.kind === 'page') return await pageFailure(app, req, res, status, changes, manifest.dev ? hint : undefined, issues, req.method === 'POST')
     return problem(req, res, status, manifest.dev ? hint : undefined, manifest.dev ? changes?.id : undefined)
   } finally { manifest.memory?.end() }
 }

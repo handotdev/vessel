@@ -42,6 +42,15 @@ function fixture() {
     }
     export default function Docs({data}: PageProps<typeof load>) { return <h1>{data.join(' / ')}</h1> }
   `)
+  put('app/save/page.tsx', `
+    import type { ActionContext } from 'blessjs'
+    export function action({formData}: ActionContext) {
+      if (formData.has('gone')) throw new Response('private body', { status: 404 })
+      if (formData.has('denied')) throw new Response('private body', { status: 403 })
+      throw Error('private message')
+    }
+    export default function Save() { return <form method="post"><button>Save</button></form> }
+  `)
   put('public/logo.txt', 'original logo')
   put('vessel.config.json', config)
 }
@@ -102,6 +111,23 @@ async function check(engine, mode) {
       const snapshot = JSON.parse(await read(url, status, navigation))
       assert.equal(snapshot.data.status, status)
       assert.ok(snapshot.route.modules.length)
+    }
+    const post = (body, headers) => ({ method: 'POST', body: new URLSearchParams(body), headers: { Origin: server.url, ...headers } })
+    for (const [body, status, heading] of [['',500,'Failure 500'], ['gone=1',404,'Missing 404']]) {
+      assert.ok((await read('/save/', status, post(body))).includes('<main><h1>' + heading + '</h1></main>'))
+      const snapshot = JSON.parse(await read('/save/', status, post(body, navigation.headers)))
+      assert.equal(snapshot.data.status, status)
+      assert.ok(snapshot.route.modules.length)
+    }
+    const failed = await server.get('/save/', post())
+    await failed.text()
+    assert.equal(failed.headers.get('cache-control'), 'private, no-store')
+    assert.doesNotMatch(await read('/missing/', 404, post()), /Missing 404/)
+    assert.doesNotMatch(await read('/save/', 403, post('denied=1')), /Failure 403/)
+    if (mode === 'start') {
+      // A tab from an older build must report the failure instead of reloading.
+      const older = post('', { ...navigation.headers, 'X-Vessel-Build': 'older' })
+      assert.equal(JSON.parse(await read('/save/', 500, older)).error.status, 500)
     }
     assert.equal(await read('/missing/', 404, { method: 'HEAD' }), '')
     await redirect('/logo.txt', 307, '/docs/new/')

@@ -132,6 +132,49 @@ async function actionRecovery(browser, dir, server) {
   }
 }
 
+// Repairing a custom error page after a native POST must not submit again, even
+// if its browser module throws. A form sent by the client script must stay open.
+async function errorPageRecovery(browser, dir, server) {
+  const calls = join(dir,'../calls.txt'), file = join(dir,'app/error.tsx')
+  const custom = 'export default function ErrorPage() { return <h1>Custom failure</h1> }'
+  const page = await tab(browser)
+  const url = server.url + '/vote'
+  const route = join(dir,'app/vote/page.tsx')
+  try {
+    writeFileSync(calls,'')
+    writeFileSync(file, 'if (typeof window !== "undefined") throw Error("Import failed")\n' + custom)
+    const counted = 'import { appendFileSync } from "node:fs"\n' +
+      vote.replace('throw', 'appendFileSync('+JSON.stringify(calls)+',"called\\n"); throw').replace('>Choose</h1>','>Again</h1>')
+    writeFileSync(route, counted)
+    await eventually(async () => (await (await server.get('/vote')).text()).includes('Again'))
+    await page.goto(url)
+    await ready(page)
+    await page.locator('form').evaluate(form => form.submit())
+    await page.getByRole('heading',{name:'Custom failure'}).waitFor()
+    assert.equal(JSON.parse(await page.locator('#__bless').textContent()).submitted, true)
+    await dialog(page).waitFor()
+    const recovered = page.waitForResponse(r => r.url() === url)
+    writeFileSync(file, custom)
+    assert.equal((await recovered).request().method(),'GET')
+    await page.getByRole('heading',{name:'Again'}).waitFor()
+    await ready(page)
+    assert.equal(text(calls),'called\n')
+    await page.getByLabel('Title').fill('PRIVATE_DRAFT')
+    await button(page,'Choose').click()
+    assert.match(await copy(page), /Form action failed/)
+    await page.keyboard.press('Escape')
+    await eventually(() => button(page,'Choose').evaluate(el => document.activeElement === el))
+    writeFileSync(route, counted.replace(/throw .*(?= })/,'').replace('>Again</h1>','>Fixed</h1>'))
+    await page.getByRole('heading',{name:'Fixed'}).waitFor()
+    await page.locator('#__bless_issue').waitFor({state:'detached'})
+    assert.equal(await page.getByLabel('Title').inputValue(),'PRIVATE_DRAFT')
+    assert.equal(text(calls),'called\ncalled\n')
+  } finally {
+    rmSync(file,{force:true})
+    await page.close()
+  }
+}
+
 const styles = ['app/styles.css','theme/inside.module.css','../shared/base.css','../shared/tokens.css']
 function resetStyles(dir) {
   for (const name of styles) writeFileSync(join(dir,name),name.endsWith('base.css') ? '@import "./tokens.css";' : '')
@@ -295,6 +338,7 @@ async function development(browser, dir, engine, bin) {
     assert.equal(await dialog(page).locator('img').count(), 0)
     assert.equal(await button(dialog(page), 'Copy location').count(), 0)
     await actionRecovery(browser, dir, server)
+    await errorPageRecovery(browser, dir, server)
   } finally {
     await Promise.all([page.close(), phone.close(), server.stop()])
   }
