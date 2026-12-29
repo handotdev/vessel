@@ -4,6 +4,8 @@ import { bloodVersion, runtimeVersion } from '../native/toolchain.mjs'
 import { audit, inventory } from '../.github/scripts/native-inventory.mjs'
 
 const report = inventory()
+const blood = report.queries.find(q => q.package?.name === 'https://github.com/anomalyco/blood')
+const upstream = 'https://api.github.com/repos/anomalyco/blood/security-advisories?per_page=100'
 const sqlite = report.queries.find(q => q.package?.name === 'https://github.com/sqlite/sqlite')
 const curl = report.queries.find(q => q.package?.name === 'https://github.com/curl/curl')
 const known = 'CVE-2026-152923'
@@ -30,6 +32,11 @@ test('native inventory covers locked Rust packages, V8 revisions and upstream li
 
 test('only public input identifiers are queried, with exact order for OSV response mapping', async () => {
   const matches = await audit(report, async (url, options) => {
+    if (url === upstream) {
+      assert.equal(options.redirect, 'error')
+      assert.equal(options.body, undefined)
+      return Response.json([advisory('< 0.0.1')])
+    }
     assert.equal(url, 'https://api.osv.dev/v1/querybatch')
     assert.equal(options.method, 'POST')
     assert.equal(options.redirect, 'error')
@@ -39,6 +46,65 @@ test('only public input identifiers are queried, with exact order for OSV respon
   assert.equal(matches.length, 1)
   assert.deepEqual(matches[0].query, curl)
   assert.equal(matches[0].decision, 'block')
+})
+
+function advisory(range, id = 'GHSA-3fm7-8g2x-5g6g') {
+  return { ghsa_id:id, state:'published', withdrawn_at:null, updated_at:'2026-12-28T19:35:13Z',
+    vulnerabilities:[{ package:{ ecosystem:'other', name:'Blood toolchain' }, vulnerable_version_range:range }] }
+}
+
+function checkBlood(version, get) {
+  return audit({ queries:[{ ...blood, version:'v' + version }], hosts:report.hosts },
+    async url => url === 'https://api.osv.dev/v1/querybatch' ? Response.json({results:[{}]}) : get(url))
+}
+
+test('a published Blood advisory blocks an affected pin even when OSV returns no match', async () => {
+  const records = () => Response.json([advisory('<= 0.0.23')])
+  const [match] = await checkBlood('0.0.23', records)
+  assert.equal(match.id, 'GHSA-3fm7-8g2x-5g6g')
+  assert.equal(match.decision, 'block')
+  assert.equal(match.query.version, 'v0.0.23')
+  assert.equal(match.url, 'https://github.com/anomalyco/blood/security/advisories/' + match.id)
+  assert.deepEqual(await checkBlood('0.0.24', records), [])
+  assert.deepEqual(await checkBlood('0.0.26', records), [])
+  const multiple = advisory('< 0.0.23')
+  multiple.vulnerabilities.push(...advisory('0.0.26').vulnerabilities)
+  assert.equal((await checkBlood('0.0.26', () => Response.json([multiple]))).length, 1)
+})
+
+test('Blood ranges compare numeric versions, skip withdrawals and include later pages', async () => {
+  const earlier = advisory('>= 0.0.16, <= 0.0.22')
+  const withdrawn = { ...advisory('>= 0.0.1', 'GHSA-g3q9-9p8c-499c'), state:'withdrawn', withdrawn_at:'2026-12-29T00:00:00Z' }
+  const later = advisory('> 0.0.23, < 0.0.100', 'GHSA-8f2p-m5hr-pj66')
+  const next = upstream + '&after=next'
+  const link = '<https://api.github.com/repositories/1493371032/security-advisories?per_page=100&after=next>; rel="next"'
+  const get = url => {
+    if (url === upstream) return Response.json([earlier, withdrawn], {headers:{link}})
+    assert.equal(url, next)
+    return Response.json([later])
+  }
+  assert.deepEqual(await checkBlood('0.0.9', get), [])
+  assert.deepEqual((await checkBlood('0.0.16', get)).map(m => m.id), [earlier.ghsa_id])
+  assert.deepEqual((await checkBlood('0.0.26', get)).map(m => m.id), [later.ghsa_id])
+  assert.deepEqual(await checkBlood('0.0.100', get), [])
+})
+
+test('missing, incomplete or unsupported upstream records cannot produce a clean native audit', async () => {
+  const record = advisory('>= 1.0.0')
+  for (const invalid of [[], {}, [null], [{ ...record, vulnerabilities:[] }], [advisory('> 1.0.0, unknown')],
+    [advisory('0.0.x')], [{ ...record, state:'draft' }], [{ ...record, state:'withdrawn' }], [record, record],
+    [{ ...record, vulnerabilities:[{ package:{ name:'other' }, vulnerable_version_range:'< 1.0.0' }] }]]) {
+    await assert.rejects(checkBlood('0.0.26', () => Response.json(invalid)))
+  }
+  await assert.rejects(checkBlood('0.0.26', () => new Response('', { status:503 })), /503/)
+  for (const next of [upstream, 'https://example.org/private?after=next']) {
+    let calls = 0
+    await assert.rejects(checkBlood('0.0.26', () => {
+      assert.equal(++calls, 1)
+      return Response.json([record], {headers:{link:'<' + next + '>; rel="next"'}})
+    }))
+    assert.equal(calls, 1)
+  }
 })
 
 test('FTS5 decision requires the exact advisory, tag and every reviewed binary', async () => {

@@ -10,6 +10,7 @@ import { readListeners } from '../../native/listener-inputs.mjs'
 import { current, digest, evidence, json, label, replay, root, targets } from '../../standalone/vessel/shared.mjs'
 
 const sqlite = 'https://github.com/sqlite/sqlite'
+const bloodRepo = 'https://github.com/anomalyco/blood'
 const production = join(root, 'standalone/production')
 
 // These records specifically concern optional FTS5 in SQLite through 3.55.0.
@@ -71,7 +72,7 @@ export function inventory() {
     }
   }
   const host = hosts[targets[0]]
-  git('https://github.com/anomalyco/blood', 'v' + host.blood)
+  git(bloodRepo, 'v' + host.blood)
   git(sqlite, 'version-' + host.sqlite)
   git('https://github.com/curl/curl', 'curl-' + host.curl.replaceAll('.', '_'))
   git('https://github.com/Mbed-TLS/mbedtls', 'mbedtls-' + host.mbedtls)
@@ -97,6 +98,71 @@ export function inventory() {
   }
 }
 
+// Blood publishes compiler advisories on GitHub that OSV's tag lookup can miss.
+// Only interpret the numeric bounds used by upstream. Review any new syntax
+// even if an earlier bound in the same record already excludes this version.
+function affectsBlood(version, entry) {
+  assert.equal(entry.package?.ecosystem, 'other')
+  assert.equal(entry.package.name, 'Blood toolchain')
+  const bounds = entry.vulnerable_version_range.split(',').map(term => {
+    const bound = /^(<=?|>=?|=)?\s*(\d+\.\d+\.\d+)$/.exec(term.trim())
+    assert(bound, 'Review unsupported Blood advisory range')
+    const [,op,limit] = bound
+    const parts = limit.split('.').map(BigInt)
+    const diff = version.map((n, i) => n - parts[i]).find(n => n !== 0n) ?? 0n
+    if (op === '<') return diff < 0n
+    if (op === '<=') return diff <= 0n
+    if (op === '>') return diff > 0n
+    if (op === '>=') return diff >= 0n
+    return diff === 0n
+  })
+  return bounds.every(Boolean)
+}
+
+async function bloodAdvisories(query, request) {
+  assert.match(query.version, /^v\d+\.\d+\.\d+$/)
+  const version = query.version.slice(1).split('.').map(BigInt)
+  const endpoint = 'https://api.github.com/repos/anomalyco/blood/security-advisories?per_page=100'
+  const seen = new Set(), matches = []
+  let url = endpoint
+  for (;;) {
+    const response = await request(url, { redirect:'error', signal:AbortSignal.timeout(30000) })
+    assert.equal(response.status, 200, 'Blood advisory lookup failed with HTTP ' + response.status)
+    const records = await response.json()
+    assert(Array.isArray(records) && records.length, 'Missing Blood advisory records')
+    for (const { ghsa_id:id, state, withdrawn_at, vulnerabilities, updated_at } of records) {
+      assert.match(id, /^GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}$/)
+      assert(!seen.has(id), 'Duplicate Blood advisory')
+      seen.add(id)
+      if (state === 'withdrawn') {
+        assert(withdrawn_at, 'Missing Blood withdrawal date')
+        continue
+      }
+      assert.equal(state, 'published')
+      assert.equal(withdrawn_at, null)
+      assert(Array.isArray(vulnerabilities) && vulnerabilities.length, 'Missing Blood advisory range')
+      if (vulnerabilities.map(v => affectsBlood(version, v)).some(Boolean)) {
+        matches.push({ id, modified:updated_at, query, url:bloodRepo + '/security/advisories/' + id, decision:'block' })
+      }
+    }
+    const links = response.headers.get('link') ?? ''
+    const next = /<([^>]+)>;\s*rel\s*=\s*"?next\b/i.exec(links)
+    if (!next) {
+      assert(!/rel\s*=\s*"?next\b/i.test(links), 'Unexpected Blood advisory pagination')
+      break
+    }
+    // GitHub's next link can use a numeric repository ID. Use just its cursor
+    // and always fetch the original repository without credentials or filters.
+    const page = new URL(next[1])
+    const cursor = page.searchParams.get('after')
+    assert(page.origin === 'https://api.github.com' && cursor, 'Unexpected Blood advisory page')
+    const following = endpoint + '&after=' + encodeURIComponent(cursor)
+    assert.notEqual(following, url, 'Repeated Blood advisory cursor')
+    url = following
+  }
+  return matches
+}
+
 export async function audit({ hosts, queries }, request = fetch) {
   const response = await request('https://api.osv.dev/v1/querybatch', {
     method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30000),
@@ -115,6 +181,7 @@ export async function audit({ hosts, queries }, request = fetch) {
       Object.keys(row).every(k => k === 'vulns') &&
       (!('vulns' in row) || Array.isArray(row.vulns)), 'Incomplete or unexpected OSV result')
     const query = queries[i]
+    if (query.package?.name === bloodRepo) matches.push(...await bloodAdvisories(query, request))
     for (const { id, modified } of row.vulns ?? []) {
       assert.match(id, /^[A-Za-z0-9_.:-]+$/)
       const conditional = query.package?.ecosystem === 'GIT' && query.package.name === sqlite &&
@@ -133,7 +200,7 @@ if (process.argv[1] === import.meta.filename) {
   if (process.argv[2] === '--audit') {
     report.matches = await audit(report)
     report.checkedAt = new Date().toISOString()
-    console.error('Queried ' + report.queries.length + ' public native inputs. OSV matches: ' + report.matches.length)
+    console.error('Queried ' + report.queries.length + ' public native inputs. OSV and Blood advisory matches: ' + report.matches.length)
     for (const m of report.matches) {
       console.error(m.decision, m.url)
       if (m.decision === 'block') process.exitCode = 1
