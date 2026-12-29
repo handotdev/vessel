@@ -23,6 +23,7 @@ function fixture(dir) {
       return <><header><p role="alert">Offline</p><h1>Field notes</h1></header><main><nav>
         <Link href="/">Home</Link>
         <Link href="/docs/caf%C3%A9/start">Guide</Link>
+        <Link href="/docs/caf%C3%A9/start#intro">Introduction</Link>
         <Link href="/search">Search</Link>
         <Link href="/order">Order</Link>
         <Link href="/send">Send</Link>
@@ -67,7 +68,9 @@ function fixture(dir) {
         throw new Response(null, { status: 303, headers: { location: 'https://partner.example/start' } })
       return params.parts.join(' / ')
     }
-    export default function Guide({data}: PageProps<typeof load>) { return <h1 id="intro">{data}</h1> }
+    export default function Guide({data}: PageProps<typeof load>) {
+      return <><h1 id="intro">{data}</h1><a id="next" href="#next">Next section</a></>
+    }
   `)
   put('app/docs/[...parts]/guide.css', 'h1 { color: rgb(90, 10, 30) }')
   for (const [name, heading] of [['404','Custom missing'], ['error','Custom failure']]) {
@@ -274,6 +277,63 @@ async function checkScroll(browser, dir) {
     assert.equal(page.url(), server.url + '/#')
     assert.equal(await page.getByLabel('Search').inputValue(), 'Blue')
     assert.deepEqual(requests, [])
+
+    // A link goes to the section. Back and Forward return to where the reader left it.
+    await page.goto(server.url)
+    await ready(page)
+    await click(page, 'Introduction')
+    await heading(page, 'café / start')
+    await page.waitForFunction(() => scrollY > 0)
+    const section = await page.evaluate(() => scrollY)
+    for (const y of [0, 700]) {
+      await page.evaluate(y => scrollTo(0, y), y)
+      await page.getByRole('link', { name: 'Home', exact: true }).evaluate(link => link.click())
+      await heading(page, 'Welcome')
+      await page.goBack()
+      await heading(page, 'café / start')
+      await scrolled(y)
+    }
+    await page.goBack()
+    await heading(page, 'Welcome')
+    await page.goForward()
+    await heading(page, 'café / start')
+    await scrolled(700)
+
+    // A second visit to the same page has its own position. WebKit can
+    // scroll to the fragment before our popstate listener runs.
+    await page.getByRole('link', { name: 'Guide', exact: true }).evaluate(link => link.click())
+    await scrolled(0)
+    await page.evaluate(() => {
+      addEventListener('popstate', () => {
+        document.getElementById('intro').scrollIntoView()
+      }, { capture: true, once: true })
+      // Back can run before the next scroll event.
+      scrollTo(0, 330)
+      history.back()
+    })
+    await scrolled(700)
+    await page.goForward()
+    await scrolled(330)
+    await page.goBack()
+    await scrolled(700)
+
+    // Back also restores the position between sections of the same page.
+    await page.evaluate(() => {
+      scrollTo(0, 800)
+      document.getElementById('next').click()
+    })
+    await page.waitForFunction(() => scrollY < 800)
+    await page.goBack()
+    await scrolled(800)
+    // Without a saved position, Back goes to the section.
+    await page.getByRole('link', { name: 'Home', exact: true }).evaluate(link => link.click())
+    await heading(page, 'Welcome')
+    await page.addInitScript(() => sessionStorage.removeItem('vessel:scroll'))
+    await page.reload()
+    await ready(page)
+    await page.goBack()
+    await heading(page, 'café / start')
+    await scrolled(section)
     await page.close()
   } finally { await server.stop() }
 }

@@ -48,11 +48,18 @@ function savePositions() {
 }
 
 function remember() {
+  // WebKit can scroll to a fragment before popstate. Keep the position we left.
+  const id = history.state?.__blessID
+  if (id != null && id !== current && location.href.includes('#')) return
   if (positions.size >= 100 && !positions.has(current)) positions.delete(positions.keys().next().value)
   positions.set(current, [scrollX, scrollY])
 }
 if (!initial.static) {
   window.addEventListener('scroll', remember, { passive: true })
+  // A script can scroll and go Back before the next scroll event.
+  window.navigation?.addEventListener?.('navigate', event => {
+    if (event.navigationType === 'traverse') remember()
+  })
   window.addEventListener('pagehide', savePositions)
   // Pages visited since this one was cached have saved newer positions.
   window.addEventListener('pageshow', event => { if (event.persisted && savedOnHide) positions = savedPositions(positions) })
@@ -123,8 +130,10 @@ function Screen({ parts, state, error, sequence, reset, move }) {
     }
     let target
     try { target = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1))) } catch {}
+    // Scroll to the section first so any scrollable container shows it, then
+    // restore the window's saved position.
     if (target) target.scrollIntoView()
-    else window.scrollTo({ left: move[0], top: move[1], behavior: 'instant' })
+    if (!target || move.length) window.scrollTo({ left: move[0] ?? 0, top: move[1] ?? 0, behavior: 'instant' })
   }, [sequence])
   let content = error ? h(Failure, error) :
     __VESSEL_FORMS__ && route.action ? h(FormPage, { Page:parts.at(-1).default, data, actionData:state.actionData,
@@ -210,11 +219,11 @@ function enter(url, mode) {
   if (mode === 'pop') {
     current = history.state?.__blessID ?? Math.random()
     if (location.href !== url.href) history.replaceState({ ...history.state, __blessID: current }, '', url)
-    return positions.get(current) ?? [0,0]
+    return positions.get(current) ?? []
   }
   current = Math.random()
   history.pushState({ __blessID: current }, '', url)
-  return [0,0]
+  return []
 }
 
 async function navigate(url, mode = 'push', body) {
@@ -325,13 +334,16 @@ async function navigate(url, mode = 'push', body) {
 
 if (!initial.static) document.addEventListener('click', event => {
   if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.shiftKey || event.ctrlKey || event.altKey) return
-  const anchor = event.target.closest?.('a[data-bless-link]')
-  if (!anchor || anchor.hasAttribute('download') || (anchor.target && anchor.target !== '_self')) return
-  const url = new URL(anchor.href)
-  // url.hash is empty both for a trailing # and for no fragment at all.
-  if (url.origin !== location.origin || (url.href.includes('#') && url.pathname === location.pathname && url.search === location.search)) return
+  const anchor = event.target.closest?.('a[href]')
+  if (!anchor || anchor.origin !== location.origin || anchor.hasAttribute('download') || (anchor.target && anchor.target !== '_self')) return
+  // A trailing # has an empty hash. Save the position before the browser scrolls.
+  if (anchor.href.includes('#') && anchor.pathname === location.pathname && anchor.search === location.search) {
+    remember()
+    return
+  }
+  if (!anchor.hasAttribute('data-bless-link')) return
   event.preventDefault()
-  void navigate(url)
+  void navigate(new URL(anchor.href))
 })
 if (!initial.static) window.addEventListener('popstate', event => {
   // Native hash links (including skip links) can dispatch popstate; they
@@ -342,7 +354,6 @@ if (!initial.static) window.addEventListener('popstate', event => {
     serial++
     document.getElementById('bless').removeAttribute('aria-busy')
     if (id == null) {
-      remember()
       current = Math.random()
       history.replaceState({ ...history.state, __blessID: current }, '')
     }
