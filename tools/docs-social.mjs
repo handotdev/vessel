@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { buildSync } from 'esbuild'
 import { chromium } from 'playwright'
 import { studies } from '../examples/docs/lib/studies.ts'
-import { benchmarkPage, changelog, chapters, headline, pickerTitle, selectorTitle } from '../examples/docs/lib/contents.ts'
+import { benchmarkPage, blog, changelog, chapters, headline, pickerTitle, posts, selectorTitle } from '../examples/docs/lib/contents.ts'
 
 const docs = join(import.meta.dirname, '../examples/docs')
 const assets = join(docs, 'public')
@@ -58,7 +58,9 @@ const cards = [
   { path: '/example', title: pickerTitle, section: 'Live example', label: 0 },
   { path: '/listen', title: selectorTitle, section: 'Live example', label: 1 },
   { path: changelog.path, title: changelog.title, guide: true },
-  ...studies.map(({ path, title }) => ({ path, title, guide: true }))
+  ...studies.map(({ path, title }) => ({ path, title, guide: true })),
+  { path: blog.path, title: blog.title, guide: true, label: 0 },
+  ...posts.map(({ path, headline }) => ({ path, title: headline, section: blog.title, guide: true }))
 ]
 const manifest = join(docs, 'lib/social-images.json')
 const output = path => path === '/' ? '/og.png' : '/og' + path + '.png'
@@ -92,10 +94,11 @@ async function launchOptions() {
 
 export async function renderSocialCards({ all = false } = {}) {
   for (const { path } of cards) {
-    if (!/^\/(?:[a-z0-9-]+|benchmarks\/alpha-\d+)?$/.test(path)) throw new Error('Invalid social card path: ' + path)
+    if (!/^\/(?:[a-z0-9-]+|benchmarks\/alpha-\d+|blog\/[a-z0-9-]+)?$/.test(path)) throw new Error('Invalid social card path: ' + path)
   }
   if (!all && process.env.VERCEL !== '1' && current()) return
   mkdirSync(join(assets, 'og/benchmarks'), { recursive: true })
+  mkdirSync(join(assets, 'og/blog'), { recursive: true })
   const browser = await chromium.launch(await launchOptions())
   try {
     const images = await render(browser, all)
@@ -206,6 +209,7 @@ async function render(browser, all) {
       }
       const canvas = document.querySelector('canvas')
       const symbols = { '/start': 'ship', '/migration': 'react', '/routing': 'route', '/data': 'rack', '/rendering': 'react', '/deployment': 'ship' }
+      if (path.startsWith('/blog/')) symbols[path] = 'react'
       // Sample a different frame of the site's artwork on each page.
       const t = art.initialTime + index * 500
       art.illustration(canvas, path === '/' ? 'hero' : 'blood', false)(t)

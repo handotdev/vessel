@@ -35,7 +35,14 @@
       ]
     },
     {
-      "source": "/:page(example|listen|changelog|start|migration|routing|data|rendering|cache|debugging|deployment|benchmarks)",
+      "source": "/:page(example|listen|changelog|blog|start|migration|routing|data|rendering|cache|debugging|deployment|benchmarks)",
+      "headers": [
+        { "key": "Vary", "value": "Accept" },
+        { "key": "Cache-Control", "value": "no-store" }
+      ]
+    },
+    {
+      "source": "/blog/what-is-vessel",
       "headers": [
         { "key": "Vary", "value": "Accept" },
         { "key": "Cache-Control", "value": "no-store" }
@@ -58,13 +65,22 @@
     },
     { "source": "/", "destination": "/_pages/home.html" },
     {
-      "source": "/:page(example|listen|changelog|start|migration|routing|data|rendering|cache|debugging|deployment|benchmarks)",
+      "source": "/:page(example|listen|changelog|blog|start|migration|routing|data|rendering|cache|debugging|deployment|benchmarks)",
       "has": [{ "type": "header", "key": "accept", "value": "application/vnd\\.(?:vessel|bless)\\+json" }],
       "destination": "/_pages/:page.json"
     },
     {
-      "source": "/:page(example|listen|changelog|start|migration|routing|data|rendering|cache|debugging|deployment|benchmarks)",
+      "source": "/:page(example|listen|changelog|blog|start|migration|routing|data|rendering|cache|debugging|deployment|benchmarks)",
       "destination": "/_pages/:page.html"
+    },
+    {
+      "source": "/blog/what-is-vessel",
+      "has": [{ "type": "header", "key": "accept", "value": "application/vnd\\.(?:vessel|bless)\\+json" }],
+      "destination": "/_pages/blog/what-is-vessel.json"
+    },
+    {
+      "source": "/blog/what-is-vessel",
+      "destination": "/_pages/blog/what-is-vessel.html"
     },
     {
       "source": "/benchmarks/:study(alpha-15|alpha-13|alpha-6)",

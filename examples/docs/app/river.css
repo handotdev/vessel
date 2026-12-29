@@ -163,6 +163,9 @@
   display: inline-block;
   margin-top: 22px;
 }
+.river #home a.readDocs + a.readDocs {
+  margin-inline-start: 24px;
+}
 .river .drawing,
 .trials .lead .drawing {
   display: block;
@@ -736,7 +739,10 @@
 }
 @media (max-width: 800px) {
   #top #topbar {
-    gap: 21px;
+    gap: 16px;
+  }
+  #top #resources nav {
+    column-gap: 16px;
   }
   #top #topbar #theme {
     margin-left: 0;

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { chromium } from 'playwright'
 import { studies } from '../examples/docs/lib/studies.ts'
-import { chapters, command, quickStart } from '../examples/docs/lib/contents.ts'
+import { chapters, command, quickStart, posts } from '../examples/docs/lib/contents.ts'
 
 async function checkOutline(page) {
   const links = page.locator('.outline a')
@@ -443,11 +443,15 @@ export async function checkBrowser(origin, paths, boot) {
       assert.equal(await page.locator('head link[rel="canonical"]').getAttribute('href'), 'https://vesseljs.com' + path)
       assert.equal(await page.locator('head meta[property="og:url"]').getAttribute('content'), 'https://vesseljs.com' + path)
       assert.equal(await page.locator('head meta[name="twitter:title"]').getAttribute('content'), await page.title())
+      const article = posts.some(post => post.path === path)
+      assert.equal(await page.locator('head meta[property="og:type"]').getAttribute('content'), article ? 'article' : 'website')
+      assert.equal(await page.locator('script[type="application/ld+json"]').count(), article ? 1 : 0)
       const labels = page.locator('#topbar .brand, #resources .brand, .madeWith strong')
       assert.deepEqual(await labels.allTextContents(), ['Vessel', 'Vessel', 'Vessel'], path)
       const active = chapters.some(c => c.path === path) ? ['Documentation']
-        : path.startsWith('/benchmarks') ? ['Benchmarks'] : path === '/changelog' ? ['Changelog'] : []
-      const links = [['Documentation', '/start'], ['Benchmarks', '/benchmarks'], ['Changelog', '/changelog']]
+        : path.startsWith('/benchmarks') ? ['Benchmarks'] : path === '/changelog' ? ['Changelog']
+        : path.startsWith('/blog') ? ['Blog'] : []
+      const links = [['Documentation', '/start'], ['Benchmarks', '/benchmarks'], ['Changelog', '/changelog'], ['Blog', '/blog']]
       const repo = ['GitHub', 'https://github.com/handotdev/vessel']
       for (const menu of ['#topbar', '#phoneNav']) {
         assert.deepEqual(await page.locator(menu + ' a:not(.brand)').evaluateAll(links =>
@@ -480,6 +484,25 @@ export async function checkBrowser(origin, paths, boot) {
       assert.equal(await page.locator('.guideBar, [aria-label="Search guides"], dialog[aria-label="Find a guide"]').count(), 0, path)
       if (['/start', '/migration', '/deployment'].includes(path)) await checkDocsLayout(page, path)
       if (path === '/cache') await checkOutline(page)
+      if (path === '/blog/what-is-vessel') {
+        const example = page.locator('.albumExample')
+        const preview = example.locator('.albumPreview')
+        await example.locator('summary').click()
+        const source = example.locator('pre')
+        assert.match(await source.textContent(), /function Like\(\)/)
+        await preview.getByRole('button').click()
+        assert.equal(await preview.locator('strong').textContent(), 'Blue Hour')
+        await example.getByRole('button', { name: 'Shared state' }).press('Enter')
+        await preview.getByRole('button').press('Space')
+        assert.equal(await preview.locator('strong').textContent(), 'Blue Hour ♥')
+        assert.match(await source.textContent(), /liked \? " ♥"/)
+        await example.getByRole('button', { name: 'Album only' }).click()
+        assert.equal(await preview.getByRole('button').count(), 0)
+        assert.doesNotMatch(await source.textContent(), /useState/)
+        await page.setViewportSize({ width: 320, height: 720 })
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+        await page.setViewportSize({ width: 1280, height: 720 })
+      }
       if (path === '/' || path.startsWith('/benchmarks')) {
         await page.locator('main details').evaluateAll(details => details.forEach(d => { d.open = true }))
         // Connection tables use client counts for row labels.
@@ -560,11 +583,14 @@ export async function checkBrowser(origin, paths, boot) {
     await page.keyboard.press('Escape')
     const token = await page.evaluate(() => window.guideSession = Math.random())
     for (const [selector, path, heading] of [
-      ['.readDocs', '/start', 'Quick start'],
+      ['.readDocs[href="/start"]', '/start', 'Quick start'],
       ['#part-1 a[href="/migration"]', '/migration', 'Migration'],
       ['a.next', '/routing', 'Routing'],
       ['a.next', '/data', 'Data & forms'],
       ['#topbar .brand', '/', 'The fastest React framework'],
+      ['#home .readDocs[href="/blog/what-is-vessel"]', '/blog/what-is-vessel', 'What is Vessel?'],
+      ['#topbar a[href="/blog"]', '/blog', 'Blog'],
+      ['main a[href="/blog/what-is-vessel"]', '/blog/what-is-vessel', 'What is Vessel?'],
       ['#topbar a[href="/changelog"]', '/changelog', 'Changelog']
     ]) {
       const [response] = await Promise.all([

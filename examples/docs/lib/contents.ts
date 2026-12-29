@@ -2,6 +2,23 @@ export const siteOrigin = "https://vesseljs.com"
 export const headline = ["The fastest", "React framework"]
 export const pickerTitle = "Record picker"
 export const selectorTitle = "Record selector"
+export const blog = {
+  path: "/blog",
+  title: "Blog",
+  description: "Engineering notes from the people building Vessel, the open-source React framework. Read about server rendering, browser JavaScript and performance.",
+}
+
+export const whatIsVessel = {
+  path: "/blog/what-is-vessel",
+  headline: "What is Vessel?",
+  title: "What is Vessel? How the Vessel React framework works",
+  description: "Vessel is an open-source React framework with a native HTTP server written in Blood. See how one React page serves live prices with zero browser JavaScript.",
+  published: "2026-12-29",
+  author: "Vessel",
+}
+
+export const posts = [whatIsVessel]
+
 export const changelog = {
   path: "/changelog",
   title: "Changelog",

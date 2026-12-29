@@ -4,7 +4,7 @@ import { checkDocsSdk, docs as src, vessel as bin } from './docs-sdk.mjs'
 import './docs-sync.mjs'
 import { verifyLatest } from './verify-benchmarks.mjs'
 import { studies as history } from '../examples/docs/lib/studies.ts'
-import { chapters } from '../examples/docs/lib/contents.ts'
+import { blog, chapters, posts } from '../examples/docs/lib/contents.ts'
 import { guide } from '../examples/docs/lib/guides.server.ts'
 import { releases } from '../examples/docs/lib/releases.server.ts'
 import { chromium } from 'playwright'
@@ -353,7 +353,7 @@ async function site(engine) {
     await clean('/')
     assert.equal(await tab.locator('#home canvas.hero').count(),1)
     assert.equal(await tab.locator('.madeWith').innerText(),'Made with Vessel')
-    assert.deepEqual(await tab.locator('#resources nav a').allTextContents(),['Documentation','Benchmarks','Changelog','GitHub','Back to top'])
+    assert.deepEqual(await tab.locator('#resources nav a').allTextContents(),['Documentation','Benchmarks','Changelog','Blog','GitHub','Back to top'])
     await shot('guide')
     const token=await tab.evaluate(()=>window.guideSession=Math.random())
     await tab.locator('#heroStart-Terminal').click()
@@ -631,7 +631,7 @@ async function site(engine) {
     }
     assert.deepEqual(issues,[])
     const plain=await browser.newPage({javaScriptEnabled:false,viewport:{width:375,height:844}})
-    for (const path of ['','docs','example','changelog','benchmarks',...history.map(s=>s.path.slice(1)),...sections,'listen']) {
+    for (const path of ['','docs','example','changelog','benchmarks',...[...history,blog,...posts].map(s=>s.path.slice(1)),...sections,'listen']) {
       const r=await plain.goto(server.url+'/'+path)
       assert.equal(r.status(),200)
       assert.equal(await plain.locator('h1').count(),1)

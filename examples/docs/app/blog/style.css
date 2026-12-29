@@ -1,0 +1,309 @@
+.blogIndex,
+.blogPost {
+  color: var(--rv-text);
+  font: 425 1.0625rem/1.7 Inter, sans-serif;
+  letter-spacing: -0.013em;
+  margin: clamp(42px, 6vw, 84px) auto 84px;
+  width: min(88%, 680px);
+  overflow-wrap: anywhere;
+}
+.blogIndex {
+  width: min(88%, 960px);
+  min-height: 54vh;
+}
+.blogIndex h1,
+.blogPost h1 {
+  margin: 0;
+  font: 540 clamp(2.125rem, 5vw, 3.125rem)/1.15 Sora, sans-serif;
+  letter-spacing: -0.055em;
+}
+.blogIndex article {
+  margin-top: 44px;
+}
+.blogIndex article a {
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  align-items: center;
+  gap: clamp(28px, 5vw, 68px);
+  color: inherit;
+  text-decoration: none;
+}
+.blogIndex h2,
+.blogPost h2 {
+  font: 520 clamp(1.375rem, 3vw, 1.7rem)/1.3 Sora, sans-serif;
+  letter-spacing: -0.038em;
+  text-wrap: balance;
+}
+.blogIndex h2 {
+  margin: 17px 0 10px;
+  font-size: clamp(1.75rem, 3vw, 2.25rem);
+}
+.blogIndex a:is(:hover, :focus-visible) h2 {
+  color: var(--rv-accent);
+}
+.blogIndex p,
+.blogPost p {
+  color: var(--rv-body);
+  margin: 0;
+  text-wrap: pretty;
+}
+.blogCover {
+  position: relative;
+  aspect-ratio: 1.58;
+  background: radial-gradient(ellipse at 66% 90%, #b32a42, #5b0f29 53%, #250f1c 98%);
+  overflow: hidden;
+}
+.blogCover img {
+  position: absolute;
+  width: 45%;
+  top: 14.5%;
+}
+.blogSleeve {
+  left: 16%;
+  transform: rotate(-6deg);
+  box-shadow: 6px 12px 22px #17031396;
+}
+.blogVinyl {
+  left: 39%;
+  filter: drop-shadow(6px 8px 14px #10040988);
+}
+.blogCover .blogLabel {
+  width: 14.55%;
+  top: 38.5%;
+  left: 54.225%;
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .blogVinyl,
+  .blogLabel {
+    transition: translate 300ms ease;
+  }
+  .blogIndex a:is(:hover, :focus-visible) :is(.blogVinyl, .blogLabel) {
+    translate: 4cqw 0;
+  }
+}
+.postInfo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font: 460 0.875rem/1.5 Inter, sans-serif;
+}
+.blogPost .blogLink {
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+.blogPost h1 {
+  margin: 16px 0;
+}
+.blogPost .postLead {
+  color: var(--rv-text);
+  font-size: 1.1875rem;
+  line-height: 1.62;
+  margin-top: 36px;
+}
+.blogPost h2 {
+  margin: 48px 0 18px;
+  scroll-margin-top: 32px;
+}
+.blogPost p + p {
+  margin-top: 18px;
+}
+.blogPost p a {
+  color: var(--rv-accent);
+  text-decoration: underline 1px var(--underline);
+  text-underline-offset: 0.2em;
+}
+.blogPost p a:is(:hover, :focus-visible) {
+  text-decoration-color: currentColor;
+}
+.blogPost strong {
+  font-weight: 590;
+  color: var(--rv-text);
+}
+.blogPost p code {
+  font: 500 0.86em/1.6 var(--mono);
+  background: var(--code);
+  color: var(--ink);
+  padding: 2px 4px;
+  border-radius: 3px;
+}
+.blogPost .listing {
+  --doc-code: 500 0.8125rem/1.5 var(--mono);
+  --doc-label: 500 0.8125rem/1.25rem Inter, sans-serif;
+}
+.blogPost .terminal pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.albumExample {
+  margin: 28px 0;
+}
+.albumPreview {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 30px clamp(18px, 6vw, 54px);
+  background: var(--rv-mid);
+}
+.albumPreview img {
+  box-shadow: 0 6px 14px #180d172b;
+}
+.albumPreview div {
+  display: grid;
+  font-size: 0.9375rem;
+  color: var(--rv-body);
+}
+.albumPreview strong {
+  font: 525 1.375rem/1.4 Sora, sans-serif;
+  letter-spacing: -0.044em;
+}
+.albumPreview strong span,
+.albumPreview button {
+  color: var(--rv-accent);
+}
+.albumPreview button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  background: var(--rv-base);
+  border: 1px solid var(--rv-rule);
+  min-height: 44px;
+  min-width: 104px;
+  justify-content: center;
+  border-radius: 30px;
+  font-size: 0.9375rem;
+}
+.albumPreview button:hover {
+  border-color: currentColor;
+}
+.albumExample table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font: 450 0.9375rem/1.4 Inter, sans-serif;
+  color: var(--rv-body);
+}
+.albumExample tr {
+  border-bottom: 1px solid var(--rv-rule);
+}
+.albumExample th {
+  font-weight: 510;
+  color: var(--rv-text);
+}
+.albumExample :is(th, td) {
+  padding: 6px 4px;
+}
+.albumExample thead th {
+  padding-block: 16px;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.albumExample :is(td, th):last-child {
+  text-align: right;
+}
+.albumExample td:last-child {
+  font: 500 0.9375rem var(--mono);
+  white-space: nowrap;
+}
+.albumExample tr:has([aria-pressed="true"]) {
+  background: var(--focus);
+}
+.albumExample th button {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 10px;
+  padding: 0 8px;
+  text-align: left;
+}
+.albumExample th button::before {
+  content: "";
+  width: 0.875rem;
+  height: 0.875rem;
+  box-sizing: border-box;
+  flex: none;
+  border-radius: 50%;
+  border: 1px solid var(--muted);
+}
+.albumExample th button[aria-pressed="true"]::before {
+  border-color: currentColor;
+  background: radial-gradient(circle, currentColor 45%, transparent 50%);
+}
+.albumExample th button:is(:hover, [aria-pressed="true"]) {
+  color: var(--rv-accent);
+}
+.albumExample summary {
+  margin-inline: 0;
+  color: var(--rv-accent);
+}
+.albumExample .listing {
+  margin-top: 0;
+}
+.albumExample figcaption {
+  color: var(--muted);
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+@media (max-width: 700px) {
+  .blogIndex article a {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+  .blogIndex article {
+    margin-top: 28px;
+  }
+  .blogPost {
+    font-size: 1rem;
+  }
+  .blogPost .postLead {
+    font-size: 1.125rem;
+    margin-top: 28px;
+  }
+  .blogPost h2 {
+    margin-top: 36px;
+  }
+  .albumPreview {
+    padding: 20px 14px;
+    gap: 14px;
+  }
+  .albumPreview img {
+    width: 76px;
+    height: auto;
+  }
+  .albumPreview div,
+  .albumExample table,
+  .albumExample thead th,
+  .albumExample td:last-child {
+    font-size: 0.8125rem;
+  }
+  .albumPreview strong {
+    font-size: 1.0625rem;
+  }
+  .albumPreview button {
+    min-width: 74px;
+    padding: 6px;
+    font-size: 0.8125rem;
+    gap: 4px;
+  }
+  .albumExample th button {
+    padding: 0 2px;
+    gap: 5px;
+  }
+}
+@media (max-width: 390px) {
+  .albumPreview {
+    padding-inline: 8px;
+    gap: 8px;
+  }
+  .albumPreview img {
+    width: 56px;
+  }
+  .albumExample th button {
+    overflow-wrap: normal;
+  }
+  .albumExample th {
+    overflow-wrap: normal;
+  }
+}
