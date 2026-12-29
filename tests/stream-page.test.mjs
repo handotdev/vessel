@@ -60,6 +60,34 @@ test('page metadata reaches the head when React hoists scripts and styles above 
   }
 })
 
+test('a large hoisted style streams before it closes and keeps the following title in the head', async () => {
+  const route = {browser:{css:[]},js:['/_bless/b.js']}, manifest = {boot:route.js[0]}
+  const css = '.item{color:blue}'.repeat(4000) + 'p:after{content:\'<div id="bless">\'}'
+  const Page = () => h(Fragment,null,
+    h('title',null,'Catalog'),
+    h('script',{async:true,src:'/analytics.js'}),
+    h('style',{href:'catalog',precedence:'low'},css),
+    h('main',null,'Items'))
+  const html = renderToString(pageTree([{default:Page}]))
+  const [before, after] = html.split('</sty')
+  assert(before.length > 65536)
+  const {readable,writable} = framePage(documentStart(manifest,route),'{}',null,()=>{})
+  const chunks = []
+  const done = readable.pipeTo(new WritableStream({write(chunk) { chunks.push(chunk) }}))
+  const writer = writable.getWriter()
+  await writer.write(Buffer.from(before))
+  await writer.write(Buffer.from('</sty'))
+  const partial = Buffer.concat(chunks).toString()
+  assert(partial.includes('.item{color:blue}'))
+  assert(!partial.includes('</head>'))
+  await writer.write(Buffer.from(after))
+  await writer.close()
+  await done
+  const page = Buffer.concat(chunks).toString()
+  assert(page.split('</head>')[0].includes('<title>Catalog</title>'))
+  assert.equal(page,prepareDocument(manifest,route)(html,'{}'))
+})
+
 test('pending data gets a separate snapshot from the values that React may mutate', async () => {
   const {signal} = new AbortController()
   const raw = { title:'shelf', rows:[{id:1}], late:Promise.resolve({title:'original'}),
