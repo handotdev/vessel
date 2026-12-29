@@ -214,7 +214,8 @@ const pages: Record<string,Section[]> = {
     ], topics:[
       { id:"reuse", title:"What Vessel reuses", text:[
         "Declare a literal `cache` object beside `load` with an integer duration from 1 to 86,400 seconds. A renderer shares the validated data for a route and complete URL, including the origin and query order. Requests for the same missing entry can share one load. Vessel still renders each HTML response.",
-        "A shared loader receives a request without headers. Cookies, Authorization, Range and nonstandard headers bypass reuse. Explicit no-cache, no-store and max-age=0 do too. Setting response headers prevents storage. Never depend on mutable globals in a shared loader.",
+        "A shared loader receives a request without headers. Cookies, Authorization, Range and unrecognized headers bypass reuse. Explicit no-cache, no-store and max-age=0 do too. Setting response headers prevents storage. Never depend on mutable globals in a shared loader.",
+        "`traceparent` and `X-Cloud-Trace-Context` can vary between visitors without breaking reuse. `tracestate` and `baggage` bypass the cache.",
         "The store holds up to 512 entries and 16 MiB, including reusable compressed navigation data. The Gzip row in the [request trace](/debugging#part-3) shows whether the server reused it. Fingerprinted assets are immutable for a year in production. Ordinary public files require revalidation."
       ] }
     ] }
@@ -309,7 +310,8 @@ const pages: Record<string,Section[]> = {
       "Run `npm run build` and `npm start`. Anonymous visitors to `/posts/hello` get the generated HTML or navigation JSON. Other slugs still run `load()`. Use `npx vessel explain /posts/hello` to see both sizes. Rebuild and restart to refresh the public copy.",
       "Treat the entire loader result as public, including fields absent from the HTML. Set `VESSEL_ORIGIN` for build-time requests. Keep actions, streams, timed caches and loaders that set response headers on live pages.",
       "Only GET and HEAD requests to the exact public URL qualify. Cookies, authorization, custom identity headers, cache directives, ranges and query strings use the live path. On a built response, look for `X-Bless-Cache: prerender`. The server keeps `Cache-Control: private, no-store` on these pages.",
-      "Vessel ignores transport metadata that it already hides from loaders. A proxy can add `Forwarded`, `X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Host`, `X-Forwarded-Port` and `X-Forwarded-Proto` without forcing a live render. Vessel never takes the public origin from those values. Fields such as `X-Forwarded-User` and `X-Forwarded-Client-Cert` still force a live render."
+      "Vessel ignores transport metadata that it already hides from loaders. A proxy can add `Forwarded`, `X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Host`, `X-Forwarded-Port` and `X-Forwarded-Proto` without forcing a live render. Vessel never takes the public origin from those values. Fields such as `X-Forwarded-User` and `X-Forwarded-Client-Cert` still force a live render.",
+      "A proxy can add `traceparent` or `X-Cloud-Trace-Context` without bypassing a public loader cache or a prerendered page. Live loaders can still read both headers. `tracestate`, `baggage` and `X-Serverless-Authorization` still force a live read."
     ] },
     { id:"resume", title:"Resume a public download", text:[
       "Put a video in `public/clip.mp4`. Run `npm run build` and `npm start`. From `0.2.0-alpha.19`, both Blood and the direct Node adapter can serve a slice of the file.",

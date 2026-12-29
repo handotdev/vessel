@@ -41,6 +41,7 @@ const post = `
     if (${JSON.stringify(Object.keys(forwarded))}.some(key=>request.headers.has(key))) throw Error('Unexpected proxy field')
     appendFileSync('calls',phase+' '+params.slug+'\\n')
     return {name:phase+' '+params.slug,cookie:request.headers.get('cookie'),
+      trace:request.headers.get('traceparent'),cloud:request.headers.get('x-cloud-trace-context'),
       origin:new URL(request.url).origin,target:new URL(request.url).pathname, payload:'x'.repeat(262145)}
   }
   export default function Page({data}:PageProps<typeof load>) {
@@ -158,11 +159,11 @@ function fixture() {
 }
 
 async function behindProxy(server, engine, first) {
-  // Exercise an actual extra HTTP hop. A proxy may append forwarding fields
+  // Exercise an actual extra HTTP hop. A proxy may append forwarding and tracing fields
   // even on anonymous navigations. Their contents never select the origin.
   const proxy = createServer((incoming,outgoing)=>{
     const upstream = request(server.url+incoming.url,{
-      method:incoming.method, headers:{...incoming.headers,...forwarded}
+      method:incoming.method, headers:{...incoming.headers,...forwarded,traceparent:'trace','x-cloud-trace-context':'context'}
     }, response=>{
       outgoing.writeHead(response.statusCode,response.headers)
       response.pipe(outgoing)
@@ -184,6 +185,7 @@ async function behindProxy(server, engine, first) {
     const browser = {...nav,'x-vessel-build':first.id,'sec-fetch-dest':'empty'}
     for (const extra of [null,{cookie:'uid=member'},{authorization:'Bearer local'},{'x-forwarded-user':'a'},
       {'x-forwarded-client-cert':'certificate'},{'x-forwarded-for-user':''},{'x-tenant':'alpha'},
+      {'x-serverless-authorization':''},{baggage:'user=a'},{tracestate:'vendor=a'},
       {'cache-control':'no-cache'},null]) {
       const response = await read({...browser,...extra})
       assert.equal(response.headers.get('x-bless-cache'),extra?'fresh':'prerender',JSON.stringify(extra))
@@ -192,6 +194,8 @@ async function behindProxy(server, engine, first) {
       assert.equal(data.origin,'https://site.example')
       assert.equal(data.name,extra?'live one':'first one')
       assert.equal(data.cookie,extra?.cookie??null)
+      assert.equal(data.trace,extra?'trace':null)
+      assert.equal(data.cloud,extra?'context':null)
     }
     assert.equal((await (await read(nav,'GET','?preview')).json()).data.name,'live one')
     assert.deepEqual(await (await read({...browser,'x-vessel-build':'previous'})).json(),{reload:true})

@@ -38,7 +38,10 @@ test('local and shared caches bypass non-GET, private and revalidation requests 
   for (const cache of [new DataCache(), new SharedDataCache(native)]) {
     for (const req of [request({}, 'HEAD'), request({ 'Cache-Control': 'private' }),
       request({ 'Cache-Control': 'max-age="0"' }), request({ 'Cache-Control': 'max-age=00' }),
-      request({ Cookie: '' }), request({ Authorization: 'Lin' }), request({ 'Tenant-Id': 'library' })]) {
+      request({ Cookie: '' }), request({ Authorization: 'Lin' }), request({ 'Tenant-Id': 'library' }),
+      request({ Traceparent: 'trace', Baggage: 'user=Lin' }), request({ Traceparent: 'trace', Tracestate: 'vendor=Lin' }),
+      request({ 'X-Cloud-Trace-Context': 'trace', 'X-Serverless-Authorization': '' }),
+      request({ Traceparent: 'trace', 'Traceparent-Extra': '' })]) {
       const result = await cache.read(url, 60, req, (_, shared) => {
         assert.equal(shared, false)
         return { json: '1' }
@@ -46,6 +49,17 @@ test('local and shared caches bypass non-GET, private and revalidation requests 
       assert.equal(result.decision, 'bypass')
     }
   }
+})
+
+test('requests with different trace IDs share one public result', async () => {
+  const cache = new DataCache()
+  const read = id => cache.read(url, 60, request({ Traceparent: `00-${id.repeat(32)}-${id.repeat(16)}-01`,
+    'X-Cloud-Trace-Context': id.repeat(32) + '/1;o=1' }), (_, shared) => {
+    assert.equal(shared, true)
+    return { json: '1' }
+  })
+  assert.equal((await read('1')).decision, 'miss')
+  assert.equal((await read('2')).decision, 'hit')
 })
 
 function reply() {

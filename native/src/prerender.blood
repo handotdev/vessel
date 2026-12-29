@@ -46,6 +46,7 @@ priv fn forwarding_field(name: [u8]) -> bool {
 priv fn public_field(name: [u8]) -> bool {
     equal(name, "host") || equal(name, "connection") || equal(name, "accept-encoding") ||
     equal(name, "user-agent") || equal(name, "accept-language") || equal(name, "referer") ||
+    equal(name, "traceparent") || equal(name, "x-cloud-trace-context") ||
     equal(name, "priority") || equal(name, "dnt") || equal(name, "sec-gpc") ||
     equal(name, "upgrade-insecure-requests") || equal(name, "sec-ch-ua") ||
     equal(name, "sec-ch-ua-mobile") || equal(name, "sec-ch-ua-platform") ||
@@ -109,9 +110,13 @@ test "page delivery never serves a different URL, private read or stale navigati
     let proxy = "Forwarded: for=192.0.2.7\r\nX-REAL-IP: ignored\r\nX-Forwarded-For: ignored\r\nX-Forwarded-Port: 443\r\nX-Forwarded-Host: untrusted\r\nX-Forwarded-Proto: https\r\n"
     assert page_format("$header$proxy\r\n", "/read", "now") == 1
     assert page_format("$header$json$browser$proxy\r\n", "/read", "now") == 2
+    let trace = "TraceParent: trace\r\nX-Cloud-Trace-Context: context\r\n"
+    assert page_format("$header$trace\r\n", "/read", "now") == 1
+    assert page_format("$header$json$browser$proxy$trace\r\n", "/read", "now") == 2
     for field in ["Cookie:", "Authorization: x", "Proxy-Authorization: x", "X-Forwarded-Client-Cert: x",
+        "X-Serverless-Authorization:", "Traceparent-Extra:", "X-Cloud-Trace-Context-User:", "Baggage:", "Tracestate:",
         "X-Forwarded-User:", "X-Forwarded-For-Tenant: x", "X-User: x", "Cache-Control: no-cache"] {
         assert page_format("$header$proxy$field\r\n\r\n", "/read", "now") == 0
-        assert page_format("$header$json$field\r\n$proxy\r\n", "/read", "now") == 0
+        assert page_format("$header$json$field\r\n$proxy$trace\r\n", "/read", "now") == 0
     }
 }

@@ -141,6 +141,8 @@ Vessel uses the built files for anonymous GET and HEAD requests to the exact URL
 
 Vessel ignores transport metadata that it already hides from loaders. A proxy can add `Forwarded`, `X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Host`, `X-Forwarded-Port` and `X-Forwarded-Proto` without forcing a live render. Vessel never takes the public origin from those values. Fields such as `X-Forwarded-User` and `X-Forwarded-Client-Cert` still force a live render.
 
+A proxy can add `traceparent` or `X-Cloud-Trace-Context` without bypassing a public loader cache or a prerendered page. Live loaders can still read both headers. `tracestate`, `baggage` and `X-Serverless-Authorization` still force a live read.
+
 Run `npx vessel explain /hello/Emi` after building to see both file sizes. On a running server, `curl -i http://localhost:3000/hello/Emi` shows `X-Bless-Cache: prerender`. Retry with `-H 'Cookie: session=test'` to see the live response. Both adapters use `Cache-Control: private, no-store` for page responses. Never publish `.vessel/build` as a static folder.
 
 ## Export the entire site
@@ -317,4 +319,4 @@ You can import a loader helper and a type together, as in `import { read, type R
 
 Read `import.meta.env.DEV` or `import.meta.env.PROD` for a boolean. Both `import.meta.env.MODE` and `process.env.NODE_ENV` give you `"development"` during dev and `"production"` in a build. Use the fields directly. Vessel replaces these expressions at compile time and never creates a browser environment object. The compiler cannot identify arbitrary secrets written as plain text.
 
-Only opt a loader into caching when its result is public. Anonymous GETs can share a result. Cookies, authorization, custom headers and HEAD requests bypass sharing. Page responses and personalized APIs stay private even if the application supplies a CDN cache override. Treat the full return values of loaders and validation errors as public to the requesting browser.
+Only opt a loader into caching when its result is public. Anonymous GETs can share a result. Cookies, authorization, unrecognized headers and HEAD requests bypass sharing. Page responses and personalized APIs stay private even if the application supplies a CDN cache override. Treat the full return values of loaders and validation errors as public to the requesting browser.
