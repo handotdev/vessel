@@ -55,6 +55,15 @@ test('FTS5 decision requires the exact advisory, tag and every reviewed binary',
   }
 })
 
+test('an unreviewed SQLite advisory still blocks alongside reviewed FTS5 matches', async () => {
+  const ids = ['CVE-2026-161338', 'TEST-UNREVIEWED', 'CVE-2026-161339']
+  const matches = await audit({ hosts: report.hosts, queries: [sqlite] },
+    success([{ vulns: ids.map(id => ({ id })) }]))
+  assert.deepEqual(matches.map(match => match.decision), [
+    'requires-fts5-capability-checks', 'block', 'requires-fts5-capability-checks'
+  ])
+})
+
 test('service errors, malformed reports and partial responses cannot produce a clean audit', async () => {
   const input = { queries: [sqlite], hosts: report.hosts }
   await assert.rejects(audit(input, async () => new Response('', { status: 503 })), /503/)
