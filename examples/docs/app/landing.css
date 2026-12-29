@@ -162,6 +162,7 @@ body {
   --underline: #ff849b55;
 }
 #resources a,
+.manual .lead a,
 .manual section a,
 .release-body > a,
 .river .benchmarkHeading a,

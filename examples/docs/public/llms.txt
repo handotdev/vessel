@@ -2,6 +2,8 @@
 
 > A React framework with file-based routing, server loaders and same-page form actions.
 
+[What is Vessel?](https://vesseljs.com/blog/what-is-vessel) An introduction to the framework, its native HTTP server and automatic hydration.
+
 Choose the guide for the task. For an existing Vessel app, check its installed version and scripts before making changes.
 
 ## Get started

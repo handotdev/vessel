@@ -1,10 +1,10 @@
 import { appendFileSync, cpSync } from 'node:fs'
 import { join } from 'node:path'
-import { chapters, benchmarkPage, changelog } from '../examples/docs/lib/contents.ts'
+import { chapters, benchmarkPage, blog, changelog, posts } from '../examples/docs/lib/contents.ts'
 import { studies } from '../examples/docs/lib/studies.ts'
 import { root } from './support.mjs'
 
-const fixed = ['/','/example','/listen',benchmarkPage.path,changelog.path]
+const fixed = ['/','/example','/listen',benchmarkPage.path,changelog.path,blog.path,...posts.map(post=>post.path)]
 const guides = chapters.map(chapter=>chapter.path)
 const history = studies.map(study=>study.path)
 export const paths = [...fixed,...guides,...history]

@@ -7,6 +7,7 @@
 </p>
 
 <p align="center">
+  <a href="https://vesseljs.com/blog/what-is-vessel">What is Vessel?</a> ·
   <a href="https://vesseljs.com/start">Docs</a> ·
   <a href="https://github.com/handotdev/vessel-demos">Demos</a> ·
   <a href="https://vesseljs.com/benchmarks">Benchmarks</a> ·

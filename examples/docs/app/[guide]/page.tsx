@@ -2,9 +2,9 @@ import { Fragment, useState } from "react"
 import { Page } from "../site"
 import { PageNavigation } from "../page-navigation"
 import { Metadata } from "../metadata"
-import type { LoadContext, PageProps } from "vessel-react"
+import { Link, type LoadContext, type PageProps } from "vessel-react"
 import { guide } from "../../lib/guides.server"
-import { adjacentGuides } from "../../lib/contents"
+import { adjacentGuides, whatIsVessel } from "../../lib/contents"
 import { GuideNavigation } from "../guide-navigation"
 import { Listing } from "../ui"
 import { MigrationPrompt } from "../migration-prompt"
@@ -55,7 +55,7 @@ export default function Chapter({data}:PageProps<typeof load>) {
           Markdown
         </a>
       </div>
-      <p className="lead">{data.hint}</p>
+      <p className="lead">{data.hint}{data.path === "/start" && <> <Link href={whatIsVessel.path}>{whatIsVessel.headline}</Link></>}</p>
       {data.sections.map(s=><section id={s.id} key={s.id} className={s.divider ? "divider" : undefined}>
         <h2 id={s.anchor}>{s.title}</h2>
         {s.text.map(p=><p key={p}>{prose(p)}</p>)}
