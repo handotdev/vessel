@@ -30,6 +30,7 @@ export function addProfile(app, sdk) {
           request.url.includes('view=orders') ? Array.from({length:512}, (_, id) =>
             ({ id, visitor, title:'Limited edition record with illustrated sleeve' })) : '',
         mode: import.meta.env.MODE, dev: import.meta.env.DEV, prod: import.meta.env.PROD,
+        trace: request.headers.get('traceparent'), cloud: request.headers.get('x-cloud-trace-context'),
         proxy: ['x-forwarded-host', 'x-forwarded-proto', 'forwarded', 'x-real-ip'].some(k => request.headers.has(k))
       }
     }
@@ -43,6 +44,7 @@ export async function checkProfile(url) {
   async function read(visitor, credentials) {
     const response = await fetch(url + '/profile?view=sample', {
       headers: { ...credentials, 'x-forwarded-host': 'edge.example', 'x-forwarded-proto': 'http',
+        traceparent:'trace', 'x-cloud-trace-context':'context',
         forwarded: 'host=edge.example', 'x-real-ip': '192.0.2.1' }, signal: AbortSignal.timeout(8000)
     })
     assert.equal(response.status, 200)
@@ -57,6 +59,7 @@ export async function checkProfile(url) {
     assert.deepEqual(JSON.parse(state).data, {
       visitor, title: '<Field & Stone>', url: 'https://records.example:8443/profile?view=sample', details: '',
       mode: 'production', dev: false, prod: true,
+      trace: credentials ? 'trace' : null, cloud: credentials ? 'context' : null,
       host: credentials ? 'records.example:8443' : null, proxy: false
     })
   }
@@ -103,7 +106,8 @@ export async function checkNavigations(url) {
     assert.equal(data.visitor, credentials.cookie ?? credentials.authorization ?? 'guest')
     return data
   }
-  const first = await navigate('gzip', 'miss')
+  const first = await navigate('gzip', 'miss', { traceparent: 'trace' })
+  assert.deepEqual(await navigate('identity', 'hit', { 'x-cloud-trace-context': 'context' }), first)
   // Interleave public hits and large per-visitor responses on the same URL.
   // Each response must preserve its own identity and negotiated encoding.
   await Promise.all([

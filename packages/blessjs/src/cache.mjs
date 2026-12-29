@@ -4,7 +4,9 @@
 const anonymous = new Set([
   'host','accept','accept-encoding','accept-language','cache-control','pragma','user-agent',
   'referer','priority','dnt','sec-gpc','upgrade-insecure-requests','sec-ch-ua','sec-ch-ua-mobile',
-  'sec-ch-ua-platform','sec-fetch-dest','sec-fetch-mode','sec-fetch-site','sec-fetch-user'
+  'sec-ch-ua-platform','sec-fetch-dest','sec-fetch-mode','sec-fetch-site','sec-fetch-user',
+  // Cloud Run can add these fields to otherwise anonymous requests.
+  'traceparent','x-cloud-trace-context'
 ])
 
 // These exact fields are already discarded by both request adapters. A

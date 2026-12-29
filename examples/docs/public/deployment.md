@@ -124,6 +124,8 @@ Only GET and HEAD requests to the exact public URL qualify. Cookies, authorizati
 
 Vessel ignores transport metadata that it already hides from loaders. A proxy can add `Forwarded`, `X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Host`, `X-Forwarded-Port` and `X-Forwarded-Proto` without forcing a live render. Vessel never takes the public origin from those values. Fields such as `X-Forwarded-User` and `X-Forwarded-Client-Cert` still force a live render.
 
+A proxy can add `traceparent` or `X-Cloud-Trace-Context` without bypassing a public loader cache or a prerendered page. Live loaders can still read both headers. `tracestate`, `baggage` and `X-Serverless-Authorization` still force a live read.
+
 ## Resume a public download
 
 Put a video in `public/clip.mp4`. Run `npm run build` and `npm start`. From `0.2.0-alpha.19`, both Blood and the direct Node adapter can serve a slice of the file.

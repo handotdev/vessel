@@ -140,6 +140,7 @@ function check(target) {
           const worker = async () => (await server.get('/renderer')).json()
           const managed = engine === 'blood' && typeof process.execve === 'function'
           const proxy = {forwarded:'for=192.0.2.7;proto=http','x-forwarded-for':'192.0.2.7',
+            traceparent:'trace','x-cloud-trace-context':'context',
             'x-forwarded-proto':'http','x-forwarded-host':'ignored.example','x-real-ip':'192.0.2.7'}
           const { pid, parent } = await worker()
           if (managed) {
