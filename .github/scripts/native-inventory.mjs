@@ -19,9 +19,9 @@ const production = join(root, 'standalone/production')
 // Only these exact hosts qualify. The publish job also requires a runtime
 // capability check in tests/npm-install.mjs on every target before release.
 const reviewedHosts = {
-  'darwin-arm64': '880f0c52da6e4b575f4bc51def5f5bcdbd62cf5f5f52284727593360e1480e8f',
-  'linux-arm64': '562e314af631d6bd84c8328e8ffd4fcc432fd2affbbe0001c43fcfcd452e8eaf',
-  'linux-x64': 'cd54c49f3570a604c85b42866c30364355b3ced99dc4bc6458223c55a110126e'
+  'darwin-arm64': 'b7adc1e07f91dd97b1500047cc03d1d264da7fbc50ebb7f3f79f80fcd6a87d97',
+  'linux-arm64': '759f1b62855a36d8bed523f581e545440ff3368931c593770c0a22c83d43a959',
+  'linux-x64': 'f64f04c1cdbda12a57ae640dabdf9ccc8bd1193d9e73b1c11ce9b7e3bd28d787'
 }
 const fts5 = new Set([
   'CVE-2026-152923', 'CVE-2026-154739', 'CVE-2026-154740', 'CVE-2026-154741',
