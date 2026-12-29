@@ -285,18 +285,19 @@ async function checkScroll(browser, dir) {
 function checkoutPage(dir) {
   mkdirSync(join(dir, 'app/checkout'))
   writeFileSync(join(dir, 'app/checkout/page.tsx'), `
-    import type { LoadContext, PageProps } from 'blessjs'
+    import type { ActionContext, LoadContext, PageProps } from 'blessjs'
     export function load({request}: LoadContext) {
       if (!request.headers.get('cookie')?.includes('order=ready')) return null
       throw new Response(null, { status: 303, headers: {
         location: 'https://partner.example/pay', 'set-cookie': 'order=; Path=/; Max-Age=0'
       } })
     }
-    export function action() {
+    export function action({formData}: ActionContext) {
+      if (formData.has('fail')) throw Error('private action error')
       return new Response(null, { status: 303, headers: { location: '/checkout', 'set-cookie': 'order=ready; Path=/' } })
     }
     export default function Checkout({pending}: PageProps<typeof load, typeof action>) {
-      return <><h1>Checkout</h1><form method="post"><button disabled={pending}>Pay</button></form></>
+      return <><h1>Checkout</h1><form method="post"><button disabled={pending}>Pay</button><button name="fail">Fail</button></form></>
     }
   `)
 }
@@ -322,6 +323,29 @@ async function checkFormRedirect(browser, dir) {
     await page.goBack()
     await heading(page, 'Checkout')
     await page.close()
+  } finally { await server.stop() }
+}
+
+async function checkFormFailure(browser, dir) {
+  const server = await serve(dir, { engine: 'node' })
+  try {
+    for (const javaScriptEnabled of [true, false]) {
+      const page = await browser.newPage({ javaScriptEnabled })
+      page.setDefaultTimeout(7000)
+      await page.goto(server.url + '/checkout')
+      if (javaScriptEnabled) await ready(page)
+      const [post] = await Promise.all([
+        page.waitForResponse(res => res.request().method() === 'POST'),
+        page.getByRole('button', { name: 'Fail' }).click()
+      ])
+      assert.equal(post.status(), 500)
+      assert.doesNotMatch(await post.text(), /private action error/)
+      assert.equal(post.request().resourceType(), javaScriptEnabled ? 'fetch' : 'document')
+      await heading(page, 'Custom failure 500')
+      await click(page, 'Home')
+      await heading(page, 'Welcome')
+      await page.close()
+    }
   } finally { await server.stop() }
 }
 
@@ -376,6 +400,7 @@ try {
   checkoutPage(dir)
   build(dir)
   await checkFormRedirect(browser, dir)
+  await checkFormFailure(browser, dir)
   console.log('Verified server navigation, custom error recovery, redirects, scroll restoration and hydrated static links')
 } finally {
   await browser?.close()
