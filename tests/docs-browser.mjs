@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { chromium } from 'playwright'
 import { studies } from '../examples/docs/lib/studies.ts'
-import { chapters, command, quickStart, posts } from '../examples/docs/lib/contents.ts'
+import { blog, chapters, command, quickStart, posts, whatIsVessel } from '../examples/docs/lib/contents.ts'
 
 async function checkOutline(page) {
   const links = page.locator('.outline a')
@@ -443,9 +443,15 @@ export async function checkBrowser(origin, paths, boot) {
       assert.equal(await page.locator('head link[rel="canonical"]').getAttribute('href'), 'https://vesseljs.com' + path)
       assert.equal(await page.locator('head meta[property="og:url"]').getAttribute('content'), 'https://vesseljs.com' + path)
       assert.equal(await page.locator('head meta[name="twitter:title"]').getAttribute('content'), await page.title())
-      const article = posts.some(post => post.path === path)
+      const article = posts.find(post => post.path === path)
       assert.equal(await page.locator('head meta[property="og:type"]').getAttribute('content'), article ? 'article' : 'website')
       assert.equal(await page.locator('script[type="application/ld+json"]').count(), article ? 1 : 0)
+      if (path === blog.path || article) {
+        const expected = article ? [article] : posts
+        const authors = await page.locator('main a[rel="author"]').evaluateAll(links =>
+          links.map(a => ({ name: a.innerText, url: a.getAttribute('href') })))
+        assert.deepEqual(authors, expected.map(post => post.author))
+      }
       const labels = page.locator('#topbar .brand, #resources .brand, .madeWith strong')
       assert.deepEqual(await labels.allTextContents(), ['Vessel', 'Vessel', 'Vessel'], path)
       const active = chapters.some(c => c.path === path) ? ['Documentation']
@@ -484,11 +490,11 @@ export async function checkBrowser(origin, paths, boot) {
       assert.equal(await page.locator('.guideBar, [aria-label="Search guides"], dialog[aria-label="Find a guide"]').count(), 0, path)
       if (['/start', '/migration', '/deployment'].includes(path)) await checkDocsLayout(page, path)
       if (path === '/cache') await checkOutline(page)
-      if (path === '/blog' || path === '/blog/what-is-vessel') {
-        const byline = page.locator('main a[rel="author"][href="https://han.dev/"]')
-        assert.equal(await byline.innerText(), 'Han Wang')
+      if (path === '/start') {
+        const intro = page.locator('.manual .lead a[href="' + whatIsVessel.path + '"]')
+        assert.equal(await intro.evaluate(a => getComputedStyle(a).textDecorationLine), 'underline')
       }
-      if (path === '/blog/what-is-vessel') {
+      if (path === whatIsVessel.path) {
         const example = page.locator('.albumExample')
         const preview = example.locator('.albumPreview')
         await example.locator('summary').click()
