@@ -34,11 +34,8 @@ function assetURL(path) {
 
 // The embedded runtime can reuse the static asset tags for a warm route.
 // React metadata, body markup and the hydration snapshot remain per request.
-// React writes hoisted async scripts and styles before the title and meta tags.
-// Move them only when metadata follows, so a script in the page stays there.
 const resources = String.raw`(?:<script(?=[^>]* async="")[^>]*></script>|<style(?=[^>]* data-precedence=")[^>]*>[^<]*(?:<(?!/style>)[^<]*)*</style>)*`
 export const leadingMetadata = new RegExp(String.raw`^(?:${resources}(?:<title>[^<]*</title>|<meta [^>]*/?>|<link [^>]*/?>))+`, 'i')
-// The start of a tag above, cut off by the end of a streamed chunk.
 export const partialMetadata = new RegExp(String.raw`^${resources}(?:<(?:title>[^<]*(?:</?[a-z]*)?|(?:meta|link|script|style) [^>]*|script [^>]*>(?:</?[a-z]*)?|style [^>]*>[^<]*(?:<(?!/style>)[^<]*)*|[a-z]*))?$`, 'i')
 export function documentStart(manifest, route) {
   const css = route.browser.css.map(path => `<link rel="stylesheet" data-bless-css href="${assetURL(path)}">`).join('')
