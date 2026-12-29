@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { createElement as h, Fragment } from 'react'
+import { renderToString } from 'react-dom/server'
 import { deferredLoader, framePage } from '../packages/blessjs/src/stream-page.mjs'
 import { documentStart, prepareDocument } from '../packages/blessjs/src/document.mjs'
 import { splitPage } from '../packages/blessjs/src/split.mjs'
@@ -19,7 +21,9 @@ test('streamed metadata survives every UTF-8 split and preserves the normal docu
   const render = prepareDocument(manifest,route)
   const start = documentStart(manifest,route)
   const state = JSON.stringify({value:'</script><b>private</b>🇫🇷'})
-  for (const body of ['', '<title>空</title>', '<title>🌊 東京</title><meta name="city" content="Oslo"/><link href="/x" rel="icon"/><main>Å 🇵🇪</main>']) {
+  for (const body of ['', '<title>空</title>', '<title>🌊 東京</title><meta name="city" content="Oslo"/><link href="/x" rel="icon"/><main>Å 🇵🇪</main>',
+    '<link rel="preload" as="image" href="/a.svg"/><style data-precedence="low" data-href="x">a::before{content:"<b>"}</style><script async="" src="/a.js"></script><title>東京</title><main>Å</main>',
+    '<script async="" src="/a.js"></script><main>Å</main>', '<script>1</script><title>Late</title>']) {
     const bytes = Buffer.from(body)
     for (let i=0; i<=bytes.length; i++) {
       const framed = ReadableStream.from([bytes.subarray(0,i),bytes.subarray(i)])
@@ -27,6 +31,23 @@ test('streamed metadata survives every UTF-8 split and preserves the normal docu
       assert.equal(await new Response(framed).text(),render(body,state),'byte '+i)
     }
   }
+})
+
+test('async scripts and hoisted styles keep the page metadata in the head', () => {
+  const route = {browser:{css:[]},js:['/_bless/b.js']}
+  const render = (...children) => prepareDocument({boot:'/_bless/b.js'},route)(renderToString(h(Fragment,null,...children)),'{}')
+  const title = h('title',null,'Shop'), meta = h('meta',{name:'description',content:'Records'})
+  const script = props => h('script',{async:true,src:'https://example.com/a.js',...props})
+  const style = h('style',{href:'x',precedence:'low'},'a{color:red}')
+  for (const extra of [script(), style, h(Fragment,null,script(),script({src:'/b.js'}),style)]) {
+    const [head, body] = render(title,meta,extra,h('main',null,'Hi')).split('</head>')
+    for (const tag of ['<title>Shop</title>','<meta name="description" content="Records"/>']) assert(head.includes(tag),head)
+    assert.match(body,/^<body><div id="bless"><main>Hi<\/main>/)
+  }
+  // React does not hoist a script with a load handler. Hydration needs it in place.
+  const inline = script({onLoad() {}})
+  for (const page of [render(title,inline), render(inline)])
+    assert.match(page.split('</head>')[1],/^<body><div id="bless"><script async=""/)
 })
 
 test('pending data gets a separate snapshot from the values that React may mutate', async () => {
