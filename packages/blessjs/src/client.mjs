@@ -123,7 +123,7 @@ function Screen({ parts, state, error, sequence, reset, move }) {
     if (heading instanceof HTMLElement) {
       heading.focus({ preventScroll: true })
       // Add a tabindex only if focus needs one. Controls keep their tab stop.
-      if (document.activeElement !== heading && heading.tabIndex < 0) {
+      if (document.activeElement !== heading && heading.tabIndex < 0 && !heading.hasAttribute('tabindex')) {
         heading.tabIndex = -1
         heading.focus({ preventScroll: true })
       }

@@ -178,7 +178,7 @@ async function checkServer(browser, dir) {
     const send = page.getByRole('button', { name: 'Send now' })
     await send.waitFor()
     assert.equal(await send.getAttribute('tabindex'), null)
-    // Without a heading, main gets focus ahead of the site's alert.
+    // Without a heading in main, main gets focus ahead of the site's alert.
     await click(page, 'About')
     await page.locator('main:focus').waitFor()
     // Shift+Tab returns to an editor focused by navigation.
