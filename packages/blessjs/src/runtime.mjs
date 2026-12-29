@@ -627,6 +627,8 @@ async function handle(req, res, current, engine, signal, changes, observation, d
         record(200)
         const cookies = error.headers.getSetCookie()
         if (cookies.length) res.setHeader('Set-Cookie', cookies)
+        const clear = error.headers.get('clear-site-data')
+        if (clear) res.setHeader('Clear-Site-Data', clear)
         res.setHeader('Cache-Control', 'no-store')
         return documentRedirect(req, res, location)
       }
