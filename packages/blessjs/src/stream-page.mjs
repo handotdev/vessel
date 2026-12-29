@@ -1,7 +1,7 @@
 import { renderToReadableStream } from 'react-dom/server'
 import { isPromise, isProxy } from 'node:util/types'
 import { pendingFor } from './cache.mjs'
-import { documentEnd, leadingMetadata, partialMetadata } from './document.mjs'
+import { documentEnd, leadingMetadata } from './document.mjs'
 import { encodeLoader, escapeHTML, escapeJSON, serialize } from './serialize.mjs'
 
 // A streaming loader may start independent reads and return their promises
@@ -52,8 +52,8 @@ export function framePage(start, snapshot, nonce, check) {
   function open(output, final) {
     const text = pending?.toString() ?? ''
     const head = text.match(leadingMetadata)?.[0] ?? ''
-    const rest = text.slice(head.length)
-    if (!final && text.length < 65536 && partialMetadata.test(rest)) return
+    // Wait for the root, even if the chunk ends inside a hoisted tag.
+    if (!final && text.length < 65536 && !text.startsWith('<div', head.length)) return
     output.enqueue(Buffer.from(start(head, attribute)))
     const used = Buffer.byteLength(head)
     if (pending?.length > used) output.enqueue(pending.subarray(used))

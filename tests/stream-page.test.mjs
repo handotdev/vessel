@@ -4,6 +4,7 @@ import { createElement as h, Fragment } from 'react'
 import { renderToString } from 'react-dom/server'
 import { deferredLoader, framePage } from '../packages/blessjs/src/stream-page.mjs'
 import { documentStart, prepareDocument } from '../packages/blessjs/src/document.mjs'
+import { pageTree } from '../packages/blessjs/src/tree.mjs'
 import { splitPage } from '../packages/blessjs/src/split.mjs'
 
 test('stream is a literal page export and is removed before compiling browser code', () => {
@@ -21,7 +22,11 @@ test('streamed metadata survives every UTF-8 split and preserves the normal docu
   const render = prepareDocument(manifest,route)
   const start = documentStart(manifest,route)
   const state = JSON.stringify({value:'</script><b>private</b>🇫🇷'})
-  for (const body of ['', '<title>空</title>', '<title>🌊 東京</title><meta name="city" content="Oslo"/><link href="/x" rel="icon"/><main>Å 🇵🇪</main>']) {
+  for (const body of [
+    '<div id="bless"></div>',
+    '<title>空</title><div id="bless"></div>',
+    '<title>🌊 東京</title><meta name="city" content="Oslo"/><link href="/x" rel="icon"/><div id="bless"><main>Å 🇵🇪</main></div>'
+  ]) {
     const bytes = Buffer.from(body)
     for (let i=0; i<=bytes.length; i++) {
       const framed = ReadableStream.from([bytes.subarray(0,i),bytes.subarray(i)])
@@ -33,17 +38,20 @@ test('streamed metadata survives every UTF-8 split and preserves the normal docu
 
 test('page metadata reaches the head when React hoists scripts and styles above it', async () => {
   const route = {browser:{css:[]},js:['/_bless/b.js']}, manifest = {boot:'/_bless/b.js'}
-  const html = renderToString(h(Fragment,null,
+  const Page = () => h(Fragment,null,
     h('title',null,'Shop'),
     h('meta',{name:'description',content:'Records'}),
     h('script',{async:true,src:'/hoisted.js'}),
-    h('style',{href:'x',precedence:'low'},'a{color:red}'),
+    h('style',{href:'x',precedence:'low'},'a{color:red}\np:before{content:"<div>"}'),
     h('script',{async:true,src:'/in-place.js',onLoad() {}}),
-    h('main',null,'Hi')))
+    h('link',{rel:'stylesheet',href:'/in-place.css'}),
+    h('main',null,'Hi'))
+  const html = renderToString(pageTree([{default:Page}]))
   const page = prepareDocument(manifest,route)(html,'{}')
   const [head, body] = page.split('</head>')
-  for (const tag of ['<title>Shop</title>','<meta name="description" content="Records"/>','src="/hoisted.js"']) assert(head.includes(tag),page)
-  assert(body.startsWith('<body><div id="bless"><script async="" src="/in-place.js"></script><main>Hi</main>'),page)
+  for (const tag of ['<title>Shop</title>','<meta name="description" content="Records"/>','src="/hoisted.js"','a{color:red}']) assert(head.includes(tag),page)
+  assert(body.startsWith('<body><div id="bless"><script async="" src="/in-place.js"></script>' +
+    '<link rel="stylesheet" href="/in-place.css"/><main>Hi</main></div>'),page)
 
   const bytes = Buffer.from(html), start = documentStart(manifest,route)
   for (let i=0; i<=bytes.length; i++) {

@@ -34,9 +34,7 @@ function assetURL(path) {
 
 // The embedded runtime can reuse the static asset tags for a warm route.
 // React metadata, body markup and the hydration snapshot remain per request.
-const resources = String.raw`(?:<script(?=[^>]* async="")[^>]*></script>|<style(?=[^>]* data-precedence=")[^>]*>[^<]*(?:<(?!/style>)[^<]*)*</style>)*`
-export const leadingMetadata = new RegExp(String.raw`^(?:${resources}(?:<title>[^<]*</title>|<meta [^>]*/?>|<link [^>]*/?>))+`, 'i')
-export const partialMetadata = new RegExp(String.raw`^${resources}(?:<(?:title>[^<]*(?:</?[a-z]*)?|(?:meta|link|script|style) [^>]*|script [^>]*>(?:</?[a-z]*)?|style [^>]*>[^<]*(?:<(?!/style>)[^<]*)*|[a-z]*))?$`, 'i')
+export const leadingMetadata = /^(?:<(?:meta|link)\b[^>]*>|<(title|script|style)\b[^>]*>.*?<\/\1>)+/is
 export function documentStart(manifest, route) {
   const css = route.browser.css.map(path => `<link rel="stylesheet" data-bless-css href="${assetURL(path)}">`).join('')
   const boot = route.browser.islands ? route.js[0] : manifest.boot
@@ -44,12 +42,12 @@ export function documentStart(manifest, route) {
   const scripts = route.js.length ? preload + `<script src="${assetURL(boot)}" type="module"` : ''
   return (head, nonce = '') => {
     const tags = scripts ? scripts + nonce + '></script>' : ''
-    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${head}${css}${tags}</head><body><div id="bless">`
+    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${head}${css}${tags}</head><body>`
   }
 }
 
 export function documentEnd(escaped, nonce = '') {
-  return `</div><script id="__bless" type="application/json"${nonce}>${escaped}</script></body></html>`
+  return `<script id="__bless" type="application/json"${nonce}>${escaped}</script></body></html>`
 }
 
 export function prepareDocument(manifest, route) {
@@ -62,7 +60,7 @@ export function prepareDocument(manifest, route) {
       return ''
     })
     if (!route.js.length)
-      return start(head) + markup + '</div></body></html>'
+      return start(head) + markup + '</body></html>'
     return start(head) + markup + documentEnd(escapeJSON(state))
   }
 }
