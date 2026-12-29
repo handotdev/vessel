@@ -117,7 +117,7 @@ function Screen({ parts, state, error, sequence, reset, move }) {
     }
     let target
     try { target = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1))) } catch {}
-    // Scroll to the section first so any box around it shows it too, then
+    // Scroll to the section first so any scrollable container shows it, then
     // restore the window's saved position.
     if (target) target.scrollIntoView()
     if (!target || move.length) window.scrollTo({ left: move[0] ?? 0, top: move[1] ?? 0, behavior: 'instant' })
