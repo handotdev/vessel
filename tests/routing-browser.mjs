@@ -167,7 +167,7 @@ async function checkServer(browser, dir) {
     await click(page, 'Home')
     await heading(page, 'Welcome')
     assert.deepEqual(documents, [server.url + '/'])
-    // An alert inside main gets focus ahead of the heading.
+    // An alert inside main gets focus ahead of the site's alert.
     await click(page, 'Order')
     await page.locator('main [role=alert]:focus').waitFor()
     // Navigation leaves a disabled button's tabindex unset.
