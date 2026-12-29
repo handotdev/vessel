@@ -22,7 +22,7 @@ export const whatIsVessel: BlogPost = {
   headline: "What is Vessel?",
   title: "What is Vessel? How the Vessel React framework works",
   description: "Vessel is an open-source React framework with a native HTTP server written in Blood. See how one React page serves live prices with zero browser JavaScript.",
-  published: "2026-12-29",
+  published: "2026-12-29T20:46:10Z",
   author: { name: "Han Wang", url: "https://han.dev/" },
 }
 

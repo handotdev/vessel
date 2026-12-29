@@ -322,6 +322,8 @@ function checkMetadata(document, path) {
     assert.equal(schema['@type'], 'BlogPosting')
     assert.equal(schema.headline, post.headline)
     assert.equal(schema.datePublished, post.published)
+    assert.match(schema.datePublished, /T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/, 'Include publication time and time zone for ' + path)
+    assert.ok(Number.isFinite(Date.parse(schema.datePublished)), path)
     assert.equal(schema.author['@type'], 'Person')
     assert.equal(schema.author.name, post.author.name)
     assert.equal(schema.author.url, post.author.url)
