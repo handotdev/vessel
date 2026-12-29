@@ -5,9 +5,9 @@ cd "$(dirname "$0")"
 version=$(cat blood.version)
 work="$(cd .. && pwd)/.work/blood"
 case "${1:-$(uname -sm)}" in
-  "Darwin arm64"|macos-arm64) target=macos-arm64; hash=f211878a859e2c230a952092a10b07979783afc18d68ab321f4ea927c3e34355 ;;
-  "Linux aarch64"|linux-arm64) target=linux-arm64; hash=d91624e00ac7560d213b17b6e0e44bd147710971a15a4fbd6985bf6efb506d7e ;;
-  "Linux x86_64"|linux-x86_64) target=linux-x86_64; hash=22bc7b4896607dfc0d69dab91db54416b94367b81646e77d12054f682866ec9a ;;
+  "Darwin arm64"|macos-arm64) target=macos-arm64; hash=d057a989731a975d68da322a5cee546b72dff5a0553ae9a7df0bf3cdbe2bf028 ;;
+  "Linux aarch64"|linux-arm64) target=linux-arm64; hash=5dfb7513c951b806aa32caf6c2bfedefd07e509571634624f5f27062ad219870 ;;
+  "Linux x86_64"|linux-x86_64) target=linux-x86_64; hash=48d8559540831112ae35d5699db990eec5176566eee8e3ac29505fd34e62c1e6 ;;
   *) echo "No pinned Blood toolchain for this host" >&2; exit 1 ;;
 esac
 mkdir -p "$work/home"

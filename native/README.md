@@ -1,6 +1,6 @@
 # The Blood listener
 
-Vessel uses [Blood 0.0.23](https://github.com/anomalyco/blood/releases/tag/v0.0.23) for two server paths. In development and on the Node compatibility path, the listener forwards requests to React over a private Unix socket. A standalone executable runs Blood and V8 in one process. Neither path requires app developers to install Blood.
+Vessel uses [Blood 0.0.26](https://github.com/anomalyco/blood/releases/tag/v0.0.26) for two server paths. In development and on the Node compatibility path, the listener forwards requests to React over a private Unix socket. A standalone executable runs Blood and V8 in one process. Neither path requires app developers to install Blood.
 
 The [compiler pin](blood.version) selects the same release for the local build, the Docker builds and the [npm runtime inputs](prebuilt/manifest.json). Historical installers and benchmark reports retain the versions they measured.
 
@@ -161,7 +161,7 @@ The private socket name can be relative to the common process directory. The sha
 
 ## Provenance
 
-[Blood 0.0.23](https://github.com/anomalyco/blood/releases/tag/v0.0.23) points to source revision `f3fc22cb0beab5bef698feaf274a7d472deb61af`. The [setup script](setup.sh) pins the SHA-256 digest of each upstream archive. The macOS arm64 compiler reports build ID `d1b78d0b` and the Linux arm64 compiler reports `2104e071`. Both use standard store `ce5d0f30`. The [license and notices](notices/) match the verified macOS arm64, Linux arm64 and Linux x86-64 archives. Upstream labels Blood pre-alpha and does not guarantee byte-identical rebuilds.
+[Blood 0.0.26](https://github.com/anomalyco/blood/releases/tag/v0.0.26) points to source revision `5e39bf1df33b6f948a10ad29dc8060682bf0233d`. The [setup script](setup.sh) pins the SHA-256 digest of each upstream archive. The macOS arm64 compiler used for all three targets reports build ID `26b18274` and standard store `33f2e756`. The [license and notices](notices/) match the verified macOS arm64, Linux arm64 and Linux x86-64 archives. Upstream labels Blood pre-alpha and does not guarantee byte-identical rebuilds.
 
 The first production checkpoint and the recorded alpha.2 SDK used [Blood 0.0.19](https://github.com/anomalyco/blood/releases/tag/v0.0.19). Run `npm run check:production` to verify those artifacts against their original sources.
 
