@@ -12,7 +12,7 @@ import { current, digest, evidence, json, label, replay, root, targets } from '.
 const sqlite = 'https://github.com/sqlite/sqlite'
 const production = join(root, 'standalone/production')
 
-// These five records specifically concern optional FTS5, through 3.55.0.
+// These records specifically concern optional FTS5 in SQLite through 3.55.0.
 // https://www.sqlite.org/fts5.html#compiling_and_using_fts5
 // https://www.sqlite.org/compile.html#omit_load_extension
 // standalone/engine/deps.sh builds without FTS5 and omits extension loading.
@@ -23,7 +23,10 @@ const reviewedHosts = {
   'linux-arm64': '562e314af631d6bd84c8328e8ffd4fcc432fd2affbbe0001c43fcfcd452e8eaf',
   'linux-x64': 'cd54c49f3570a604c85b42866c30364355b3ced99dc4bc6458223c55a110126e'
 }
-const fts5 = new Set(['CVE-2026-152923', 'CVE-2026-154739', 'CVE-2026-154740', 'CVE-2026-154741', 'CVE-2026-154742'])
+const fts5 = new Set([
+  'CVE-2026-152923', 'CVE-2026-154739', 'CVE-2026-154740', 'CVE-2026-154741',
+  'CVE-2026-154742', 'CVE-2026-161338', 'CVE-2026-161339'
+])
 
 export function inventory() {
   const release = json(join(production, 'release.json'))
