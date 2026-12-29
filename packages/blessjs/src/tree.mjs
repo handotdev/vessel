@@ -9,5 +9,6 @@ export function pageTree(components, data, actionData) {
 export function wrapLayouts(components,tree) {
   for (let i = components.length - 2; i >= 0; i--)
     tree = createElement(components[i].default, null, tree)
-  return tree
+  // React puts hoisted tags before this root. Scripts with handlers stay inside it.
+  return createElement('div', { id:'bless' }, tree)
 }

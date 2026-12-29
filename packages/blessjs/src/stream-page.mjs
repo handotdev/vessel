@@ -1,7 +1,7 @@
 import { renderToReadableStream } from 'react-dom/server'
 import { isPromise, isProxy } from 'node:util/types'
 import { pendingFor } from './cache.mjs'
-import { documentEnd, leadingMetadata } from './document.mjs'
+import { documentEnd, metadataLength } from './document.mjs'
 import { encodeLoader, escapeHTML, escapeJSON, serialize } from './serialize.mjs'
 
 // A streaming loader may start independent reads and return their promises
@@ -48,31 +48,32 @@ export function deferredLoader(value, signal, cached) {
 // metadata may need to span chunks. Never decode and re-encode the body.
 export function framePage(start, snapshot, nonce, check) {
   const attribute = nonce ? ' nonce="' + escapeHTML(nonce) + '"' : ''
-  let opened = false, pending
-  function open(output, final) {
-    const text = pending?.toString() ?? ''
-    const head = text.match(leadingMetadata)?.[0] ?? ''
-    const rest = text.slice(head.length)
-    if (!final && text.length < 65536 &&
-        (!rest || /^<(?:title>[^<]*(?:<\/?[a-z]*)?|(?:meta|link) [^>]*|[a-z]*)$/i.test(rest))) return
-    output.enqueue(Buffer.from(start(head, attribute)))
-    const used = Buffer.byteLength(head)
-    if (pending?.length > used) output.enqueue(pending.subarray(used))
+  const metadata = {}
+  let pending
+  function frame(bytes, output, final) {
+    if (!pending) output.enqueue(Buffer.from(start.head))
+    if (pending?.length) bytes = Buffer.concat([pending, bytes])
+    const used = metadataLength(bytes, metadata)
+    if (used) output.enqueue(bytes.subarray(0, used))
+    if (!metadata.body && !final) {
+      // Copy only the partial tag so we can release the rest of this chunk.
+      pending = Buffer.from(bytes.subarray(used))
+      return
+    }
+    output.enqueue(Buffer.from(start.body(attribute)))
+    if (used < bytes.length) output.enqueue(bytes.subarray(used))
     pending = undefined
-    opened = true
   }
   return new TransformStream({
     transform(chunk, output) {
       check()
-      if (opened) return output.enqueue(chunk)
-      const bytes = Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength)
-      pending = pending ? Buffer.concat([pending, bytes]) : bytes
-      open(output, false)
+      if (metadata.body) return output.enqueue(chunk)
+      frame(Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength), output, false)
     },
     async flush(output) {
       const state = typeof snapshot === 'function' ? await snapshot() : snapshot
       check()
-      if (!opened) open(output, true)
+      if (!metadata.body) frame(Buffer.alloc(0), output, true)
       output.enqueue(Buffer.from(documentEnd(escapeJSON(state), attribute)))
     }
   })
