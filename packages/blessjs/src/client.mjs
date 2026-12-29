@@ -48,11 +48,18 @@ function savePositions() {
 }
 
 function remember() {
+  // WebKit can scroll to a fragment before popstate. Keep the position we left.
+  const id = history.state?.__blessID
+  if (id != null && id !== current && location.href.includes('#')) return
   if (positions.size >= 100 && !positions.has(current)) positions.delete(positions.keys().next().value)
   positions.set(current, [scrollX, scrollY])
 }
 if (!initial.static) {
   window.addEventListener('scroll', remember, { passive: true })
+  // A script can scroll and go Back before the next scroll event.
+  window.navigation?.addEventListener?.('navigate', event => {
+    if (event.navigationType === 'traverse') remember()
+  })
   window.addEventListener('pagehide', savePositions)
   // Pages visited since this one was cached have saved newer positions.
   window.addEventListener('pageshow', event => { if (event.persisted && savedOnHide) positions = savedPositions(positions) })
@@ -320,16 +327,17 @@ async function navigate(url, mode = 'push', body) {
 }
 
 if (!initial.static) document.addEventListener('click', event => {
-  // Some browsers scroll to a #section before popstate, so save the position now.
-  remember()
   if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.shiftKey || event.ctrlKey || event.altKey) return
-  const anchor = event.target.closest?.('a[data-bless-link]')
-  if (!anchor || anchor.hasAttribute('download') || (anchor.target && anchor.target !== '_self')) return
-  const url = new URL(anchor.href)
-  // url.hash is empty both for a trailing # and for no fragment at all.
-  if (url.origin !== location.origin || (url.href.includes('#') && url.pathname === location.pathname && url.search === location.search)) return
+  const anchor = event.target.closest?.('a[href]')
+  if (!anchor || anchor.origin !== location.origin || anchor.hasAttribute('download') || (anchor.target && anchor.target !== '_self')) return
+  // A trailing # has an empty hash. Save the position before the browser scrolls.
+  if (anchor.href.includes('#') && anchor.pathname === location.pathname && anchor.search === location.search) {
+    remember()
+    return
+  }
+  if (!anchor.hasAttribute('data-bless-link')) return
   event.preventDefault()
-  void navigate(url)
+  void navigate(new URL(anchor.href))
 })
 if (!initial.static) window.addEventListener('popstate', event => {
   // Native hash links (including skip links) can dispatch popstate; they

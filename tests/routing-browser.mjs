@@ -260,6 +260,25 @@ async function checkScroll(browser, dir) {
     await page.goForward()
     await heading(page, 'café / start')
     await scrolled(700)
+
+    // A second visit to the same page has its own position. WebKit can
+    // scroll to the fragment before our popstate listener runs.
+    await page.getByRole('link', { name: 'Guide', exact: true }).evaluate(link => link.click())
+    await scrolled(0)
+    await page.evaluate(() => {
+      addEventListener('popstate', () => {
+        document.getElementById('intro').scrollIntoView()
+      }, { capture: true, once: true })
+      // Back can run before the next scroll event.
+      scrollTo(0, 330)
+      history.back()
+    })
+    await scrolled(700)
+    await page.goForward()
+    await scrolled(330)
+    await page.goBack()
+    await scrolled(700)
+
     // Back also restores the position between sections of the same page.
     await page.evaluate(() => {
       scrollTo(0, 800)
