@@ -4,7 +4,7 @@ import { Mark, GitHubIcon, Sun, Moon, Menu } from "./icons"
 import { CopyAction } from "./copy-action"
 import { Artwork } from "./artwork"
 import { Theme } from "./theme"
-import { benchmarkPage, changelog, command } from "../lib/contents"
+import { benchmarkPage, blog, changelog, command } from "../lib/contents"
 
 export const github = "https://github.com/handotdev/vessel"
 export const siteName = "Vessel"
@@ -32,7 +32,7 @@ function Brand() {
   )
 }
 
-type NavigationProps = { current?: "documentation" | "benchmarks" | "changelog" }
+type NavigationProps = { current?: "documentation" | "benchmarks" | "changelog" | "blog" }
 
 function Links({ current }: NavigationProps) {
   return (
@@ -45,6 +45,9 @@ function Links({ current }: NavigationProps) {
       </Link>
       <Link href={changelog.path} aria-current={current === "changelog" ? "page" : undefined}>
         {changelog.title}
+      </Link>
+      <Link href={blog.path} aria-current={current === "blog" ? "page" : undefined}>
+        {blog.title}
       </Link>
     </>
   )
@@ -127,6 +130,7 @@ export function FooterLinks() {
         <Link href="/start">Documentation</Link>
         <Link href={benchmarkPage.path}>{benchmarkPage.title}</Link>
         <Link href={changelog.path}>{changelog.title}</Link>
+        <Link href={blog.path}>{blog.title}</Link>
         <a href={github} target="_blank" rel="noreferrer">
           GitHub
         </a>

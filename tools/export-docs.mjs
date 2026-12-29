@@ -5,11 +5,11 @@ import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSy
 import { dirname, join } from 'node:path'
 import { checkDocsSdk, docs, version, vessel } from './docs-sdk.mjs'
 import { studies } from '../examples/docs/lib/studies.ts'
-import { benchmarkPage, changelog, chapters, siteOrigin } from '../examples/docs/lib/contents.ts'
+import { benchmarkPage, blog, changelog, chapters, posts, siteOrigin } from '../examples/docs/lib/contents.ts'
 
 const build = join(docs, '.vessel/build')
 const dist = join(docs, 'dist')
-const pages = ['/', '/example', '/listen', changelog.path, benchmarkPage.path]
+const pages = ['/', '/example', '/listen', changelog.path, benchmarkPage.path, blog.path, ...posts.map(post => post.path)]
 const guides = chapters.map(chapter => chapter.path)
 const history = studies.map(study => study.path)
 const publicPaths = [...pages, ...guides, ...history]
@@ -66,7 +66,6 @@ async function prerender(stage, manifest) {
   const routes = new Map(manifest.routes.map(route => [route.pattern, route.browser]))
   assert.ok(!manifest.dev && manifest.routes.every(route => route.kind === 'page'))
   assert.deepEqual(new Set(routes.keys()), new Set([...pages, '/[guide]', '/benchmarks/[study]']), 'Review the static route list')
-  mkdirSync(join(stage, '_pages/benchmarks'), { recursive: true })
 
   // Run the same CLI an app installs. The static export needs no native host.
   const runtime = await serve(docs, { engine: 'node', bin: vessel })
@@ -74,7 +73,7 @@ async function prerender(stage, manifest) {
     const origin = runtime.url
     for (const path of publicPaths) {
       const name = path === '/' ? 'home' : path.slice(1)
-      assert.match(name, /^(?:[a-z-]+|benchmarks\/alpha-\d+)$/)
+      assert.match(name, /^(?:[a-z-]+|benchmarks\/alpha-\d+|blog\/[a-z0-9-]+)$/)
       const html = await render(origin, path, 'text/html')
       const json = await render(origin, path, navigation)
       const embedded = html.match(/<script id="__bless" type="application\/json">(.+?)<\/script>/s)
@@ -87,6 +86,7 @@ async function prerender(stage, manifest) {
       assert.deepEqual(state.route, routes.get(pattern), path)
       if (pattern !== path) assert.equal(state.data.path, path)
       const base = join(stage, '_pages', name)
+      mkdirSync(dirname(base), { recursive: true })
       writeFileSync(base + '.html', html, { flag: 'wx' })
       writeFileSync(base + '.json', json, { flag: 'wx' })
     }

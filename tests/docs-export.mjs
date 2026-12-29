@@ -7,7 +7,7 @@ import { createServer } from 'node:http'
 import { join, relative } from 'node:path'
 import { readSession, verifyPublic } from '../tools/verify-benchmarks.mjs'
 import { studies } from '../examples/docs/lib/studies.ts'
-import { benchmarkPage, chapters, command, quickStart } from '../examples/docs/lib/contents.ts'
+import { benchmarkPage, blog, chapters, command, posts, quickStart, whatIsVessel } from '../examples/docs/lib/contents.ts'
 import { benchmarkMarkdown, guideMarkdown, guideIndex as expectedGuideIndex } from '../tools/docs-markdown.mjs'
 import { releases } from '../examples/docs/lib/releases.server.ts'
 import { mime } from '../packages/blessjs/src/assets.mjs'
@@ -19,7 +19,7 @@ assert.equal(config.outputDirectory, 'examples/docs/dist')
 const dist = join(root, config.outputDirectory)
 const build = join(root, 'examples/docs/.vessel/build')
 const manifest = json(join(build, 'manifest.json'))
-const paths = ['/', '/example', '/listen', '/changelog', '/benchmarks', ...chapters.map(c => c.path), ...studies.map(s => s.path)]
+const paths = ['/', '/example', '/listen', '/changelog', '/benchmarks', blog.path, ...posts.map(p => p.path), ...chapters.map(c => c.path), ...studies.map(s => s.path)]
 const navigation = 'application/vnd.vessel+json'
 const site = join(root, 'examples/docs')
 const sdk = json(join(site, 'node_modules/vessel-react/package.json'))
@@ -308,6 +308,32 @@ function checkMetadata(document, path) {
   const canonicals = [...head.matchAll(/<link rel="canonical" href="([^"]+)"/g)]
   assert.deepEqual(canonicals.map(match => match[1]), [meta['og:url']], path)
   assert.equal(meta['twitter:card'], 'summary_large_image')
+  const post = posts.find(post => post.path === path)
+  assert.equal(meta['og:type'], post ? 'article' : 'website')
+  const structured = [...document.matchAll(/<script type="application\/ld\+json">(.+?)<\/script>/gs)]
+  assert.equal(structured.length, post ? 1 : 0, path)
+  if (post) {
+    assert.equal(title, post.title)
+    assert.equal(meta.description, post.description)
+    assert.equal(meta['article:published_time'], post.published)
+    assert.ok(document.includes('<h1>' + post.headline + '</h1>'))
+    assert.ok(document.includes('<time dateTime="' + post.published + '"'))
+    const schema = JSON.parse(structured[0][1])
+    assert.equal(schema['@type'], 'BlogPosting')
+    assert.equal(schema.headline, post.headline)
+    assert.equal(schema.datePublished, post.published)
+    assert.equal(schema.author['@type'], 'Person')
+    assert.equal(schema.author.name, post.author.name)
+    assert.equal(schema.author.url, post.author.url)
+    assert.equal(schema.publisher['@type'], 'Organization')
+    assert.equal(schema.publisher.name, 'Vessel')
+    assert.equal(meta.author, post.author.name)
+    assert.equal(meta['article:author'], post.author.url)
+    assert.equal(schema.isPartOf.name, 'Blog')
+    assert.equal(schema.isPartOf.url, 'https://vesseljs.com/blog')
+    assert.equal(schema.mainEntityOfPage, meta['og:url'])
+    assert.equal(schema.image, meta['og:image'])
+  }
   const file = path === '/' ? '/og.png' : '/og' + path + '.png'
   const png = readFileSync(join(dist, file))
   assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', file)
@@ -328,7 +354,7 @@ function checkMetadata(document, path) {
 // Exercise the source patterns and ordered Accept conditions used by vercel.json.
 // A preview is still needed to verify CDN behavior.
 function matches(source, path) {
-  if (source === '/' || source === archiveRoot || source === archiveRoot + '/') return path === source
+  if (source === '/' || source === archiveRoot || source === archiveRoot + '/' || posts.some(post => post.path === source)) return path === source
   // Vercel matches the bare path and nonempty segments here, but skips a lone trailing slash.
   if (source === archiveRoot + '/:path*') return path === archiveRoot ||
     (path.startsWith(archiveRoot + '/') && path.length > archiveRoot.length + 1)
@@ -636,6 +662,22 @@ try {
         }
       }
     }
+    if (path === blog.path) assert.ok(document.includes('<h1>Blog</h1>'))
+    if (path === blog.path || path === whatIsVessel.path) {
+      assert.ok(document.includes('By <a href="https://han.dev/" rel="author">Han Wang</a>'))
+    }
+    if ([blog.path, '/', '/start'].includes(path)) {
+      assert.ok(document.includes('href="' + whatIsVessel.path + '"'), 'Missing introduction on ' + path)
+    }
+    if (path === whatIsVessel.path) {
+      assert.ok(document.includes('Vessel is an open-source, full-stack React framework'))
+      assert.ok(document.includes('href="/example"') && document.includes('href="/start"'))
+      assert.ok(document.includes('href="/benchmarks#connections-19"'))
+    }
+    if (path === blog.path || posts.some(post => post.path === path)) {
+      assert.equal(document.match(/<h1\b/g)?.length, 1, path)
+      for (const [, href] of document.matchAll(/<a\b[^>]*\bhref="([^"]+)"/g)) checkLink(path, href)
+    }
     if (path === '/') {
       assert.doesNotMatch(document, /Vessel on Node|Higher is better/)
       const { metrics, frameworks } = state.data.benchmarks
@@ -676,7 +718,7 @@ try {
       assert.ok(document.includes('href="/llms.txt"'))
       assert.ok(document.includes('property="og:site_name" content="Vessel"'))
       assert.equal(document.split('<code>Start a Vessel app via https://vesseljs.com/start.md</code>').length - 1, 2)
-    } else {
+    } else if (!posts.some(post => post.path === path)) {
       assert.match(document, /<title>[^<]+ [—·] Vessel<\/title>/, path)
     }
     if (path === '/benchmarks') {
@@ -1056,7 +1098,7 @@ try {
   assert.equal(createHash('sha256').update(archive).digest('hex'), starter.sha256)
   assert.ok(archive.equals(readFileSync(join(root, 'artifacts', starter.file))))
   for (const path of ['/unknown', '/.vessel/build/manifest.json', '/.bless/build/manifest.json', '/manifest.json', '/requests.json',
-    '/benchmarks/alpha-99', '/benchmarks/unknown', '/studies/private.json',
+    '/benchmarks/alpha-99', '/benchmarks/unknown', '/blog/unknown', '/blog/draft', '/studies/private.json',
     archiveRoot + '/README.md', archiveRoot + '/evidence/linux.ndjson', archiveRoot + '/verify-claims.mjs',
     '/' + manifest.routes[0].server[0], '/app/page.tsx', '/package.json']) {
     for (const accept of ['text/html', navigation]) assert.equal((await get(path, accept)).status, 404, path)
