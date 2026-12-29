@@ -22,27 +22,31 @@ export default function WhatIsVessel() {
             Vessel decides at build time which parts of each page need JavaScript in the browser.
           </p>
           <p>
-            Take the <a href="#hydration">album page</a> we built for this post. It checks the price on every request and sends
-            zero JavaScript. Add a Like button with a React hook and Vessel starts React for that button.
-            Move the hook up to the page and the whole page becomes interactive.
+            I built an <a href="#hydration">album page</a> to show you what that means.
+            The price changes depending on whether you want the record on vinyl or CD.
+            In the first version, React renders the price on every request and the browser downloads
+            zero JavaScript.
           </p>
 
-          <h2 id="why-vessel">Why we built Vessel</h2>
+          <h2 id="why-vessel">Why I built Vessel</h2>
           <p>
-            Han Wang <a href="https://han.dev/posts/the-coming-renaissance-of-fast-software/">started Vessel over Christmas</a>,
-            a few days after Anomaly released <a href="https://github.com/anomalyco/blood">Blood</a>, a
-            native programming language.
-            We wanted to see how fast we could make a React app while letting developers write the
-            components they already knew how to build.
+            I spent part of my <a href="https://han.dev/posts/the-coming-renaissance-of-fast-software/">Christmas break</a> building
+            Vessel. A few days earlier, Anomaly had released a programming language
+            called <a href="https://github.com/anomalyco/blood">Blood</a>. I wanted to find out how fast
+            I could make a React app with a native server underneath it.
           </p>
           <p>
-            There are two waits we care about. How long before you can see the price of a record?
-            And once you can see the Like button, how long before you can click it?
+            But a server can answer in a millisecond and still leave you staring at a button that
+            doesn’t work yet.
           </p>
           <p>
-            A fast server helps with the first wait. For the second, it matters how much code the browser
-            has to download and run. We wanted to add that button without having to mark the rest of the
-            page as static or decide where to split the JavaScript bundle.
+            Think about buying a record. How long before you can see the price? And once you can see
+            the Like button, how long before you can click it?
+          </p>
+          <p>
+            The second question got me interested in what happens when I add a single React hook to
+            a page. I want to write the button, put it next to the price and let the framework figure
+            out how much JavaScript that should cost.
           </p>
 
           <h2 id="how-vessel-works">How the Vessel React framework works</h2>
@@ -73,7 +77,7 @@ export default function WhatIsVessel() {
             Vessel automates selective hydration by checking each page, its layouts and their imports at build time.
           </p>
           <p>
-            We built the same album page three ways. Select a version below, try the button and open the source
+            I built the same album page three ways. Select a version below, try the button and open the source
             to see what changed.
           </p>
           <AlbumExample />
@@ -82,38 +86,38 @@ export default function WhatIsVessel() {
             return HTML with zero scripts. A page can be different on every request and still ship zero JavaScript.
           </p>
           <p>
-            <strong>Like button.</strong> We added a <code>Like</code> component with its own state.
+            <strong>Like button.</strong> I added a <code>Like</code> component with its own state.
             Vessel hydrates just that button as an <Link href="/rendering#islands">island</Link>.
-            The title and price stay HTML. The <code>useHydrated()</code> hook lets us enable the button
+            The title and price stay HTML. The <code>useHydrated()</code> hook lets me enable the button
             as soon as it can handle a click. The Like lasts until you reload.
           </p>
           <p>
-            <strong>Shared state.</strong> We wanted a heart to appear beside the title, too.
-            We moved the state up to the page so the button and heading could share it. Vessel switched to
-            full hydration. We didn’t change a build setting.
+            <strong>Shared state.</strong> I wanted a heart to appear beside the title, too.
+            I moved the state up to the page so the button and heading could share it. Vessel switched to
+            full hydration. I didn’t change a build setting.
           </p>
           <p>
             The biggest jump was adding the first button. Even a single island needs React in the browser.
-            Sharing state across this small page added just 3,108 bytes. We’d happily spend those bytes for
-            a better interaction.
+            Sharing state across this small page added just 3,108 bytes. I’d happily spend those bytes to
+            keep the title and the button in sync.
           </p>
           <p>
-            We built this site with Vessel, too. Try the <Link href="/example">record player</Link>, pick{" "}
+            I built this site with Vessel, too. Try the <Link href="/example">record player</Link>, pick{" "}
             <em>After Rain</em> and click <strong>View code</strong>. The loader sent all four records in
             one request. You can watch the selected record change in React state without fetching the catalog again.
           </p>
 
           <h2 id="server-performance">What happens when the server gets busy?</h2>
           <p>
-            In one of our tests, every timed request succeeded. If we’d only counted those requests, we’d
+            In one test, every timed request succeeded. If I’d only counted those requests, I’d
             have missed 8,930 errors. They all happened during bursts and warmup at 256 concurrent
             clients, when connections came in faster than the React renderer could accept them.
           </p>
           <p>
-            We changed Vessel’s native server to wait up to 500 ms for a spot in the renderer’s queue.
-            We ran <Link href="/benchmarks#connections-19">the same test on an Apple M4 Pro</Link> with
+            I changed Vessel’s native server to wait up to 500 ms for a spot in the renderer’s queue.
+            I ran <Link href="/benchmarks#connections-19">the same test on an Apple M4 Pro</Link> with
             1,908,736 requests per version. Alpha.18 returned 8,930 HTTP 502 responses. Alpha.19 completed
-            every request. That’s why we publish the warmup results alongside the latency numbers.
+            every request. That’s why I publish the warmup results alongside the latency numbers.
           </p>
 
           <h2 id="when-to-use-vessel">When should you use Vessel?</h2>
@@ -125,7 +129,7 @@ export default function WhatIsVessel() {
           <p>
             If you know Next.js, <code>page.tsx</code> and <code>layout.tsx</code> will look familiar.
             Vessel uses loaders and actions for server work. It doesn’t implement React Server Components.
-            Our <Link href="/migration#nextjs">migration guide</Link> walks through moving a single route.
+            The <Link href="/migration#nextjs">migration guide</Link> walks through moving a single route.
           </p>
           <p>
             Vessel is in alpha. Use test data while you evaluate it. You can run the regular server with
@@ -134,15 +138,15 @@ export default function WhatIsVessel() {
           </p>
 
           <h2 id="get-started">Try Vessel in a new React app</h2>
-          <p>We recommend Node.js 22.24 or newer and npm 10 or newer.</p>
+          <p>I recommend Node.js 22.24 or newer and npm 10 or newer.</p>
           <Listing file="Terminal" terminal source={quickStart} />
           <p>
             Open the URL in your terminal. If your machine doesn’t support Blood, start the dev server
-            with <code>npm run dev -- --engine node</code>. Our <Link href="/start">quick start</Link> walks
+            with <code>npm run dev -- --engine node</code>. The <Link href="/start">quick start</Link> walks
             you through your first edit.
           </p>
           <p>
-            To repeat our experiment, copy one version from <a href="#hydration">the album example</a> into
+            To repeat the experiment, copy one version from <a href="#hydration">the album example</a> into
             a new file at <code>app/album/page.tsx</code>. Visit <code>/album</code> and{" "}
             <code>/album?format=cd</code>. Stop the dev server, then run these commands.
           </p>
@@ -155,7 +159,7 @@ export default function WhatIsVessel() {
           <p>
             Try it on a page of your own. If you’re surprised by what ships,{" "}
             <a href={github + "/issues/new/choose"}>open an issue on GitHub</a> with the smallest example
-            you can share. Those are the pages we want to test next.
+            you can share. Those are the pages I want to test next.
           </p>
         </article>
       </main>

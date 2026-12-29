@@ -484,6 +484,10 @@ export async function checkBrowser(origin, paths, boot) {
       assert.equal(await page.locator('.guideBar, [aria-label="Search guides"], dialog[aria-label="Find a guide"]').count(), 0, path)
       if (['/start', '/migration', '/deployment'].includes(path)) await checkDocsLayout(page, path)
       if (path === '/cache') await checkOutline(page)
+      if (path === '/blog' || path === '/blog/what-is-vessel') {
+        const byline = page.locator('main a[rel="author"][href="https://han.dev/"]')
+        assert.equal(await byline.innerText(), 'Han Wang')
+      }
       if (path === '/blog/what-is-vessel') {
         const example = page.locator('.albumExample')
         const preview = example.locator('.albumPreview')

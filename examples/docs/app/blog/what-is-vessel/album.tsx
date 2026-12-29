@@ -53,7 +53,7 @@ export function AlbumExample() {
         <Listing key={version} file="app/album/page.tsx" source={current.source} />
       </details>
       <figcaption>
-        We built each version separately in a fresh Vessel 0.2.0-alpha.28 app with React 19.3.1. The counts cover
+        I built each version separately in a fresh Vessel 0.2.0-alpha.28 app with React 19.3.1. The counts cover
         external scripts on a direct visit with gzip enabled. They exclude HTML, inline data, CSS and images.
       </figcaption>
     </figure>

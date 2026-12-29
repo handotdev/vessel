@@ -18,15 +18,21 @@
   letter-spacing: -0.055em;
 }
 .blogIndex article {
+  position: relative;
   margin-top: 44px;
-}
-.blogIndex article a {
   display: grid;
   grid-template-columns: 1.05fr 1fr;
   align-items: center;
   gap: clamp(28px, 5vw, 68px);
+}
+.blogIndex h2 a {
   color: inherit;
   text-decoration: none;
+}
+.blogIndex h2 a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
 }
 .blogIndex h2,
 .blogPost h2 {
@@ -38,7 +44,7 @@
   margin: 17px 0 10px;
   font-size: clamp(1.75rem, 3vw, 2.25rem);
 }
-.blogIndex a:is(:hover, :focus-visible) h2 {
+.blogIndex h2 a:is(:hover, :focus-visible) {
   color: var(--rv-accent);
 }
 .blogIndex p,
@@ -78,7 +84,7 @@
   .blogLabel {
     transition: translate 300ms ease;
   }
-  .blogIndex a:is(:hover, :focus-visible) :is(.blogVinyl, .blogLabel) {
+  .blogIndex article:has(h2 a:is(:hover, :focus-visible)) :is(.blogVinyl, .blogLabel) {
     translate: 4cqw 0;
   }
 }
@@ -88,6 +94,11 @@
   gap: 10px;
   color: var(--muted);
   font: 460 0.875rem/1.5 Inter, sans-serif;
+}
+.postInfo a {
+  position: relative;
+  z-index: 1;
+  color: var(--rv-text);
 }
 .blogPost .blogLink {
   font-size: 0.9375rem;
@@ -247,11 +258,9 @@
   line-height: 1.55;
 }
 @media (max-width: 700px) {
-  .blogIndex article a {
+  .blogIndex article {
     grid-template-columns: 1fr;
     gap: 24px;
-  }
-  .blogIndex article {
     margin-top: 28px;
   }
   .blogPost {

@@ -322,7 +322,13 @@ function checkMetadata(document, path) {
     assert.equal(schema['@type'], 'BlogPosting')
     assert.equal(schema.headline, post.headline)
     assert.equal(schema.datePublished, post.published)
-    assert.equal(schema.author.name, post.author)
+    assert.equal(schema.author['@type'], 'Person')
+    assert.equal(schema.author.name, post.author.name)
+    assert.equal(schema.author.url, post.author.url)
+    assert.equal(schema.publisher['@type'], 'Organization')
+    assert.equal(schema.publisher.name, 'Vessel')
+    assert.equal(meta.author, post.author.name)
+    assert.equal(meta['article:author'], post.author.url)
     assert.equal(schema.isPartOf.name, 'Blog')
     assert.equal(schema.isPartOf.url, 'https://vesseljs.com/blog')
     assert.equal(schema.mainEntityOfPage, meta['og:url'])
@@ -657,6 +663,9 @@ try {
       }
     }
     if (path === blog.path) assert.ok(document.includes('<h1>Blog</h1>'))
+    if (path === blog.path || path === whatIsVessel.path) {
+      assert.ok(document.includes('By <a href="https://han.dev/" rel="author">Han Wang</a>'))
+    }
     if ([blog.path, '/', '/start'].includes(path)) {
       assert.ok(document.includes('href="' + whatIsVessel.path + '"'), 'Missing introduction on ' + path)
     }

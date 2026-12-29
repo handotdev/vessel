@@ -1,6 +1,6 @@
 import sdk from "vessel-react/package.json" with { type: "json" }
 import { siteName } from "./site"
-import { blog, siteOrigin } from "../lib/contents"
+import { blog, siteOrigin, type BlogPost } from "../lib/contents"
 import { images } from "../lib/social-images.json"
 
 const cards: Record<string, string> = images
@@ -9,7 +9,7 @@ type Props = {
   path: string
   title: string
   description: string
-  article?: { headline: string; published: string; author: string }
+  article?: BlogPost
 }
 
 export function Metadata({ path, title, description, article }: Props) {
@@ -23,7 +23,13 @@ export function Metadata({ path, title, description, article }: Props) {
       <meta name="generator" content={"Vessel " + sdk.version} />
       <meta name="description" content={description} />
       <meta property="og:type" content={article ? "article" : "website"} />
-      {article && <meta property="article:published_time" content={article.published} />}
+      {article && (
+        <>
+          <meta name="author" content={article.author.name} />
+          <meta property="article:author" content={article.author.url} />
+          <meta property="article:published_time" content={article.published} />
+        </>
+      )}
       <meta property="og:site_name" content={siteName} />
       <meta property="og:url" content={url} />
       <meta property="og:title" content={label} />
@@ -49,7 +55,7 @@ export function Metadata({ path, title, description, article }: Props) {
             mainEntityOfPage: url,
             image,
             datePublished: article.published,
-            author: { "@type": "Organization", name: article.author, url: siteOrigin },
+            author: { "@type": "Person", name: article.author.name, url: article.author.url },
             publisher: { "@type": "Organization", name: siteName, url: siteOrigin },
             isPartOf: { "@type": "Blog", name: blog.title, url: siteOrigin + blog.path },
           }).replaceAll("<", "\\u003c")}
