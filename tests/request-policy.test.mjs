@@ -96,12 +96,18 @@ test('only Blood owns idle time on its private socket and active requests keep t
   }
 })
 
-test('external loader redirects report the status sent for each kind of request', async t => {
+test('external loader redirects preserve logout headers and report the status sent for each request', async t => {
   const directory = mkdtempSync(join(tmpdir(), 'vessel-redirect-'))
   t.after(() => rmSync(directory, { recursive:true, force:true }))
   const target = 'https://partner.example/sign-in'
+  const clear = '"cookies", "storage"'
+  const expire = 'session=; Path=/; Max-Age=0'
   writeFileSync(join(directory, 'page.mjs'), `
-    export function load() { throw Response.redirect('${target}', 303) }
+    export function load() {
+      throw new Response(null, { status:303, headers:{
+        location:'${target}', 'clear-site-data':'${clear}', 'set-cookie':'${expire}'
+      } })
+    }
   `)
   const route = { id:'r0', kind:'page', pattern:'/sign-in', loader:true, server:['page.mjs'] }
   const manifest = { id:'test', routes:[route], assets:[] }
@@ -116,6 +122,11 @@ test('external loader redirects report the status sent for each kind of request'
     const data = await fetch(url + '?nav', { redirect:'manual', headers:{ Accept:'application/vnd.vessel+json' } })
     assert.equal(data.status, 200)
     assert.equal(data.headers.get('x-bless-redirect'), '1')
+    for (const response of [doc, data]) {
+      assert.equal(response.headers.get('clear-site-data'), clear)
+      assert.deepEqual(response.headers.getSetCookie(), [expire])
+      assert.equal(response.headers.get('cache-control'), 'no-store')
+    }
     assert.deepEqual(await data.json(), { redirect:target })
   } finally { await runtime.close() }
   assert.equal(inspectTrace(directory, manifest.id, route.pattern).status, 303)

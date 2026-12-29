@@ -328,7 +328,8 @@ if (!initial.static) document.addEventListener('click', event => {
   const anchor = event.target.closest?.('a[data-bless-link]')
   if (!anchor || anchor.hasAttribute('download') || (anchor.target && anchor.target !== '_self')) return
   const url = new URL(anchor.href)
-  if (url.origin !== location.origin || (url.hash && url.pathname === location.pathname && url.search === location.search)) return
+  // url.hash is empty both for a trailing # and for no fragment at all.
+  if (url.origin !== location.origin || (url.href.includes('#') && url.pathname === location.pathname && url.search === location.search)) return
   event.preventDefault()
   void navigate(url)
 })

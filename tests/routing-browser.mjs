@@ -37,10 +37,12 @@ function fixture(dir) {
   put('app/base.css', 'h1 { color: rgb(16, 16, 16) } main { min-height: 3000px }')
   put('app/page.tsx', `
     import { useState } from 'react'
+    import { Link } from 'blessjs'
     export default function Home() {
       const [failed, setFailed] = useState(false)
       if (failed) throw Error('expected client render failure')
-      return <><h1>Welcome</h1><button onClick={() => setFailed(true)}>Crash</button></>
+      return <><h1>Welcome</h1><button onClick={() => setFailed(true)}>Crash</button>
+        <input aria-label="Search" /><Link href="#">Top</Link></>
     }
   `)
   put('app/search/page.tsx', `
@@ -259,6 +261,19 @@ async function checkScroll(browser, dir) {
     await page.goBack()
     await heading(page, 'café / start')
     await scrolled(800)
+
+    // A link to # scrolls to the top and keeps the page's state.
+    await click(page, 'Home')
+    await heading(page, 'Welcome')
+    await page.getByLabel('Search').fill('Blue')
+    await page.evaluate(() => scrollTo(0, 900))
+    const requests = []
+    page.on('request', request => requests.push(request.url()))
+    await page.getByRole('link', { name: 'Top', exact: true }).evaluate(link => link.click())
+    await scrolled(0)
+    assert.equal(page.url(), server.url + '/#')
+    assert.equal(await page.getByLabel('Search').inputValue(), 'Blue')
+    assert.deepEqual(requests, [])
     await page.close()
   } finally { await server.stop() }
 }
@@ -267,18 +282,19 @@ async function checkScroll(browser, dir) {
 function checkoutPage(dir) {
   mkdirSync(join(dir, 'app/checkout'))
   writeFileSync(join(dir, 'app/checkout/page.tsx'), `
-    import type { LoadContext, PageProps } from 'blessjs'
+    import type { ActionContext, LoadContext, PageProps } from 'blessjs'
     export function load({request}: LoadContext) {
       if (!request.headers.get('cookie')?.includes('order=ready')) return null
       throw new Response(null, { status: 303, headers: {
         location: 'https://partner.example/pay', 'set-cookie': 'order=; Path=/; Max-Age=0'
       } })
     }
-    export function action() {
+    export function action({formData}: ActionContext) {
+      if (formData.has('fail')) throw Error('private action error')
       return new Response(null, { status: 303, headers: { location: '/checkout', 'set-cookie': 'order=ready; Path=/' } })
     }
     export default function Checkout({pending}: PageProps<typeof load, typeof action>) {
-      return <><h1>Checkout</h1><form method="post"><button disabled={pending}>Pay</button></form></>
+      return <><h1>Checkout</h1><form method="post"><button disabled={pending}>Pay</button><button name="fail">Fail</button></form></>
     }
   `)
 }
@@ -304,6 +320,29 @@ async function checkFormRedirect(browser, dir) {
     await page.goBack()
     await heading(page, 'Checkout')
     await page.close()
+  } finally { await server.stop() }
+}
+
+async function checkFormFailure(browser, dir) {
+  const server = await serve(dir, { engine: 'node' })
+  try {
+    for (const javaScriptEnabled of [true, false]) {
+      const page = await browser.newPage({ javaScriptEnabled })
+      page.setDefaultTimeout(7000)
+      await page.goto(server.url + '/checkout')
+      if (javaScriptEnabled) await ready(page)
+      const [post] = await Promise.all([
+        page.waitForResponse(res => res.request().method() === 'POST'),
+        page.getByRole('button', { name: 'Fail' }).click()
+      ])
+      assert.equal(post.status(), 500)
+      assert.doesNotMatch(await post.text(), /private action error/)
+      assert.equal(post.request().resourceType(), javaScriptEnabled ? 'fetch' : 'document')
+      await heading(page, 'Custom failure 500')
+      await click(page, 'Home')
+      await heading(page, 'Welcome')
+      await page.close()
+    }
   } finally { await server.stop() }
 }
 
@@ -358,6 +397,7 @@ try {
   checkoutPage(dir)
   build(dir)
   await checkFormRedirect(browser, dir)
+  await checkFormFailure(browser, dir)
   console.log('Verified server navigation, custom error recovery, redirects, scroll restoration and hydrated static links')
 } finally {
   await browser?.close()
