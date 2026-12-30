@@ -11,7 +11,7 @@ import { encodeLoader } from '../serialize.mjs'
 import { pageTree } from '../tree.mjs'
 import { native } from './web-base.mjs'
 import { databaseFailure } from './db-errors.mjs'
-import { responsePayload, transportHeaders } from './web-http.mjs'
+import { requestFromTransport, responsePayload } from './web-http.mjs'
 
 const httpMethods = ['GET','POST','PUT','PATCH','DELETE','HEAD','OPTIONS']
 const skip = new Set(['connection','keep-alive','transfer-encoding','content-length','upgrade','te','trailer',
@@ -45,23 +45,7 @@ function filter(headers, incoming) {
   return pairs
 }
 
-// The HTTP transport has already checked that target is an absolute path.
-// Reuse only the last canonical origin. Every other byte of the request
-// still belongs to this request. The general parser handles dot segments,
-// unusual characters, backslashes, escapes needing normalization and Unicode.
-let previousOrigin, normalizedOrigin, validatedHost
-function requestHref(origin, target) {
-  if (!target.startsWith('/') || /[^A-Za-z0-9_~%!?&$()*+,=:@\/;-]|%2e/i.test(target))
-    return new URL(origin + target).href
-  if (origin !== previousOrigin) {
-    const value = new URL(origin).origin
-    if (origin.length > 300) return value + target
-    previousOrigin = origin
-    normalizedOrigin = value
-  }
-  return normalizedOrigin + target
-}
-
+let validatedHost
 function incoming(call, target, pairs, body, configured) {
   const headers = new Headers(filter(pairs, call))
   const host = headers.get('host') ?? 'localhost'
@@ -77,8 +61,8 @@ function incoming(call, target, pairs, body, configured) {
   // credential check here. The loader cache has its own eligibility check.
   if (call.api) call.private = hasCredentials(headers)
   call.navigation = ['application/vnd.vessel+json','application/vnd.bless+json'].includes(headers.get('accept'))
-  return new Request(requestHref(origin ?? 'http://' + host, target), {
-    [transportHeaders]:true, headers, method:call.method, signal:call.controller.signal,
+  return requestFromTransport(origin ?? 'http://' + host, target, {
+    headers, method:call.method, signal:call.controller.signal,
     body:call.method === 'HEAD' || call.method === 'GET' || !body?.length ? null : body
   })
 }

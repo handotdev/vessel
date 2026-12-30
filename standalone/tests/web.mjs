@@ -11,6 +11,8 @@ import { build } from 'esbuild'
 const app = `
 import './globals.mjs'
 import { install } from './renderer.mjs'
+import { requestFromTransport } from './web-http.mjs'
+globalThis.receive = requestFromTransport
 import { createElement as h, useState } from 'react'
 import { setTimeout as sleep } from './shims/timers-promises.mjs'
 import { readFile } from './shims/fs-promises.mjs'
@@ -48,6 +50,7 @@ const page = {
 const api = {
   async GET(request,{params}) {
     request.signal.addEventListener('abort', () => state.aborted++)
+    if (params.name === 'url') return Response.json([request.url,request.clone().url])
     if (params.name === 'fetch') return fetch('http://127.0.0.1:1234/echo', {
       method:'POST', headers:{'x-app':'yes'}, body:'résumé', signal:request.signal
     })
@@ -190,6 +193,71 @@ test('API JSON, duplicate cookies, method negotiation and trusted origin', async
   assert.match(disallowed.headers.get('allow'),/HEAD/)
   assert.equal((await send('/hi/A','POST')).status,405)
   assert.equal((await send('/api/x','POST',[],'x'.repeat(1048577))).status,413)
+})
+
+test('incoming requests normalize the URL once and keep public Request construction independent', async () => {
+  for (const [env,origin] of [
+    [{},'http://test:8080'],
+    [{VESSEL_ORIGIN:'HTTPS://APP.LOCAL:443/'},'https://app.local'],
+    [{VESSEL_ORIGIN:'http://[0:0:0:0:0:0:0:1]:80/'},'http://[::1]']
+  ]) {
+    const {ctx,send} = fixture(env)
+    const {get} = Object.getOwnPropertyDescriptor(ctx.URL.prototype,'href')
+    let serializations = 0
+    Object.defineProperty(ctx.URL.prototype,'href',{get(){serializations++; return get.call(this)}})
+    for (const suffix of ['', '?', '?q=blue+hour&tag=a%20b&tag=b', '?a=1?2&v=%25&x=!*()', '?x=%zz']) {
+      serializations = 0
+      const target = '/api/url'+suffix
+      const reply = await send(target,'GET',[['X-Forwarded-Host','invalid.test']])
+      assert.equal(reply.status,200)
+      assert.deepEqual(JSON.parse(reply.body),[origin+target,origin+target])
+      assert.equal(serializations,0,'A normalized target was parsed again')
+    }
+    for (const suffix of ['?q=two words', '?q=a\'b', '?q=漢字', '?q=x.y', '?q=%2E', '?q=a\\b']) {
+      serializations = 0
+      const target = '/api/url'+suffix
+      const reply = await send(target)
+      const times = serializations
+      const expected = new ctx.URL(origin+target).href
+      assert.deepEqual(JSON.parse(reply.body),[expected,expected])
+      assert.equal(times,1,'The general parser must handle unusual targets once')
+    }
+  }
+})
+
+test('transport Request URLs agree with the standalone parser across origin changes', () => {
+  const {ctx} = fixture()
+  const origins = [
+    'http://localhost','https://Example.COM:443','https://example.org:00443','http://[::1]:80',
+    'http://[0:0:0:0:0:0:0:1]:8088','http://127.0.0.1:3000','http://0x7f.1','http://A:0001',
+    'https://'+'abc.'.repeat(80)+'example.net','https://example.org:99999','http://[:::]'
+  ]
+  const parts = ['','%','%2E','.','..','.%2e','%2E%2e','%2F','%00','汉字','𐀀','\udfff','a/../b','a=b&c=1',
+    ...Array.from({length:128},(_,i) => String.fromCharCode(i))]
+  const init = {headers:new ctx.Headers()}
+  const outcome = read => {
+    try { return read() }
+    catch (error) { return error.name+' '+error.message }
+  }
+  for (const part of parts) for (const origin of origins) {
+    for (const target of ['/'+part,'/a/'+part+'/b','/a?tag='+part,'/'+part+'?q='+part]) {
+      const expected = outcome(() => new ctx.URL(origin+target).href)
+      assert.equal(outcome(() => ctx.receive(origin,target,init).url),expected,JSON.stringify({origin,target}))
+    }
+  }
+})
+
+test('public Request initialization always copies application headers', () => {
+  const {ctx} = fixture()
+  const headers = new ctx.Headers([['x-original','yes']])
+  const options = new Proxy({headers},{get(target,name){
+    return typeof name==='symbol'?true:target[name]
+  }})
+  const request = new ctx.Request('HTTPS://EXAMPLE.ORG:443/a/../b',options,true)
+  headers.set('x-original','changed')
+  assert.equal(request.headers.get('x-original'),'yes')
+  assert.equal(request.url,'https://example.org/b')
+  assert.throws(()=>new ctx.Request('not an absolute URL',options,true),/URL/)
 })
 
 test('an abandoned reader cannot cancel a peer or refill an invalidated cache', async () => {
