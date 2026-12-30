@@ -123,20 +123,10 @@ a:hover {
   height: 44em;
   display: grid;
   place-items: center;
-  position: relative;
   color: inherit;
   font-size: inherit;
   padding: 0;
   margin: 0 -10em 0 -12em;
-}
-#theme:before {
-  content: "";
-  position: absolute;
-  left: -6em;
-  height: 16em;
-  width: 1px;
-  background: currentColor;
-  opacity: 0.17;
 }
 #theme:hover {
   background: var(--panel);
