@@ -4,6 +4,8 @@ Use the [full-stack release checklist](RELEASE-READINESS.md) to choose the deplo
 
 `create-vessel-app` pins the version and SHA-512 integrity of `vessel-react` in its starter lockfile. The SDK contains the CLI, types, compiler and standard serving path. The standalone runtime is a separate build input for each target. Default installs, development, ordinary builds and static exports fetch none of those runtimes.
 
+Each release of `vessel-react` includes the [repository README](../../README.md) verbatim. Use absolute URLs for links and images so they also work on npm. Keep the detailed examples in the [SDK guide](framework.md). The docs site and package tests read them there.
+
 ## Verify locally
 
 Use Node.js 22.24.0, npm 10 and Chrome. From the repository root, populate the test cache for the workspace and the starter. They use different TypeScript versions.

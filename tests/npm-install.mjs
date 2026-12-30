@@ -80,6 +80,11 @@ try {
   assert.equal(pin.license, 'MIT')
   assert.ok(!existsSync(join(app, 'vendor')))
   assert.equal(text(join(app, 'AGENTS.md')), text(join(root, 'tools/npm/app-agents.md')))
+  const readme = join(app, 'node_modules', framework.name, 'README.md')
+  assert.equal(digest(readme), digest(join(root, 'README.md')), 'The npm README must match the repository README')
+  // npm and installed copies have no repository tree for relative links or images.
+  for (const [, url] of text(readme).matchAll(/(?:\]\(|(?:href|src)=")([^"\s)]+)/g))
+    assert.match(url, /^(?:https:\/\/|#)/, 'Use an absolute README link or local anchor for ' + url)
   const bin = join(app, 'node_modules/.bin/vessel')
   assert.equal(realpathSync(bin), join(app, 'node_modules', framework.name, 'bin/vessel.mjs'))
   // Static export remains available but must not override Vercel's Container preset.
