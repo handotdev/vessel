@@ -105,7 +105,7 @@ export function contentVerifier(inputs,sources) {
 // Compile a second *entry*, in the same graph, with only the closed component
 // declarations. Re-exporting them from the page would make esbuild put the
 // entire page in a shared chunk, even for a direct visit.
-export function widgetPlan(ast, code, flags) {
+export function widgetPlan(ast, code, flags, layout = false) {
   const page = ast.program.body.find(item => item.type === 'ExportDefaultDeclaration')
   if (!page || ast.program.directives.length || !fn(page.declaration)) return
   const names = new Set(), order = [], imports = new Map(), parts = []
@@ -123,14 +123,15 @@ export function widgetPlan(ast, code, flags) {
     }
     parts.push(code.slice(item.start,item.end))
   }
-  if (!names.size || !staticView({ ...ast, program:{ ...ast.program, body:[page] } }, false,
-    { ...flags, widgets:{names,order} }) || !order.length) return
+  const widgets = { names, order }
+  if (!names.size || !staticView({ ...ast, program:{ ...ast.program, body:[page] } }, layout,
+    { ...flags, widgets }) || !order.length) return
   const body = parts.join('\n;\n')
   // Excluding the default declaration must not leave a dangling closure.
   // Reject indirect access and escaped identifiers conservatively.
   if (/\\u|\b(?:eval|__vesselHydrate)\b|\bimport\s*[.(]/.test(body) ||
       referencesPage(ast,page)) return
-  return { body, order, imports }
+  return { body, order, imports, ...(layout && { slot:widgets.slot }) }
 }
 
 // An imported island must come from a local, side-effect-free component
