@@ -8,7 +8,7 @@ export const releaseNotes: Record<string, {
   "0.2.0-alpha.32": {
     title: "Updated SQLite for standalone apps",
     notes: [
-      "Vessel now includes SQLite’s fix for resetting a JSON cursor after an allocation fails. On Apple silicon, Linux ARM64 and Linux x64, upgrade Vessel and run `vessel build --standalone` again to include the fix in your executable.",
+      "Vessel now includes SQLite’s fix for resetting a JSON cursor after an allocation fails. On Apple silicon, Linux ARM64 and Linux x64, upgrade your local `vessel-react` package and run `npx vessel build --standalone` again to include the fix in your executable.",
     ],
   },
   "0.2.0-alpha.31": {
