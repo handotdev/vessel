@@ -19,6 +19,19 @@ On each release candidate, rerun both placements against the current published p
 
 Look for `Route p95 ms` in the output. Each row compares the median of the three window p95s in both orders for one client count, server and kind of request. A slowdown over 5% in both orders also returns a nonzero exit when it affects just one kind of request. This can catch a slower signed-in page even if most traffic goes to a faster catalog. Inspect both orders, repeat unexpected changes and keep the original evidence. Do not combine percentiles across routes.
 
+## Check memory after equal work
+
+A faster runtime completes more reads in a timed test. Use this separate diagnostic to compare the same number of reads, keeping the process alive for 16 seconds after closing every client. It records resident memory and open descriptors at startup, after each wave and five times during the idle period. It does not force garbage collection.
+
+```sh
+node tests/production/storefront/retention.mjs --from "$previous" --engine blood --clients 48 --output .work/store-memory.json
+node tests/production/storefront/retention.mjs --from "$previous" --check .work/store-memory.json
+```
+
+Choose `blood` or `standalone`, `--clients 1`, `12` or `48` and `--position layout` or `page`. The defaults are Blood + Node, 48 clients and the shared layout. A run uses eight fresh servers in four pairs with both orders represented twice. Each process makes 200 warmup reads per client and five measured waves. At 48 clients that gives 384,000 measured reads per process. Every client completes whole cycles of the same five routes.
+
+The report separates the median paired percentage from the medians for each order. Startup, end of load and 16-second readings are checked independently. A rise over 5% in memory or descriptor counts returns a nonzero exit if it affects both order medians or at least three of the four pairs. The second rule catches repeated increases even when an unusually high control skews one order. Save the report even if it flags a regression. The second command rebuilds the fixture from the same packages, checks the clocks, counts, process continuity and route mix, and recomputes the alerts. An elevated resident set alone cannot establish a memory leak.
+
 ## What is measured
 
 - A is the locked prior package. B is the local pack. Both run the same routes with live loaders on the regular Blood listener with Node and on a separate Blood and V8 executable. The executable has a private working directory with one binary and an empty executable search path. No snapshots or page response cache are allowed. The test uses a single local SQLite database in WAL mode and full synchronization.

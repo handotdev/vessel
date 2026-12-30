@@ -2,19 +2,21 @@ import assert from 'node:assert/strict'
 import { median, percentile, round } from '../measure.mjs'
 import { checkElapsed } from '../clock.mjs'
 
+// Evaluate before rounding. Equality at exactly five percent is allowed.
+export function overBudget(name,previous,current) {
+  const limit=(name==='rps'?95:105)*previous
+  const gap=name==='rps'?limit-100*current:100*current-limit
+  // Multiplication of recorded decimals can drift on both sides of
+  // equality, e.g. 0.399 * 100 > 0.38 * 105. Allow only that roundoff.
+  return gap>2*Number.EPSILON*limit
+}
+
 export function regression(name,previous,current) {
   assert.equal(previous.length,2)
   assert.equal(current.length,2)
   const raw=current.map((n,i)=>100*(n/previous[i]-1))
   const changes=raw.map(round)
-  // Evaluate before rounding. Equality at exactly five percent is allowed.
-  const alert=current.every((n,i)=>{
-    const limit=(name==='rps'?95:105)*previous[i]
-    const gap=name==='rps'?limit-100*n:100*n-limit
-    // Multiplication of recorded decimals can drift on both sides of
-    // equality, e.g. 0.399 * 100 > 0.38 * 105. Allow only that roundoff.
-    return gap>2*Number.EPSILON*limit
-  })
+  const alert=current.every((n,i)=>overBudget(name,previous[i],n))
   return {alert,stats:{A:round(median(previous)),B:round(median(current)),changes,delta:round(median(changes))}}
 }
 

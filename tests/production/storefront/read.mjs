@@ -40,11 +40,12 @@ function client({url,engine,offset,clients},index) {
   const first=Math.floor(200*(offset+index)/clients)
   return {
     close:()=>agent.destroy(),
-    async run(start,ms,windows) {
+    async run(start,ms,windows,quota=Infinity) {
       const stop=start+ms*windows
       const values=[]
       let turn=first,finished=start,begin,maxGap=0,longest,slow=0
-      while((begin=now())<stop){
+      const last=first+quota
+      while(turn<last&&(begin=now())<stop){
         maxGap=Math.max(maxGap,begin-finished)
         const {kind,options,match,extra,forbidden}=cycle[turn++%200]
         const window=Math.max(0,Math.floor((begin-start)/ms))
@@ -81,6 +82,29 @@ function client({url,engine,offset,clients},index) {
         finished=end
       }
       return {finished,longest,slow,dispatchGap:round(maxGap),values:Uint32Array.from(values)}
+    }
+  }
+}
+
+// Equal work for the memory check. Reuse the same client, data checks,
+// interleaving and keep-alive sockets, but stop at a whole number of cycles.
+export function fixedClients({url,engine},clients) {
+  assert([1,12,48].includes(clients))
+  const group=Array.from({length:clients},(_,i)=>client({url,engine,offset:0,clients},i))
+  return {
+    close:()=>group.forEach(lane=>lane.close()),
+    async read(perClient) {
+      assert(Number.isSafeInteger(perClient)&&perClient>0&&perClient<=24000&&perClient%200===0)
+      const start=now()
+      const rows=await Promise.all(group.map(lane=>lane.run(start,Infinity,1,perClient)))
+      const totals=[0,0,0,0,0]
+      let slow=0
+      for(const row of rows){
+        assert.equal(row.values.length,perClient*6)
+        for(let i=1;i<row.values.length;i+=6)totals[row.values[i]]++
+        slow+=row.slow
+      }
+      return {requests:clients*perClient,totals,slow}
     }
   }
 }
