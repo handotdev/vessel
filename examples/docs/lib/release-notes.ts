@@ -1,0 +1,76 @@
+// Add one entry per public SDK version, then run node tools/docs-releases.mjs --write.
+// npm supplies the dates and archive sizes. Keep private builds out of this list.
+export const releaseNotes: Record<string, {
+  title: string
+  notes: string[]
+  benchmark?: { label: string; href: string }
+}> = {
+  "0.2.0-alpha.32": {
+    title: "Updated SQLite for standalone apps",
+    notes: [
+      "Vessel now includes SQLite’s fix for resetting a JSON cursor after an allocation fails. On Apple silicon, Linux ARM64 and Linux x64, upgrade Vessel and run `vessel build --standalone` again to include the fix in your executable.",
+    ],
+  },
+  "0.2.0-alpha.31": {
+    title: "Keep public pages fast behind a tracing proxy",
+    notes: [
+      "When a proxy adds `traceparent` or `X-Cloud-Trace-Context`, anonymous visitors can still get cached responses and prerendered pages. Requests with a session cookie still render live.",
+    ],
+  },
+  "0.2.0-alpha.30": {
+    title: "Keep page metadata in the document head",
+    notes: [
+      "Titles, descriptions and other metadata stay in `<head>` even when React puts a script or stylesheet first. This also works when you stream a page.",
+    ],
+  },
+  "0.2.0-alpha.29": {
+    title: "Return to the right spot on a long page",
+    notes: [
+      "Follow a link to a section, scroll a little farther, then use Back and Forward. Vessel restores the position you left, even when the URL ends in `#section`.",
+    ],
+  },
+  "0.2.0-alpha.28": {
+    title: "Smaller downloads with Blood 0.0.26",
+    notes: [
+      "We rebuilt the HTTP listeners and standalone runtimes with Blood 0.0.26. The compressed `vessel-react` package shrank by 9,757 bytes, from 921,825 to 912,068 bytes.",
+    ],
+    benchmark: { label: "Compare package sizes", href: "/benchmarks#package-versions" },
+  },
+  "0.2.0-alpha.27": {
+    title: "Show your error page when a form action fails",
+    notes: [
+      "A failed form action can now show your app’s custom error page. An older tab keeps the failure visible so the visitor can see what happened.",
+    ],
+  },
+  "0.2.0-alpha.26": {
+    title: "Keep site data instructions on redirects",
+    notes: [
+      "If a loader redirects to another site and sends `Clear-Site-Data`, Vessel passes the header to the browser. This lets a sign-out flow clear local data before the visitor leaves.",
+    ],
+  },
+  "0.2.0-alpha.25": {
+    title: "Jump to the top without losing page state",
+    notes: [
+      "A `Link` to `#` on the current page now uses the browser’s built-in scroll behavior. React keeps the page mounted, so a draft or an open panel stays in place.",
+    ],
+  },
+  "0.2.0-alpha.24": {
+    title: "Follow redirects to another site",
+    notes: [
+      "If a loader redirects to a different origin during link navigation or a form submission, the browser opens the destination as a page. The destination no longer needs to accept a cross-origin data request.",
+    ],
+  },
+  "0.2.0-alpha.23": {
+    title: "Report the methods each route accepts",
+    notes: [
+      "When Vessel rejects a `TRACE` request with `405 Method Not Allowed`, the `Allow` header lists the methods supported by that route.",
+      "Blood’s internal routing headers no longer count against the client’s 16 KiB request header limit.",
+    ],
+  },
+  "0.2.0-alpha.22": {
+    title: "Use packages that import their own server.js",
+    notes: [
+      "A browser dependency can import a file named `server.js` inside its own package. Vessel still blocks imports of your app’s server-only code from the browser.",
+    ],
+  },
+}

@@ -40,6 +40,18 @@ Choose the checks closest to your change. Run commands from the repository root.
 
 For a guide, follow the steps as a reader would. Check that code copied into a fresh app works. Keep generated reports, local databases and unrelated changes to recorded results out of the diff.
 
+## Update the changelog after publishing
+
+Once `vessel-react` and `create-vessel-app` have the same public `latest` version, add a title and short notes to [release-notes.ts](examples/docs/lib/release-notes.ts). Describe what changed for app developers and whether they need to rebuild. Keep private candidates and unmeasured speed claims out of the public notes.
+
+```sh
+node tools/docs-releases.mjs --write
+node tools/docs-releases.mjs
+npm run build:docs
+```
+
+The first command verifies the public tarballs, records their sizes and publication dates, updates the docs SDK and lockfile, and refreshes the download table. If the SDK dependency list changed, review the new dependencies and regenerate the docs lockfile with npm first. The second command checks for drift without writing files. The existing pull request checks warn when the site falls behind npm. Submit the site changes in a docs pull request. These commands do not publish packages.
+
 ## Open a pull request
 
 1. Target `main` with one focused change. Link the issue if there is one.
