@@ -1,0 +1,25 @@
+namespace bless
+
+// Keep the successful socket open. Probing and then rebinding from the
+// CLI would race other processes between finding the port and using it.
+priv fn busy(err: std.sys.IoError) -> bool {
+    if err.kind is .Other { code } { return code == std.os.EADDRINUSE }
+    false
+}
+
+priv fn bind_port(host: str, port: u16, automatic: bool) -> std.os.Fd
+        needs { std.sys.Net } fails { std.sys.IoError } {
+    let n = port
+    while true {
+        let addr = if host == "0.0.0.0" { std.sys.SocketAddr.unspecified(n) } else { std.sys.SocketAddr.localhost(n) }
+        try {
+            return std.sys.Net.listen(addr, std.sys.ListenOptions { backlog: 256 })?
+        } catch {
+            err => {
+                if !automatic || n == 65535 || !busy(err) { fail err }
+                n += 1
+            },
+        }
+    }
+    fail std.sys.io(.Invalid, "no free port")
+}

@@ -58,6 +58,8 @@ npm run pack:npm -- --preview
 
 The listener builds optimize for size and use full link-time optimization. The standalone V8 builds keep their own compiler settings. Each build writes a receipt under `standalone/evidence/vessel`. The final two steps record and verify the changes from the archived SDK. See [npm packaging](../tools/npm/README.md#release-prerequisites) for the separate runtime release process.
 
+The default listener and the executable share the [port binder](src/listen.blood). Run an executable with `--port auto` to try 3000, 3001 and subsequent ports when a local service is already listening. Blood keeps the socket it selects. A numeric port or `PORT` stays fixed. Port 0 asks the operating system for a free port. An executable launched directly with no settings still requires port 3000.
+
 ### Refresh the listener only
 
 Use this shorter path when the compiler, embedded runtime and shared parser inputs are unchanged. Keep `runtime.patch.gz` and the standalone receipts pinned. Replace `my-listener` with a fresh run name.
@@ -75,6 +77,8 @@ node tests/linux-runtime.mjs
 ```
 
 Commit the three listener receipts, `native/prebuilt/manifest.json` and the three files under `native/prebuilt/listeners/` together. An inventory mismatch in the V8 host inputs requires a full rebuild. Before releasing, verify both preview installers and run `node tests/npm-install.mjs --browser`. These are local checks and do not publish packages.
+
+On Linux, the production supervisor binds `http.sock` directly in a new private run directory. Volumes must support Unix sockets. The socket no longer needs a no-replace rename. The owner-only creation mask applies during bind and is restored before the renderer starts. The [socket check](socket-check.mjs) observes startup on the packaged listener, checks mode `0600`, verifies the worker inherits the original mask and checks cleanup.
 
 The [Linux check](../tests/linux-runtime.mjs) also runs the generated Dockerfile’s entry command as PID 1 on each target. It streams a packaged app into a non-root, network-disabled container with temporary filesystems. It verifies a public response, forces renderer replacement, checks a private request and requires a clean exit on `docker stop`. Run this on native hardware before release. A translated x64 test on an ARM Mac only checks compatibility.
 

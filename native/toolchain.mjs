@@ -5,7 +5,7 @@ export const bloodVersion = readFileSync(new URL('./blood.version', import.meta.
 if (!/^\d+\.\d+\.\d+$/.test(bloodVersion)) throw Error('Invalid Blood version pin')
 
 // The native runtime has its own immutable npm versions, independent of the SDK.
-export const runtimeVersion = '0.2.0-alpha.7'
+export const runtimeVersion = '0.2.0-alpha.8'
 
 // Maintainer builds emit both Linux targets from the Apple Silicon toolchain.
 export const macCompiler = resolve(import.meta.dirname, '../.work/blood', bloodVersion, 'macos-arm64/blood')

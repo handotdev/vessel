@@ -15,9 +15,10 @@ pub fn main() -> u8 {
                 let path = pathname(fields[0])
                 let old = if path.is_empty() { "-" } else { ordered_choice(routes, path) }
                 let updated = if path.is_empty() { "-" } else { choose(routes, path) }
+                let production = if path.is_empty() { "-" } else { production_choice(routes, path) }
                 let actual = if updated.is_empty() { "-" } else { updated.clone() }
-                if old != updated || actual != fields[1] {
-                    std.sys.Stdio.eprintln("test $count on $path expected ${fields[1]}, got $actual (baseline $old)")
+                if old != updated || production != old || actual != fields[1] {
+                    std.sys.Stdio.eprintln("test $count on $path expected ${fields[1]}, got $actual (baseline $old, production $production)")
                     return 5
                 }
                 count += 1

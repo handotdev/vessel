@@ -1,0 +1,79 @@
+{
+  "run": "velocity32b",
+  "target": "linux-arm64",
+  "blood": "0.0.26",
+  "started": "2026-12-30T21:37:50.330Z",
+  "ended": "2026-12-30T21:37:53.069Z",
+  "source": {
+    ".work/blood/0.0.26/macos-arm64/blood": "24396022cdd65d8bbf61c8f4d4e3e091847107a4add767a15f679929cf5aef7b",
+    "native/blood.version": "bae589714175cc8cb38d9be4b1bdfb42577401491fc8cab492805948b6523202",
+    "native/toolchain.mjs": "9ad140a916a8a413c54df685cebd46af06dfba0031331c2924a8dc314dd6269b",
+    "standalone/vessel/listeners.mjs": "992948a75b481f4fabfda8d06f2925e60ae8e13a2839e6c954dc0db3167f5199",
+    "standalone/vessel/shared.mjs": "ea0bd4a3d8fd22dfc2d26b0ce56594eb20d2a8e6cf227eb34497f87292a2185e",
+    "standalone/vessel/host-id.mjs": "573ae5ca2b0388c02c105733f05e100a60f8fde3e083994f8bbe89f72577c77a",
+    "native/package.blood": "fcd760aee87b4a55240b81f4f8cef41e90acdbade53f20a56c2cbec779cb2793",
+    "native/src/chunks.blood": "9ad7e1a0fcb3610a5ce2ea2fdc3ccb6e5a22f6353beb6f12b479d7397cdc731b",
+    "native/src/clock.blood": "bb61d1412100ea8139b00585dadb0446fe5be93fd2fa264d2885a4cbc38a8af5",
+    "native/src/http.blood": "1e992917d8d1f07f463f430b7e944c9139ac7e29d09031e6025ec02efa8e7f25",
+    "native/src/listen.blood": "fec00c684d96f1b23f6d78b55413b00ca599b5dc14e19277943d9888cd23c1bf",
+    "native/src/prerender.blood": "8132c0372acfbb7e67beb172a128fd8b55eb55dfff354dc2aec4005ecf9df565",
+    "native/src/probe.blood": "24d90bf0bbfaa1c4c93ed0a8ba8cfd934f22a3c54d8097bf5349aadf7a1407a3",
+    "native/src/range.blood": "e4ad9685f0db1dcd4631b83fca20a001c7e1c613431f399035b6141eefba34bc",
+    "native/src/reply.blood": "6080b4a23e55037819bde41586f5f38e30b788686f9361cf1323d071f816eac1",
+    "native/src/routes.blood": "c8f480bd03321dcd3722503ccbc67c3fd19acbf31ab092b5e93f0fa84eebc252",
+    "native/src/server.blood": "1276092a6db09e63ce70228919b8cb1223526e58752f8abae8435e5c8158901b",
+    "native/src/static.blood": "b6a9d54348ed0e0e1a11f13f97a31c6ffdcd696d994ed0b234b75e54b5a88973",
+    "native/src/supervisor.blood": "c8ca58ca072448a2bf2a5474dcd9e1338688ef691f04eb61b5ace95c2ebd7c2a",
+    "native/src/transport.blood": "559b86559158abf21582f0e3b7d9ecd42385e42660f23a0d9398221e3e54825a",
+    "native/check.mjs": "477510d82f27d65bf6cfd8ab2e049901c0d8c94fceb9b6e5d88a52462b71b62e",
+    "native/static-check.mjs": "3fae00c17bdb434a29f58df30082667eaea2c865e634b1813bbd6b6893940463",
+    "native/backlog-check.mjs": "8f34f998d4b8fe9ef7d9b376cfb8967739538a82cf7d084904e5e39a4ee613f3",
+    "standalone/vessel/link-listener.sh": "914c7280143d4ccbf04b29dd0f654facb82b6397d3e07014f451a39bdeb77cf5",
+    "standalone/native/Dockerfile": "3b680f41f724b558dd7248d9bdd38365ac685c6b9b5605d6f0ccc0aa3b30e76b"
+  },
+  "data": {
+    "triple": "aarch64-unknown-linux-gnu",
+    "platform": "linux/arm64",
+    "system": "Linux aarch64",
+    "compiler": "Debian clang version 19.1.7 (3~deb12u1)",
+    "recipe": "4b9325a24f9557cb3c3750249e3de7f6dca7dcdd7102ae9cb5be5a17b7d743fc",
+    "libs": [
+      "libm.so.6",
+      "libc.so.6"
+    ],
+    "checks": [
+      {
+        "engine": "blood",
+        "calls": 276,
+        "connections": 42,
+        "cancelled": 1,
+        "medianIngressUs": 1638
+      },
+      {
+        "engine": "blood",
+        "directStatic": true,
+        "gzip": true,
+        "revalidation": true,
+        "ranges": true,
+        "streamedBytes": 4194345,
+        "renderer": "absent",
+        "busyPort": 1,
+        "orphanExit": 0
+      },
+      {
+        "filled": 4,
+        "expiryMs": 511,
+        "writes": 48,
+        "cancelled": true,
+        "direct": true,
+        "pipelined": true
+      }
+    ],
+    "ir": "a74caad40e45c7b8210af24e3e256b26a81118d89d60b87da4a685b37e3bca63"
+  },
+  "output": {
+    "name": "listener",
+    "sha256": "280fb7012ab8d54cc6b3e55ae6e9c3c7b0172ebc92c00ff22cf82e16421dd6d8",
+    "bytes": 483920
+  }
+}

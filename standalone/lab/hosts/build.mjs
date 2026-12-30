@@ -49,7 +49,7 @@ function change(s,pattern,replacement){
 }
 const recordLab=file=>record(joinHere(file))
 recordLab('build.mjs')
-for(const file of ['chunks','routes','http']){
+for(const file of ['chunks','routes','http','listen']){
   copyFileSync(record('native/src/'+file+'.blood'),join(src,file+'.blood'))
 }
 for(const file of readdirSync('standalone/native/src').filter(f=>f.endsWith('.blood'))){

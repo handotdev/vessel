@@ -27,7 +27,7 @@ for f in *.c; do
     -c "$f" -o "obj/$f.o"
 done
 "$cxx" -std=c++20 -O3 -fno-rtti -fno-exceptions -Wall -Wextra -Werror -isystem include "$@" \
-  -c chromium.cc -o obj/chromium.o
+  -isystem "$sdk/download/sqlite-amalgamation-3550000" -c chromium.cc -o obj/chromium.o
 # Target-specific Blood IR. Match the release compiler's linker flags.
 (
   cd ir
