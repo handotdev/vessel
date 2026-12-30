@@ -132,6 +132,13 @@ export function buildHost(run,target,variant){
   if(variant!=='base')specialize(bridge,['headers','values'].includes(variant)?variant:'fast',record)
   const read=name=>text(record(join(here,'v8',name)))
   const wire=transfers.includes(variant)?'wired':variant
+  if(wire==='wired'){
+    // The public read policy must run on the unmodified validated request.
+    // Keep the ordinary listener's policy and its tests verbatim.
+    const policy=text(record('native/src/prerender.blood'))
+    code['public-read.blood']=replace(policy,/^[\s\S]*?(?=\/\/ These exact transport fields)/,'namespace bless\n\n')
+    assert(code['public-read.blood'].includes('pub fn page_format('))
+  }
   const active=transports.includes(wire)?'core':wire
   directCalls(bridge,read,['clock','core'].includes(active),['dispatch','core'].includes(active))
   delivery(bridge,read,variant)

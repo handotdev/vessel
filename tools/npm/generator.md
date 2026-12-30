@@ -18,7 +18,7 @@ For static hosting, `npm run export` writes `dist/`. Use `generateStaticParams()
 
 New apps use the native TypeScript 7 checker. Existing apps can keep TypeScript 6. A production page with only literal JSX and simple layouts can serve zero browser JavaScript. Check with `npm run explain -- /` after building.
 
-The first `npm run build -- --standalone` downloads the selected runtime. To prepare an offline build, run `./node_modules/.bin/vessel runtime` while connected, then `npm run build -- --standalone --offline`. See the [framework package](https://www.npmjs.com/package/vessel-react) for cross-build targets and cache settings.
+The first `npm run build -- --standalone` downloads the selected runtime. To prepare an offline build, run `./node_modules/.bin/vessel runtime` while connected, then `npm run build -- --standalone --offline`. Run `./node_modules/.bin/vessel verify` to check the resulting executable against your build. See the [framework package](https://www.npmjs.com/package/vessel-react) for cross-build targets and cache settings.
 
 This alpha includes native listeners for Apple silicon and glibc Linux on ARM64 and x64. Other platforms can try `npm run dev -- --engine node`. Standalone deployment is experimental.
 

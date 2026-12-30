@@ -32,7 +32,7 @@ struct message {
     struct buffer bytes;
 };
 enum { SUBMIT, CANCEL, DRAIN, STOP, SHARED_READY, SHARED_CANCEL };
-enum { DROP, DONE, PIECE, CLOSING };
+enum { DROP, DONE, PIECE, CLOSING, PUBLIC_FILE };
 struct request {
     struct request *next;
     size_t input_charge;

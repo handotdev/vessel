@@ -7,6 +7,7 @@ The first standalone build downloads only the selected runtime. For an offline b
 ```sh
 ./node_modules/.bin/vessel runtime --target linux-x64
 npm run build -- --standalone --target linux-x64 --offline
+./node_modules/.bin/vessel verify --target linux-x64
 ```
 
-The other targets are `linux-arm64` and `darwin-arm64`. Build the macOS executable on a Mac with `codesign`. Omit `--target` in both commands to use the current platform. Set `VESSEL_RUNTIME_CACHE` to reuse the runtime across build jobs.
+The other targets are `linux-arm64` and `darwin-arm64`. Build the macOS executable on a Mac with `codesign`. Omit `--target` in all three commands to use the current platform. Run `vessel verify` in the project to check a copy against this build before it leaves your machine. Add `--no-prerender` to the standalone build to render all pages on request. Set `VESSEL_RUNTIME_CACHE` to reuse the runtime across build jobs.

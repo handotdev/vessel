@@ -53,6 +53,8 @@ node .work/demo-trial/darwin-arm64/check.mjs
 node tests/delivery-demo.mjs trial --screenshots
 ```
 
+For an executable that renders every page at request time, append `--no-prerender` to the first command and choose a new label. The builder runs `vessel verify` on the final file and records the result in `expected.json`. The checks compare the embedded build ID and the tempo page's delivery mode.
+
 The target check runs the executable with no Node on its PATH, an isolated SQLite database and four workers. The driver needs Node 22.18+ and verifies 16 sessions, exact script response sizes, a rejected cross-origin write, validation, duplicate saves, removals and a restart. Copy the whole target directory to run `node check.mjs` on another machine. The browser check additionally uses local Chrome and runs at two widths with scripting enabled and disabled.
 
 Use `Start.command` in the Mac output to start the executable and open a local browser. It stores the demo database next to the executable in `.data`. Control-C stops the server. Set `VESSEL_DEMO_NO_OPEN=1` to print the address without opening a browser.

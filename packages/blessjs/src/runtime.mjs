@@ -16,11 +16,11 @@ import {
   compressionBudget, htmlDocument, json, methodError, navigation, outgoing, prepareBody, problem, send, sendBody, webResponse
 } from './responses.mjs'
 import { encodeLoader } from './serialize.mjs'
-import { accessLog, accessLogEnabled, roundMs, traceLog } from './trace.mjs'
+import { accessLog, accessLogEnabled, roundMs, sqliteFailure, traceLog } from './trace.mjs'
 import { requestOrigin, transportOnly, validAuthority } from './origin.mjs'
 import { documentFallback, needsDocument, preparePage, problemDetails } from './document.mjs'
 import { deferredLoader, streamPage } from './stream-page.mjs'
-import { prepareRouting, routeRedirect } from './routing-config.mjs'
+import { externalPageRedirect, prepareRouting, routeRedirect } from './redirects.mjs'
 import { devFailure, failureDetails } from './dev-diagnostics.mjs'
 import { defaultBodyBytes, responseDeadline, serverLimits, uploadBudget } from './server-limits.mjs'
 import { shutdownScope } from './shutdown.mjs'
@@ -173,12 +173,6 @@ async function pageFailure(app, req, res, status, changes, hint, issues, submitt
 function documentRedirect(req, res, location) {
   res.setHeader('X-Bless-Redirect', '1')
   return json(req, res, 200, { redirect: location })
-}
-
-function leavesOrigin(req, location, configured) {
-  const base = new URL(siteOrigin(req, configured))
-  const target = URL.parse(location, base)
-  return target !== null && target.origin !== base.origin
 }
 
 // Node keeps only the first Host in req.headers. Scan the original names
@@ -609,6 +603,7 @@ async function handle(req, res, current, engine, signal, changes, observation, d
     }
   } catch (error) {
     if (signal.aborted || res.destroyed) return
+    if (access) access.sqlite = sqliteFailure(error)
     if (traced && res.headersSent) {
       if (access) access.failed = true
       if (!traced.interrupted) app.log.interrupted(traced)
@@ -622,12 +617,11 @@ async function handle(req, res, current, engine, signal, changes, observation, d
         stopped(status)
         return await webResponse(req, res, error, record, observation.progress)
       }
-      const location = [301, 302, 303, 307, 308].includes(status) && error.headers.get('location')
-      if (location && navigation(req) && leavesOrigin(req, location, app.origin)) {
+      const move = navigation(req) && externalPageRedirect(error, siteOrigin(req, app.origin))
+      if (move) {
         record(200)
-        const cookies = error.headers.getSetCookie()
+        const { location, cookies, clear } = move
         if (cookies.length) res.setHeader('Set-Cookie', cookies)
-        const clear = error.headers.get('clear-site-data')
         if (clear) res.setHeader('Clear-Site-Data', clear)
         res.setHeader('Cache-Control', 'no-store')
         return documentRedirect(req, res, location)

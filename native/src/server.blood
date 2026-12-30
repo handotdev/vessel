@@ -13,7 +13,7 @@ priv fn accept_ready(mut server: Server, mut p: std.sys.Poller, listener: std.os
     for _ in 0..64 {
         let .Some(peer) = (try std.sys.Net.accept_nonblocking(listener)).ok() else { break }
         if server.clients.len() >= CLIENT_LIMIT {
-            std.sys.Net.send(peer, "HTTP/1.1 503 Service Unavailable\r\nX-Bless-Engine: blood\r\nContent-Length: 0\r\nConnection: close\r\n\r\n") ?? ()
+            std.sys.Net.send(peer, "HTTP/1.1 503 Service Unavailable\r\nRetry-After: 1\r\nCache-Control: no-store\r\nX-Bless-Engine: blood\r\nContent-Length: 0\r\nConnection: close\r\n\r\n") ?? ()
             std.sys.Net.close_quiet(move peer)
         } else {
             let key = server.serial

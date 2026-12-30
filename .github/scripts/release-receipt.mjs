@@ -22,6 +22,7 @@ assert.deepEqual(Object.keys(release.runtimes).sort(), Object.keys(hosts).sort()
 for (const [target, host] of Object.entries(hosts)) {
   const runtime = release.runtimes[target]
   assert.equal(runtime.version, version)
+  assert.equal(runtime.hostSha256,host.sha256)
   assert.equal(runtime.descriptor, createHash('sha256').update(JSON.stringify(host, null, 2) + '\n').digest('hex'))
 }
 

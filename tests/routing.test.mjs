@@ -2,10 +2,23 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
+import { buildSync } from 'esbuild'
 import { discover } from '../packages/blessjs/src/routes.mjs'
 import { writeNativeRoutes } from '../packages/blessjs/src/manifest.mjs'
 import { pathname, router } from '../packages/blessjs/src/match.mjs'
 import { partition, navigationIndex } from '../packages/blessjs/src/nav-index.mjs'
+
+test('the default renderer loads the shared route table without build tools', () => {
+  const { metafile } = buildSync({
+    entryPoints: ['packages/blessjs/src/renderer.mjs'], bundle: true, write: false,
+    metafile: true, platform: 'node', packages: 'external', format: 'esm'
+  })
+  const inputs = new Set(Object.keys(metafile.inputs).map(path=>path.replaceAll('\\','/')))
+  const loaded = file => inputs.has('packages/blessjs/src/' + file)
+  for (const module of ['manifest.mjs', 'redirects.mjs', 'match.mjs']) assert.ok(loaded(module), module)
+  const buildOnly = ['routes.mjs', 'routing-config.mjs', 'build.mjs', 'standalone/manifest.mjs']
+  assert.deepEqual(buildOnly.filter(loaded), [], 'Move discovery, configuration parsing and packaging out of the renderer')
+})
 
 test('deferred route sections preserve precedence, public files and parameter fallbacks',async()=>{
   const entries=['/','/api/check','/releases/poster.svg','/releases/new','/releases/[type]/[id]','/[artist]/[slug]','/[artist]']

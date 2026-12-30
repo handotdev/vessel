@@ -70,7 +70,7 @@ priv fn completions(mut runtime: Runtime, mut server: Server, mut p: std.sys.Pol
         let key = Embedded.pick()
         if key == 0 { break }
         if server.clients.remove(key) is .Some(c) {
-            if accept_reply(mut c, now) && advance(mut runtime, mut c) && (try arm(mut p, mut c)).is_ok() {
+            if accept_reply(runtime.routes, mut c, now) && advance(mut runtime, mut c) && (try arm(mut p, mut c)).is_ok() {
                 server.clients.insert(key, move c)
             } else {
                 end_client(mut p, mut c)

@@ -35,7 +35,9 @@ The installer test uses a loopback registry. It checks that the standard install
 - `compact/create-vessel-app-VERSION.tgz` is the small installer. To build offline, copy just the desired `vessel-react-runtime-TARGET-VERSION.tgz` from the release directory into the generated app's `vendor/` for standalone builds. Use the runtime version from the manifest.
 - `create-vessel-app-VERSION.tgz` includes all three standalone archives in `vendor/` for disconnected builds. A fully offline install also needs a populated npm dependency cache.
 
-From outside the checkout, use `npx --yes --package=file:/absolute/path/to/create-vessel-app-VERSION.tgz create-vessel-app my-app` with the actual filename. Keep `vendor/` with the project. The preview manifest records both integrities. Never publish a private preview.
+From outside the checkout, use `npx --yes --package=file:/absolute/path/to/create-vessel-app-VERSION.tgz create-vessel-app my-app` with the actual filename. Keep `vendor/` with the project. The [private guide](preview.md) covers disconnected installs. Never publish a private preview.
+
+The preview manifest pins both archive integrities and the SHA-256 of the public release manifest. If a new public pack reuses a version, rerun `npm run pack:npm -- --preview` before using the previews. Run `node tests/npm-preview.mjs` to compare the generated source, assets and lockfile with the public starter, then build and launch both executables offline.
 
 ### First standalone build
 
@@ -52,7 +54,7 @@ The executable carries its own runtime. Neither serving nor a cache hit needs a 
 
 For changes confined to the default Blood listener, follow the [listener-only rebuild](../../native/README.md#refresh-the-listener-only). Each target has a compressed executable in `native/prebuilt/listeners/`. The original `runtime.patch.gz` still supplies the standalone hosts. The inventory check verifies the two sets of source receipts independently. A shared parser change requires a full rebuild and a new runtime release if the host bytes change.
 
-The [active native manifest](../../native/prebuilt/manifest.json) pins Blood 0.0.26 and runtime version `0.2.0-alpha.5`. Runtime versions are independent of the SDK and CLI. To refresh them, update the relevant compiler pin, archive digests, notices and runtime version, then [rebuild all six binaries](../../native/README.md#rebuild-the-npm-binaries). Review the new host hashes and confirm SQLite capabilities on every target before updating the advisory checks.
+The [active native manifest](../../native/prebuilt/manifest.json) pins Blood 0.0.26 and private runtime `0.2.0-alpha.7`. The public `0.2.0-alpha.32` SDK needs its own `0.2.0-alpha.5` runtimes for rollback. Keep both sets of archives. The new hosts preserve the SQLite JSON fix and add the standalone public file and snapshot reader. Runtime versions are independent of the SDK and CLI. To refresh them, update the relevant compiler pin, archive digests, notices and runtime version, then [rebuild all six binaries](../../native/README.md#rebuild-the-npm-binaries). Review the new host hashes and confirm SQLite capabilities on every target before updating the advisory checks.
 
 The first lightweight SDK, `vessel-react@0.2.0-alpha.13`, uses the published `0.2.0-alpha.2` hosts. The [npm archive comparison](benchmarks/ALPHA13.md#sdk-download) covers the SDK and optional downloads separately. For a new runtime version, publish the exact reviewed archives from `.work/npm-release/manifest.json` in a separately authorized release before updating the SDK pins.
 

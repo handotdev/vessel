@@ -4,8 +4,9 @@ import './globals.mjs'
 import { renderToString } from 'react-dom/server.edge'
 import { SharedDataCache } from './shared-cache.mjs'
 import { DataCache, hasCredentials, isSharedCacheHeader } from '../cache.mjs'
-import { documentFallback, needsDocument, prepareDocument, problemDetails, problemDocument } from '../document.mjs'
+import { documentFallback, needsDocument, preparePage, problemDetails, problemDocument } from '../document.mjs'
 import { pathname, parameters } from '../match.mjs'
+import { externalPageRedirect } from '../redirects.mjs'
 import { requestOrigin, transportOnly, validAuthority } from '../origin.mjs'
 import { encodeLoader } from '../serialize.mjs'
 import { pageTree } from '../tree.mjs'
@@ -106,10 +107,11 @@ class Call {
   committed = false
   done = false
   reader
-  constructor(id, method, api) {
+  constructor(id, method, api, requestId) {
     this.id = id
     this.method = method
     this.api = api
+    this.requestId = requestId
   }
   time(key, since) {
     this.timings[key] = Math.round((native.now() - since) * 1000) / 1000
@@ -150,6 +152,7 @@ class Call {
       pairs = filter(headers)
     } else pairs.push(['server-timing',timing])
     pairs.push(['x-bless-cache', this.cache])
+    if (this.redirect) pairs.push(['x-bless-redirect','1'])
     if (native.tracing && typeof native.trace === 'function') {
       const { modules = -1, load = -1, render = -1 } = this.timings
       const kind = this.api ? 'api' : this.navigation ? 'data' : 'html'
@@ -226,11 +229,13 @@ class Call {
   }
 }
 
-export function install(manifest, modules, {runAction,renderWidgets} = {}) {
+export function install(manifest, modules, {runAction,renderWidgets,resolveRedirect} = {}) {
   let origin
   try { origin = requestOrigin(native.env('VESSEL_ORIGIN') ?? native.env('BLESS_ORIGIN')) }
   catch (error) { native.log(error.message); throw error }
   const routes = new Map(manifest.routes.map(route => [route.id, route]))
+  const special = new Map(manifest.routes.filter(route => route.special).map(route => [route.special, route]))
+  const redirect = resolveRedirect?.(manifest.routing)
   const imported = new Map()
   const templates = new Map()
   const active = new Map()
@@ -248,9 +253,7 @@ export function install(manifest, modules, {runAction,renderWidgets} = {}) {
     if (call) { release(call); call.abort() }
   }
 
-  async function render(call, route, params, request) {
-    const signal = request.signal
-    const start = native.now()
+  function loadModules(call, route) {
     native.executing?.(call.id)
     if (!imported.has(route.id)) {
       const loading = Promise.resolve(modules[route.id]())
@@ -259,7 +262,50 @@ export function install(manifest, modules, {runAction,renderWidgets} = {}) {
         if (imported.get(route.id) === loading) imported.delete(route.id)
       })
     }
-    const components = await imported.get(route.id)
+    return imported.get(route.id)
+  }
+
+  function templateFor(route) {
+    let template = templates.get(route.id)
+    if (!template) {
+      template = preparePage(manifest, route, {errorRoute:route.special ? undefined : special.get('error')?.browser})
+      templates.set(route.id, template)
+    }
+    return template
+  }
+
+  // Keep the deadline and disconnect handler active through the fallback.
+  // Never repeat the failed loader or expose the error value to an app page.
+  async function failure(call, request, status, headers, submitted = false) {
+    const route = special.get(status === 404 ? '404' : 'error')
+    if (call.committed || !route || call.api || (status !== 404 && status < 500) ||
+        (!submitted && call.method !== 'GET' && call.method !== 'HEAD')) return call.problem(status, headers)
+    if (call.navigation && needsDocument(manifest, call.build, request.headers.get('sec-fetch-dest'))) {
+      // Preserve the error in an older tab. A reload would hide a failed save.
+      if (submitted) return call.problem(status, headers)
+      return call.send(status, JSON.stringify(documentFallback()), headers, json)
+    }
+    try {
+      call.phase = 'modules'
+      const components = await loadModules(call, route)
+      if (call.done) return
+      call.phase = 'render'
+      native.executing?.(call.id)
+      const data = problemDetails(status)
+      const template = templateFor(route)
+      const snapshot = template.prefix + JSON.stringify(data) + (submitted ? ',"submitted":true}' : '}')
+      const markup = renderToString(pageTree(components, data))
+      if (call.navigation) return call.send(status, snapshot, headers, json)
+      return call.send(status, template.document(markup, snapshot), headers, html)
+    } catch {
+      if (!call.done) call.problem(status)
+    }
+  }
+
+  async function render(call, route, params, request) {
+    const signal = request.signal
+    const start = native.now()
+    const components = await loadModules(call, route)
     signal.throwIfAborted()
     call.time('modules', start)
     const page = components.at(-1)
@@ -273,7 +319,7 @@ export function install(manifest, modules, {runAction,renderWidgets} = {}) {
       call.phase = 'api'
       let result
       native.executing?.(call.id)
-      try { result = await handler(request, {params}) }
+      try { result = await handler(request, call.requestId ? {params,requestId:call.requestId} : {params}) }
       catch (error) {
         if (!(error instanceof Response)) throw error
         result = error
@@ -287,7 +333,8 @@ export function install(manifest, modules, {runAction,renderWidgets} = {}) {
       const before = native.now()
       call.phase = 'api'
       native.executing?.(call.id)
-      const result = await runAction(page.action, request, params, actionCache, call.navigation)
+      const result = await runAction(page.action, request, params, actionCache, call.navigation,
+        undefined, undefined, call.requestId)
       signal.throwIfAborted()
       call.time('load', before)
       if (!result.request) return call.send(303, null, result.headers)
@@ -304,7 +351,9 @@ export function install(manifest, modules, {runAction,renderWidgets} = {}) {
         const headers = submission?.headers ?? new Headers()
         const loaderRequest = shared ? new Request(request, {method:'GET', headers:[], signal:workSignal}) : request
         native.executing?.(call.id)
-        const data = await page.load({params, request:loaderRequest, headers})
+        const context = {params, request:loaderRequest, headers}
+        if (!shared && call.requestId) context.requestId = call.requestId
+        const data = await page.load(context)
         native.executing?.(call.id)
         call.phase = 'serialization'
         // A coalesced read must give every observer its own object graph.
@@ -323,15 +372,7 @@ export function install(manifest, modules, {runAction,renderWidgets} = {}) {
       headers = result.headers
       call.cache = route.seconds && !submission ? result.decision : 'fresh'
     }
-    let template = templates.get(route.id)
-    if (!template) {
-      const info = {build:manifest.id, route:route.browser, index:manifest.index}
-      template = {
-        prefix: JSON.stringify(info).slice(0, -1) + ',"data":',
-        document: prepareDocument(manifest, route)
-      }
-      templates.set(route.id, template)
-    }
+    const template = templateFor(route)
     const feedback = submission?.feedback
     const status = feedback ? 422 : 200
     const snapshot = (call.navigation || (route.js.length && !route.browser.islands)) &&
@@ -348,18 +389,32 @@ export function install(manifest, modules, {runAction,renderWidgets} = {}) {
     call.send(status, output, headers, html)
   }
 
-  globalThis.__blessDispatch = async (id, routeId, method, target, pairs, body) => {
+  globalThis.__blessDispatch = async (id, routeId, method, target, pairs, body, requestId) => {
     const route = routes.get(routeId)
-    const call = new Call(id, method, route?.kind === 'api')
+    const call = new Call(id, method, route?.kind === 'api', requestId)
     const path = pathname(target)
     if (!path) return call.problem(400)
-    const params = route && parameters(route.pattern, path)
-    if (!params) return call.problem(404)
     if (body?.length > 1024 * 1024) return call.problem(413)
     let request
     try { request = incoming(call, target, pairs, body, origin) }
     catch { return call.problem(400) }
-    if (route.kind === 'page' && method !== 'GET' && method !== 'HEAD' &&
+    if (redirect) {
+      const match = redirect(target, path)
+      if (match) {
+        if (method === 'GET' && call.navigation) {
+          call.redirect = true
+          return call.send(200, JSON.stringify({redirect:match.location}), null, json)
+        }
+        return call.send(match.status, null, {location:match.location, vary:'Accept'})
+      }
+    }
+    if (routeId === '__check') {
+      if (method !== 'GET' && method !== 'HEAD') return call.problem(405,{allow:'GET, HEAD'})
+      return native.publicFile(id)
+    }
+    const params = route && !route.special && parameters(route.pattern, path)
+    if (!params && routeId !== '__router') return call.problem(404)
+    if (route?.kind === 'page' && method !== 'GET' && method !== 'HEAD' &&
         !(route.browser?.action && method === 'POST'))
       return call.problem(405, {allow:route.browser?.action ? 'GET, HEAD, POST' : 'GET, HEAD'})
     active.set(id, call)
@@ -392,22 +447,32 @@ export function install(manifest, modules, {runAction,renderWidgets} = {}) {
         call.issue('capacity')
         return call.problem(503, {'retry-after':'1'})
       }
+      if (!params) return await failure(call, request, 404)
       await render(call, route, params, request)
     } catch (error) {
       if (call.done) return
+      const submitted = !!params && route?.kind === 'page' && call.method === 'POST'
       // A thrown Response can itself have invalid getters or oversized
       // headers. Fall through to a clean error before releasing the timer.
       try {
         if (!call.committed && error instanceof Response) {
           const {status, headers} = error
+          const move = !call.api && call.navigation && externalPageRedirect(error, request.url)
+          if (move) {
+            const effects = new Headers()
+            for (const cookie of move.cookies) effects.append('set-cookie', cookie)
+            if (move.clear) effects.set('clear-site-data', move.clear)
+            call.redirect = true
+            return call.send(200, JSON.stringify({redirect:move.location}), effects, json)
+          }
           if (status >= 300 && status < 400 && headers.has('location')) return call.send(status, null, headers)
-          return call.problem(status, headers)
+          return await failure(call, request, status, headers, submitted)
         }
       } catch { /* use only framework-owned headers below */ }
       const db = databaseFailure(error)
       call.issue(db ? db.busy ? 'sqlite_busy' : 'sqlite' : 'exception', db)
       if (db?.busy) return call.problem(503, {'retry-after':'1'})
-      call.problem(500)
+      await failure(call, request, 500, undefined, submitted)
     } finally { release(call) }
   }
 }

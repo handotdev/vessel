@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import { parseArgs } from 'node:util'
-import { clean, elapsed, err, out } from './terminal.mjs'
+import { clean, elapsed, err, failureMessage, out } from './terminal.mjs'
 
 const started = performance.now()
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)))
@@ -11,14 +11,14 @@ const root = process.cwd()
 const onDemand = existsSync(new URL('./runtimes.json', import.meta.url))
 const routes = count => count + (count === 1 ? ' route' : ' routes')
 const commands = {
-  ...(onDemand && {runtime: 'Prepare and verify a standalone runtime'}),
+  ...(onDemand && {check:'Check all routes and server imports without building an executable', runtime: 'Prepare and verify a standalone runtime', verify:'Check a standalone file against the last build'}),
   dev: 'Start development with React refresh',
   build: 'Type-check and build for Node.js in .vessel/build',
   export: 'Prerender public pages into dist/',
   start: 'Serve a production build',
   explain: 'Inspect a route and its last local request'
 }
-const labels = { runtime:'Standalone runtime', dev: 'Development', build: 'Production build', export: 'Static export', start: 'Production', explain: 'Route inspection' }
+const labels = { verify:'Standalone verification', runtime:'Standalone runtime', dev: 'Development', build: 'Production build', export: 'Static export', start: 'Production', explain: 'Route inspection' }
 let heading = false
 
 function header(label, ...details) {
@@ -35,7 +35,7 @@ function help(command) {
     ['vessel build', commands.build],
     ['vessel export', commands.export],
     ['vessel build --standalone', 'Executable in dist/ with limited Node APIs'],
-    ...(onDemand ? [['vessel runtime', commands.runtime]] : []),
+    ...(onDemand ? [['vessel check --standalone', commands.check],['vessel runtime', commands.runtime],['vessel verify [file]', commands.verify]] : []),
     ['vessel start', commands.start],
     ['vessel explain /path', commands.explain]
   ]
@@ -55,7 +55,16 @@ function help(command) {
   }
   if (!command || command === 'build' || command === 'runtime') out.group('Standalone', [
     ['--target <platform>', 'darwin-arm64, linux-arm64 or linux-x64'],
+    ...(onDemand && command !== 'runtime' ? [['--no-prerender', 'Render pages at request time in the executable']] : []),
     ...(onDemand ? [['--offline', 'Use prepared or locally cached runtimes only']] : [])
+  ])
+  if (command === 'check') out.group('Compatibility', [
+    ['--json', 'Print route information and build blockers']
+  ])
+  if (command === 'verify') out.group('Verification', [
+    ['--target <platform>', 'Require the specified deployment target'],
+    ['--no-prerender', 'Require a build with prerendering disabled'],
+    ['--json', 'Print the verified build identity']
   ])
   if (command === 'export') out.group('Export', [
     ['--concurrency <n>', 'Render 1 to 16 paths at a time per route (default 1)']
@@ -136,7 +145,8 @@ async function build(values) {
   header(values.standalone ? 'Standalone build' : labels.build)
   if (values.standalone) {
     const { buildStandalone } = await import('../src/standalone/package.mjs')
-    const result = await buildStandalone(root, values.target, { offline: values.offline })
+    const result = await buildStandalone(root, values.target, { offline: values.offline, prerender: !values['no-prerender'] })
+    if (values['no-prerender']) out.write('  Prerendering disabled for this executable.')
     if (!out.interactive) return
     out.success('Built ' + routes(result.routes), result.totalMs)
     out.write('\n' + out.rows([
@@ -187,7 +197,7 @@ async function main() {
   const { positionals: [command, ...args], values } = parseArgs({ allowPositionals: true, options: {
     port: { type: 'string', short: 'p' }, host: { type: 'string' }, engine: { type: 'string' },
     help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' }, json: { type: 'boolean' },
-    ...(onDemand && {offline: { type:'boolean' }}),
+    ...(onDemand && {offline: { type:'boolean' }, 'no-prerender': { type:'boolean' }}),
     standalone: { type: 'boolean' }, target: { type: 'string' }, 'no-open': { type: 'boolean' }, debug: { type: 'boolean' },
     concurrency: { type: 'string' }
   } })
@@ -195,6 +205,35 @@ async function main() {
   if (!command || command === 'help') return help()
   if (!Object.hasOwn(commands, command)) throw Error(`Unknown command "${command}". Run vessel --help.`)
   if (values.help) return help(command)
+  if (command === 'check') {
+    if (args.length || !values.standalone || Object.keys(values).some(k => !['standalone','json'].includes(k)))
+      throw Error('Use vessel check --standalone [--json].')
+    process.env.NODE_ENV = 'production'
+    const { checkStandalone } = await import('../src/standalone/check.mjs')
+    const result = await checkStandalone(root, version)
+    if (result.issues.length) process.exitCode = 1
+    if (values.json) return console.log(JSON.stringify(result))
+    if (result.issues.length) {
+      err.write('Standalone check failed')
+      for (const issue of result.issues)
+        for (const line of issue.message.split('\n')) err.write('  ' + clean(line))
+    } else {
+      out.write('Linked ' + routes(result.routes.length) + ' for standalone.')
+      out.write('Run vessel build --standalone to prepare the runtime and build the executable.')
+    }
+    return
+  }
+  if (command === 'verify') {
+    if (args.length > 1 || Object.keys(values).some(key => !['target','json','no-prerender'].includes(key)))
+      throw Error('Use vessel verify [file] [--target PLATFORM] [--no-prerender] [--json].')
+    const { verifyExecutable } = await import('../src/standalone/executable.mjs')
+    const info = verifyExecutable(args[0], values.target, version)
+    if (values['no-prerender'] && (!info.prerenderDisabled || info.prerendered !== 0))
+      throw Error('Expected prerendering to be disabled. Run vessel build --standalone --no-prerender.')
+    if (values.json) return console.log(JSON.stringify(info))
+    console.log('Verified ' + info.target + ' executable · ' + info.bytes + ' bytes\nSHA-256 ' + info.sha256)
+    return
+  }
   if (command === 'runtime') {
     if (args.length || Object.keys(values).some(key => !['target','offline'].includes(key)))
       throw Error('Use vessel runtime [--target PLATFORM] [--offline].')
@@ -208,6 +247,7 @@ async function main() {
   }
   if ((values.standalone && command !== 'build') || ((values.target !== undefined || values.offline) && !values.standalone))
     throw Error('Use vessel build --standalone [--target PLATFORM].')
+  if (values['no-prerender'] && !values.standalone) throw Error('Use vessel build --standalone --no-prerender.')
   if (values['no-open'] && command !== 'dev') throw Error('Use --no-open with vessel dev.')
   if (values.concurrency !== undefined && command !== 'export') throw Error('Use --concurrency with vessel export.')
   if (values.debug && command !== 'dev') throw Error('Use --debug only with vessel dev.')
@@ -235,10 +275,11 @@ async function main() {
 }
 
 main().catch(error => {
-  if (!err.interactive) console.error('Vessel · ' + error.message)
+  const message = failureMessage(error)
+  if (!err.interactive) console.error('Vessel · ' + message)
   else {
     if (!heading) err.header(version, [basename(root)])
-    err.error(error.message)
+    err.error(message)
     err.write('')
   }
   process.exitCode = 1

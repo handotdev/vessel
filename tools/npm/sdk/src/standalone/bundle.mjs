@@ -8,6 +8,7 @@ import { styles } from '../compile-plugins.mjs'
 import { specializeDocument } from '../static-view.mjs'
 import { discover } from '../routes.mjs'
 import { inspectSource, shims, common, shimFile } from './compiler-inputs.mjs'
+import { deploymentError } from './diagnostics.mjs'
 import { packageNotices } from './compiler-notices.mjs'
 
 const here = import.meta.dirname
@@ -124,7 +125,7 @@ function diagnostic(root, parents, message) {
     at = parents.get(at)
   }
   const line = location.line ? `:${location.line}:${location.column+1}` : ''
-  return chain.length ? `${chain.join(' → ')}${line} - ${text}` : text
+  return chain.length ? `${chain.join(' → ')}${line} - ${deploymentError(chain,text)}` : text
 }
 
 export async function bundle(root,manifest) {
@@ -151,7 +152,7 @@ export async function bundle(root,manifest) {
     })
   } catch (error) {
     if (!error.errors) throw error
-    const messages = error.errors.slice(0,4).map(item=>diagnostic(root,parents,item))
+    const messages = [...new Set(error.errors.map(item=>diagnostic(root,parents,item)))].slice(0,4)
     throw Error(`Cannot build a standalone executable.\n${messages.join('\n')}\n${fallback}`)
   }
   const output = result.metafile.outputs['standalone.js']

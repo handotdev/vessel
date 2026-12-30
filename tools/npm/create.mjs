@@ -5,7 +5,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { clean, err, out } from './terminal.mjs'
+import { clean, err, failureMessage, out } from './terminal.mjs'
 
 const home = dirname(dirname(fileURLToPath(import.meta.url)))
 const read = file => JSON.parse(readFileSync(join(home, file), 'utf8'))
@@ -140,10 +140,11 @@ async function main() {
 }
 
 main().catch(error => {
-  if (!err.interactive) console.error('create-vessel-app · ' + error.message)
+  const message = failureMessage(error)
+  if (!err.interactive) console.error('create-vessel-app · ' + message)
   else {
     if (!heading) err.header(version, ['Create a React app'])
-    err.error(error.message)
+    err.error(message)
     err.write('')
   }
   process.exitCode = 1

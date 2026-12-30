@@ -11,6 +11,19 @@ export function transport(variant,code,bridge,read,recipe){
   const options=select[variant]??[]
   const has=key=>options.includes(key)
   let server=code['transport.blood'],asset=code['static.blood']
+  if(variant==='wired'){
+    code['snapshots.blood']=read('snapshots.blood')
+    let routes=replace(code['routes.blood'],'pub struct Routes {',
+      'pub struct Routes {\n    pages: Map<str, Snapshot> = Map.new(),')
+    routes=replace(routes,'            if kind == "dev" {',
+      '            if kind == "snapshot" { continue }\n            if kind == "dev" {')
+    code['routes.blood']=routes
+    const fields='        let fields = line.split("\\t")'
+    asset=replace(asset,fields,fields+'\n        if fields.len() >= 2 && fields[1] == "snapshot" { add_snapshot(mut routes, fields)? }')
+    server=replace(server,'    c.route_ns = std.sys.Clock.now() - before',
+      '    if serve_snapshot(runtime.routes, mut c, end) { c.inbuf.consume(end); return }\n'+
+      '    c.route_ns = std.sys.Clock.now() - before')
+  }
   if(has('file')||has('reply')){
     bridge['queue.c']+='\n'+read('write.c')
     recipe=replace(recipe,'"bless_release"]','"bless_release", "vessel_write_reply", "vessel_write_file"]')
@@ -37,6 +50,14 @@ export function transport(variant,code,bridge,read,recipe){
     code['routes.blood']=replace(code['routes.blood'],'pub fn pathname(target: str)',
       read('path.blood')+'\npriv fn decoded_pathname(target: str)')
     let http=code['http.blood']
+    // The packager has resolved redirects on canonical public URLs. Only a
+    // shadowed path or a different slash form has to consult the renderer.
+    http=replace(http,'    let req = RequestHead {',
+      '    if id == "__add" || id == "__strip" {\n'+
+      '        let end = std.bytes.find_byte(target, 0, target.len, \'?\')\n'+
+      '        let slash = end > 1 && target[end - 1] == \'/\'\n'+
+      '        id = if slash == (id == "__add") { "__public" } else { "__check" }\n'+
+      '    }\n    let req = RequestHead {')
     http=replace(http,'    send.push_bytes(bytes[0..last])\n    send.push_str(" HTTP/1.1\\r\\n")',
       '    let forward = req.id != "__assets" && req.id != "__public"\n'+
       '    if forward { send.push_bytes(bytes[0..last]); send.push_str(" HTTP/1.1\\r\\n") }')

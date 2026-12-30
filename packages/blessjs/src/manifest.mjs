@@ -2,7 +2,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync, lstatSync, mkdirSy
 import { join } from 'node:path'
 import { fileIdentity, mime, nativeFile } from './assets.mjs'
 import { pathname, serverRouter } from './match.mjs'
-import { prepareRouting, routeRedirect } from './routing-config.mjs'
+import { prepareRouting, routeRedirect } from './redirects.mjs'
 
 export function outputRoot(root, mode) {
   const out = join(root, '.bless')
@@ -36,6 +36,22 @@ export function pinBuild(from, to, top = true) {
 export function pageTarget(path, routing) {
   const slash = routing?.trailingSlash === 'always' && path !== '/' && !/\.[^/]+$/.test(path)
   return path.split('/').map(encodeURIComponent).join('/') + (slash ? '/' : '')
+}
+
+// Feed both Blood listeners exactly the same precedence and miss rules.
+// Custom error pages are renderer entries and must never be routable.
+export function nativeRoutes(manifest) {
+  const fallback = manifest.routing || manifest.routes.some(r => r.special === '404')
+  const lines = []
+  for (const route of manifest.routes) {
+    if (route.special) continue
+    lines.push([route.id, route.kind, route.pattern])
+  }
+  if (fallback) {
+    if (!manifest.routes.some(r => r.pattern === '/')) lines.push(['__router', 'page', '/'])
+    lines.push(['__router', 'page', '/[...path]'])
+  }
+  return lines
 }
 
 export const pageArchive = 'prerender.bin'
@@ -121,16 +137,7 @@ export function readBuild(directory, { renderer = false } = {}) {
 // check custom 404s, redirects and slash policy.
 export function writeNativeRoutes(file, directory, manifest, prior) {
   const routing = prepareRouting(manifest.routing)
-  const fallback = routing || manifest.routes.some(r => r.special === '404')
-  const lines = []
-  for (const route of manifest.routes) {
-    if (route.special) continue
-    lines.push([route.id, route.kind, route.pattern])
-  }
-  if (fallback) {
-    if (!manifest.routes.some(r => r.pattern === '/')) lines.push(['__router', 'page', '/'])
-    lines.push(['__router', 'page', '/[...path]'])
-  }
+  const lines = nativeRoutes(manifest)
   // Resolve literal sources through the ordinary router so precedence,
   // parameter substitution and redirect-cycle checks have just one owner.
   const redirects = new Map()

@@ -5,7 +5,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as esbuild from 'esbuild'
 import { readConfig } from './routing-config.mjs'
-import { discover, hash } from './routes.mjs'
+import { checkStandaloneRoutes, discover, hash } from './routes.mjs'
 import { devOutputs, refreshHistory } from './dev-outputs.mjs'
 import { outputRoot, readBuild } from './manifest.mjs'
 import { compareBuilds, contributorIndex } from './footprint.mjs'
@@ -91,6 +91,9 @@ function options(root, directory, routes, dev, policies, allRoutes, history, pre
       entryPoints: client, outdir: join(directory, 'client'),
       loader: Object.fromEntries(['.svg','.png','.jpg','.jpeg','.webp','.avif','.woff','.woff2','.ttf','.gif','.ico'].map(ext => [ext, 'file'])),
       define: { ...base.define, __BLESS_DEV__: String(dev), __VESSEL_FORMS__: String(dev || prepared.forms),
+        // Retain the basic React error boundary in every full page. Loading
+        // a custom fallback needs extra code only when app/error.tsx exists.
+        __VESSEL_ERROR_PAGE__: String(dev || allRoutes.some(route => route.special === 'error')),
         __VESSEL_STREAMS__: String(dev || prepared.streams), __VESSEL_UPLOADS__: String(dev || prepared.uploads) },
       plugins: [clientBoundary(root, pages, dev, policies, history, layouts, prepared, transformed), styles(root, true, sheets)]
     },
@@ -397,7 +400,8 @@ export function compiler(root, dir, dev = false, prior) {
   }
 }
 
-export async function buildApp(root, stageRelease, prepareRelease) {
+export async function buildApp(root, stageRelease, prepareRelease, {prerender=true, checkOnly=false} = {}) {
+  if (checkOnly && (stageRelease || !prepareRelease)) throw Error('A compatibility check needs a linker and no publisher.')
   const start = performance.now()
   const out = outputRoot(root, 'build')
   const stage = mkdtempSync(join(out, 'stage-'))
@@ -414,11 +418,28 @@ export async function buildApp(root, stageRelease, prepareRelease) {
     const errors = results.slice(0,2).filter(r => r.status === 'rejected').map(r => diagnostic(r.reason))
     if (errors.length) throw new Error(errors.join('\n'))
     const { manifest, bundleMs } = results[0].value
+    // The check uses the same compiler, type checker and standalone linker.
+    // Dispose the temporary stage without running app code or rotating builds.
+    if (checkOnly) {
+      if (results[2].status === 'rejected') throw results[2].reason
+      return
+    }
     // Optional targets finish packaging inside the same private build
     // stage. Publish the report and graph only after packaging succeeds.
-    if (!stageRelease && manifest.routes.some(route => route.prerender)) {
+    if (prerender && (!stageRelease || prepareRelease) && manifest.routes.some(route => route.prerender)) {
+      // Prerender only after type checking and portable dependency checks.
+      // Static export has its own traversal and must never run loaders twice.
+      if (prepareRelease) {
+        if (results[2].status === 'rejected') throw results[2].reason
+        checkStandaloneRoutes(manifest,{embeddedRouting:true})
+      }
+      const previousId = manifest.id
       const { prerenderPages } = await import('./export.mjs')
       await prerenderPages(stage, manifest)
+      // External content is part of the build ID. Relink just the embedded
+      // program so live and prebuilt pages agree on the browser contract.
+      if (prepareRelease && manifest.id !== previousId)
+        results[2].value = await prepareRelease(manifest)
     }
     const publish = await stageRelease?.(stage, manifest, results[2])
     const previous = stage + '.previous', dest = join(out, 'build')

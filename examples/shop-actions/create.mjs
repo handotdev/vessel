@@ -8,8 +8,9 @@ const here = import.meta.dirname
 const shop = join(here,'../shop')
 const read = file => readFileSync(file,'utf8')
 
-export function createShop(dir,{sdk='blessjs',actions=true}={}) {
+export function createShop(dir,{sdk='blessjs',actions=true,reserve=actions}={}) {
   if (!['blessjs','vessel-react'].includes(sdk)) throw Error('Unknown SDK.')
+  if (reserve&&!actions) throw Error('Preassigned shelves require the action shop.')
   if (existsSync(dir)) throw Error('Choose a new directory for the record shop.')
   mkdirSync(dir,{recursive:true})
   for (const name of ['tsconfig.json','public','lib','app'])
@@ -55,6 +56,59 @@ export function createShop(dir,{sdk='blessjs',actions=true}={}) {
   update('app/saved/page.tsx',[
     ['export async function load',handler('../../')+'\n\nexport async function load']
   ])
+  if (reserve) {
+    // Only change server code. Keep the original form, React tree and
+    // benchmark variant intact. Existing session and pick rows stay valid.
+    const catalog='lib/catalog.server.ts'
+    const original=read(join(shop,catalog))
+    const boundary=original.indexOf('function picks(')
+    if (boundary<0) throw Error('Review the shop session helpers.')
+    update(catalog,[
+      ['import { randomBytes } from "node:crypto"','import { enableWal } from "./writer.server"'],
+      [original.slice(boundary),'export { db, lifetime, token }\n'],
+      ['runoutDB?: DatabaseSync','runoutDB?: DatabaseSync, opening?: Promise<DatabaseSync>'],
+      ['if (scope.runoutDB) return scope.runoutDB',`if (scope.runoutDB?.isOpen) return scope.runoutDB
+  return scope.opening ??= open().finally(() => { delete scope.opening })
+}
+
+async function open() {`],
+      ['    sql.exec("PRAGMA journal_mode = WAL")',`    await enableWal(sql)
+    sql.exec("PRAGMA foreign_keys = ON")`],
+      ...['listRecords','findRecord','changeTitle'].map(name=>
+        ['export function '+name+'(', 'export async function '+name+'(']),
+      ...['SELECT album FROM releases ORDER','SELECT album FROM releases WHERE','UPDATE releases SET'].map(start=>
+        ['db().prepare("'+start,'(await db()).prepare("'+start]),
+      ['  } catch (error) {\n    sql.close()',`    sql.exec(\`
+      CREATE TABLE IF NOT EXISTS pending_shelves (id TEXT PRIMARY KEY, expires INTEGER NOT NULL) STRICT;
+      CREATE INDEX IF NOT EXISTS pending_expiry ON pending_shelves(expires);
+      CREATE TABLE IF NOT EXISTS first_saves (
+        session TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+        slug TEXT NOT NULL REFERENCES releases(slug)
+      ) STRICT;
+    \`)
+    sql.exec("PRAGMA busy_timeout = 500")
+  } catch (error) {
+    sql.close()`]
+    ])
+    update('lib/writer.server.ts',[],join(here,'writer.server.ts'))
+    update('lib/reserved.server.ts',[],join(here,'reserved.server.ts'))
+    update('app/shelf.tsx',[['ReturnType<typeof listRecords>','Awaited<ReturnType<typeof listRecords>>']])
+    update('lib/change.server.ts',[
+      ['import { findRecord, setPick } from "./catalog.server"','import { findRecord } from "./catalog.server"\nimport { setPick } from "./reserved.server"'],
+      ['export function changePick','export async function changePick'],
+      ['!findRecord(slugs[0])','!(await findRecord(slugs[0]))'],
+      ['  setPick(request,','  await setPick(request,'],
+      ['params, headers','params'],['"save", headers)','"save")']
+    ],join(here,'change.server.ts'))
+    for (const [file,base] of [['app/page.tsx','../'],[record,'../../../'],['app/saved/page.tsx','../../']]) {
+      update(file,[
+        [', readPicks } from "'+base+'lib/catalog.server"', ' } from "'+base+'lib/catalog.server"\nimport { readPicks } from "'+base+'lib/reserved.server"'],
+        ['initial: readPicks(request)','initial: await readPicks(request, headers)'],
+        file===record?['= findRecord(params.slug)','= await findRecord(params.slug)']:['records: listRecords()','records: await listRecords()'],
+        ...(file==='app/saved/page.tsx'?[]:[['request }: LoadContext','request, headers }: LoadContext']])
+      ],join(dir,file))
+    }
+  }
   update('app/shop.css',[
     ['.save, .view-buttons, .search button[type=button], .search kbd, .counter, .genre-picker',
       '.view-buttons, .search button[type=button], .search kbd, .genre-picker'],

@@ -66,7 +66,7 @@ const pack = (dir, expected, dest) => store(archive(dir, expected), dest)
 async function packCompressed(dir, dest = output) {
   const item = archive(dir)
   const path = join(stage, item.filename)
-  const gzip = await recompress(readFileSync(path))
+  const gzip = await recompress(readFileSync(path), { sdk:item.name === sdkName })
   writeFileSync(path, gzip)
   item.integrity = 'sha512-' + createHash('sha512').update(gzip).digest('base64')
   item.size = gzip.length
@@ -177,17 +177,25 @@ try {
     save(appFile, app)
     save(lockfile, lock)
     save(join(cli, 'package.json'), { ...tool, private: true })
-    const preview = join(output,'preview')
-    const readme = join(template,'README.md')
-    const body = text(readme)
-    writeFileSync(readme, body + '\nKeep `vendor/vessel-react.tgz` with this preview app. Before the runtime archives are public, copy the selected runtime tarball to `vendor/` before running `vessel runtime --offline`.\n')
-    const compact = await packCompressed(cli, join(preview,'compact'))
+    // The registry setup instructions do not apply to a private archive.
+    // Give both previews the offline guide and keep all starter inputs intact.
+    for (const dir of [cli, template])
+      copyFileSync(join(import.meta.dirname, 'preview.md'), join(dir, 'README.md'))
+
+    // Finish both archives before replacing either previous preview. Record
+    // the exact release so a later public-only pack cannot reuse stale bytes.
+    const preview = join(stage, 'preview')
+    const compact = await packCompressed(cli, join(preview, 'compact'))
     assert(compact.size < 1_000_000, 'The compact installer and SDK together should stay below 1 MB')
     for (const { filename } of Object.values(runtimes))
       copyFileSync(join(output, filename), join(vendor, filename))
-    writeFileSync(readme, body + '\nKeep `vendor/` with this preview app, including the offline runtime archives.\n')
     const bundled = pack(cli, version, preview)
-    save(join(preview,'manifest.json'),{version, compact, bundled})
+    const releaseSha256 = digest(join(output, 'manifest.json'))
+    save(join(preview, 'manifest.json'), { version, releaseSha256, compact, bundled })
+    const dest = join(output, 'preview')
+    mkdirSync(join(dest, 'compact'), { recursive: true })
+    for (const file of [join('compact', compact.filename), bundled.filename, 'manifest.json'])
+      renameSync(join(preview, file), join(dest, file))
   }
 } finally {
   rmSync(stage, { recursive: true, force: true })

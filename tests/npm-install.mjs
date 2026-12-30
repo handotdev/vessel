@@ -453,6 +453,16 @@ try {
   terminal.VESSEL_RUNTIME_CACHE = runtimeCache
   await invoke('runtime','--offline')
   writeFileSync(join(api, 'route.ts'), contextAPI)
+  const retained = digest(join(app, '.vessel/build/manifest.json'))
+  await assert.rejects(invoke('check','--standalone','--json'), error => {
+    assert.equal(error.code, 1)
+    const report = JSON.parse(error.stdout)
+    assert.equal(report.state, 'blocked')
+    assert.ok(report.issues.some(({feature,message}) => feature==='link' &&
+      message.includes('@fixture/context/index.js') && message.includes('node:async_hooks')))
+    return true
+  })
+  assert.equal(digest(join(app, '.vessel/build/manifest.json')), retained)
   await assert.rejects(invoke('build', '--standalone', '--offline'), error => {
     assert.match(error.stderr, /@fixture\/context\/index\.js/)
     assert.match(error.stderr, /Unsupported Node import "node:async_hooks"/)

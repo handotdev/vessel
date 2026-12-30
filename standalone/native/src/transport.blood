@@ -226,7 +226,7 @@ priv fn body_ready(mut c: Connection) -> bool fails { Refusal } {
 
 priv fn dispatch(mut runtime: Runtime, mut c: Connection)
         needs { std.sys.Clock, Embedded } fails { Refusal } {
-    if direct(runtime.routes, mut c) { c.status = 200; return }
+    if c.request.id != "__check" && direct(runtime.routes, mut c) { c.status = 200; return }
     if c.request.id == "__assets" || c.request.id == "__public" { fail Refusal { status: 405 } }
     // Each request has one owner until its last byte or disconnect. Public
     // loader data can be shared without pinning rendering to one thread.
@@ -251,9 +251,18 @@ priv fn dispatch(mut runtime: Runtime, mut c: Connection)
 
 // Called with the current completion pinned by the dispatch queue. One ready
 // message belongs to one live key. Never reuse it after dropping a connection.
-pub fn accept_reply(mut c: Connection, now: u64) -> bool needs { Embedded } {
+pub fn accept_reply(routes: Routes, mut c: Connection, now: u64) -> bool needs { Embedded } {
     let kind = Embedded.kind()
     if c.phase != WAIT { return false }
+    // PUBLIC_FILE resumes the mapped-file path for this exact connection.
+    // A redirect target may be ineligible because of the query or URL size.
+    if kind == 4 {
+        if c.committed || c.request.id != "__check" { return false }
+        c.pending = false
+        c.status = 200
+        c.deadline = now + DEADLINE
+        return direct(routes, mut c)
+    }
     if kind < 1 {
         if c.committed { c.outcome = 6; return false }
         refuse(mut c, 503)

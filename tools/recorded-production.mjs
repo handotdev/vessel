@@ -20,7 +20,13 @@ assert.equal(hash(drivers), '979ed77469026ecf0fb3b04767547f056d8b018a3926369536f
   'Recorded alpha.2 benchmark drivers have changed.')
 const view = mkdtempSync(join(tmpdir(), 'vessel-alpha2-'))
 try {
+  // The historical QuickJS bridge predates V8's public-file completion.
+  // Replay its original inputs even in shallow or archive-only checkouts.
+  const engine = readFileSync(join(root, 'standalone/production/alpha2-engine.tar.gz'))
+  assert.equal(hash(engine), 'ef8236fb94eacf8b0182e848104cc7914c3759ca958d40e9df3c2817597bf592',
+    'Recorded alpha.2 engine sources have changed.')
   execFileSync('tar', ['-xzf', '-', '-C', view], { input })
+  execFileSync('tar', ['-xzf', '-', '-C', view], { input:engine })
   mkdirSync(join(view, 'standalone/production'), { recursive:true })
   const scripts = readdirSync(join(root, 'standalone/production')).filter(name => name.endsWith('.mjs'))
   for (const file of [...scripts, 'release.json', 'rehearse-long.py']) {
@@ -33,7 +39,7 @@ try {
   }
   copyFileSync(join(root, 'package-lock.json'), join(view, 'package-lock.json'))
   for (const path of ['node_modules', 'tools', 'examples', 'bench/shared', 'bench/bless', 'bench/next',
-    'standalone/production/faults', 'standalone/production/portable', 'packages/create-bless', 'standalone/engine',
+    'standalone/production/faults', 'standalone/production/portable', 'packages/create-bless',
     'standalone/production/native-x64', 'standalone/bench', 'standalone/container', 'standalone/examples',
     'standalone/evidence', 'standalone/tests',
     'standalone/production/evidence', 'standalone/production/packages']) {
