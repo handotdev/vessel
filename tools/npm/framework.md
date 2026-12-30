@@ -20,7 +20,7 @@ The dev terminal shows the failing step and source location when available. For 
 
 ## Choose a port
 
-By default, `vessel dev` and `vessel start` try 3000, then 3001, 3002 and so on until a port is free. Both print the URL in your terminal.
+The dev server and regular production server try 3000, then 3001, 3002 and so on until a port is free. Both print the URL in your terminal. When the build selects an executable, startup uses port 3000 by default. If that port is busy, use `npm start -- --port 0` and look for `READY` followed by the assigned port.
 
 Use `npx vessel dev --port 4000` or `PORT=4000 npx vessel start` to request a specific port. The `--port` flag (or `-p`) overrides the `PORT` environment variable. Vessel exits with an error if the requested port is busy. Use `--port 0` or `PORT=0` to let the operating system choose a free port.
 
@@ -159,7 +159,7 @@ For a file such as `public/clip.mp4`, the regular production server advertises `
 
 ## Choose the production runtime
 
-Try `npx vessel check` first. It type-checks the project and previews one runtime for the whole server. It does not run loaders, fetch an executable or replace a working build. Use `--json` to inspect the decision and import paths.
+Try `npx vessel check` first. It type-checks the project and previews one runtime for the whole server. It does not run loaders, fetch an executable or replace a working build. With `--json`, look for `policySource` and `applyCommand` alongside the decision and import paths. A source of `preview` or `flag` means you must pass the suggested option when building. A source of `config` means `npm run build` uses the saved policy.
 
 To apply the choice on every build, add this setting to `vessel.config.json`.
 

@@ -68,7 +68,13 @@ try {
   put('app/page.tsx',page)
   put(source,portable)
   const choice={policy:'auto',selected:'standalone',reasons:[]}
-  assert.deepEqual(check().runtime,choice)
+  const initial=check()
+  assert.deepEqual(initial.runtime,choice)
+  assert.equal(initial.policySource,'preview')
+  assert.equal(initial.applyCommand,'npx vessel build --runtime auto')
+  const override=check('--runtime','node')
+  assert.equal(override.policySource,'flag')
+  assert.equal(override.applyCommand,'npx vessel build --runtime node')
   assert.ok(!existsSync(build)&&!existsSync(cache))
   // No implicit migration of existing builds or of the original opt-in flag.
   run(0,'build')
@@ -108,6 +114,8 @@ try {
   } finally {await dev.stop()}
   const preview=check()
   assert.equal(preview.state,'node')
+  assert.equal(preview.policySource,'config')
+  assert.equal(preview.applyCommand,'npm run build')
   const decision=preview.runtime
   assert.equal(decision.selected,'node')
   assert.deepEqual(decision.reasons.find(r=>r.message.includes('PostgreSQL'))?.chain,['app/page.tsx',source,'pg'])

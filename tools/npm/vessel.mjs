@@ -45,6 +45,7 @@ function help(command) {
       ['-p, --port <port>', 'Override PORT. Use 0 for an OS-assigned port.'],
       ['PORT', 'Set a fixed port through the environment.'],
       ['Default', 'Try 3000, then 3001, 3002 and so on until free.'],
+      ...(onDemand && command !== 'dev' ? [['Executable','Uses 3000. Set --port 0 to find a free port.']] : []),
       ['--host <address>', '127.0.0.1 or 0.0.0.0'],
       ['--engine <name>', 'blood (default) or node. Both run app code in Node.js.'],
       ...(command !== 'start' ? [
@@ -116,13 +117,13 @@ async function launchExecutable(engine,host,port='3000') {
     if (!lstatSync(path).isDirectory()) throw Error('Expected a local build directory.')
   const manifest=JSON.parse(readFileSync(folder+'/manifest.json'))
   if (!manifest.runtime) return
-  if (manifest.runtime.selected!=='standalone') throw Error('Inconsistent runtime report. Run vessel build again.')
+  if (manifest.runtime.selected!=='standalone') throw Error('Inconsistent runtime report. Rebuild with npm run build.')
   if (engine!==undefined) throw Error('The executable owns its listener. Remove --engine or build with --runtime node.')
   if (!/^\d+$/.test(port) || Number(port)>65535) throw Error('Use a port from 0 to 65535.')
   if (!lstatSync('dist',{throwIfNoEntry:false})?.isDirectory()) throw Error('Expected a local dist/ directory with the selected executable.')
   const { verifyExecutable }=await import('../src/standalone/executable.mjs')
   const verified=verifyExecutable(undefined,process.platform+'-'+process.arch,version,true)
-  if (verified.build!==manifest.id) throw Error('The build changed while starting. Retry vessel start.')
+  if (verified.build!==manifest.id) throw Error('The build changed while starting. Retry npm start.')
   const exe='./'+verified.output
   if (typeof process.execve!=='function') throw Error('Run '+exe+' directly or use Node.js with process.execve support.')
   const address=Number(port)?' · http://'+host+':'+port:''
@@ -143,7 +144,7 @@ async function server(dev, values) {
     let last
     inspectRuntime=manifest=>{
       const message=describeRuntime(selection(manifest,'auto'))
-      if (last!==message) out.write('Build preview · '+message+'\n  Run vessel check to verify the entire app.')
+      if (last!==message) out.write('Build preview · '+message+'\n  Run npx vessel check to verify the entire app.')
       last=message
     }
   }
@@ -258,7 +259,8 @@ async function main() {
   if (values.help) return help(command)
   if (values.runtime!==undefined && (values.standalone || !['build','check'].includes(command) ||
       !['auto','node','standalone'].includes(values.runtime)))
-    throw Error('Use --runtime auto, node or standalone with vessel build or check. Use vessel check --standalone separately.')
+    throw Error('Use --runtime auto, node or standalone with npx vessel build or npx vessel check. Use npx vessel check --standalone separately.')
+  const runtimeFlag = values.runtime
   if (onDemand && ['build','check','dev'].includes(command) && !values.standalone && !values.runtime &&
       existsSync('vessel.config.json')) {
     const { readConfig }=await import('../src/routing-config.mjs')
@@ -267,10 +269,17 @@ async function main() {
   }
   if (command === 'check') {
     if (args.length || Object.keys(values).some(k => !['standalone','json','runtime'].includes(k)))
-      throw Error('Use vessel check --standalone [--json].')
+      throw Error('Use npx vessel check --standalone [--json].')
     process.env.NODE_ENV = 'production'
     const { checkStandalone } = await import('../src/standalone/check.mjs')
     const result = await checkStandalone(root, version,values.standalone ? undefined : values.runtime??'auto')
+    if (result.runtime) {
+      // A check never persists a policy. Explain when the next ordinary
+      // build will use a different one, including in machine-readable output.
+      result.policySource = runtimeFlag ? 'flag' : values.runtime ? 'config' : 'preview'
+      if (!result.issues.length) result.applyCommand = result.policySource === 'config'
+        ? 'npm run build' : 'npx vessel build --runtime '+result.runtime.policy
+    }
     if (result.issues.length) process.exitCode = 1
     if (values.json) return console.log(JSON.stringify(result))
     if (result.issues.length) {
@@ -280,20 +289,20 @@ async function main() {
     } else if (result.runtime) {
       const {describeRuntime}=await import('../src/standalone/selection.mjs')
       out.write(describeRuntime(result.runtime))
-      if (!values.runtime) out.write('Preview only. Use vessel build --runtime auto to apply it.')
+      if (result.policySource !== 'config') out.write('Preview only. Use '+result.applyCommand+' to apply it.')
     } else {
       out.write('Linked ' + routes(result.routes.length) + ' for standalone.')
-      out.write('Run vessel build --standalone to prepare the runtime and build the executable.')
+      out.write('Run npx vessel build --standalone to prepare the runtime and build the executable.')
     }
     return
   }
   if (command === 'verify') {
     if (args.length > 1 || Object.keys(values).some(key => !['target','json','no-prerender'].includes(key)))
-      throw Error('Use vessel verify [file] [--target PLATFORM] [--no-prerender] [--json].')
+      throw Error('Use npx vessel verify [file] [--target PLATFORM] [--no-prerender] [--json].')
     const { verifyExecutable } = await import('../src/standalone/executable.mjs')
     const info = verifyExecutable(args[0], values.target, version)
     if (values['no-prerender'] && (!info.prerenderDisabled || info.prerendered !== 0))
-      throw Error('Expected prerendering to be disabled. Run vessel build --standalone --no-prerender.')
+      throw Error('Expected prerendering to be disabled. Run npx vessel build --standalone --no-prerender.')
     if (values.json) return console.log(JSON.stringify(info))
     console.log('Verified ' + info.target + ' executable · ' + info.bytes + ' bytes\nSHA-256 ' + info.sha256)
     return
@@ -313,7 +322,7 @@ async function main() {
   if ((values.standalone && command !== 'build') || (values.target !== undefined && !executable) ||
       (values.offline && !executable && !(command==='build' && values.runtime==='auto')))
     throw Error('Use vessel build --standalone [--target PLATFORM].')
-  if (values['no-prerender'] && !executable) throw Error('Use vessel build --standalone --no-prerender.')
+  if (values['no-prerender'] && !executable) throw Error('Use npx vessel build --standalone --no-prerender.')
   if (values['no-open'] && command !== 'dev') throw Error('Use --no-open with vessel dev.')
   if (values.concurrency !== undefined && command !== 'export') throw Error('Use --concurrency with vessel export.')
   if (values.debug && command !== 'dev') throw Error('Use --debug only with vessel dev.')

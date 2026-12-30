@@ -80,7 +80,11 @@ try{
   assert.match(usage.stdout,/check --standalone/)
   const preview=run('check')
   assert.equal(preview.status,0,preview.stderr)
-  assert.match(preview.stdout,/Preview only.*--runtime auto/)
+  assert.match(preview.stdout,/Preview only.*npx vessel build --runtime auto/)
+  const suggestion=JSON.parse(run('check','--json').stdout)
+  assert.equal(suggestion.policySource,'preview')
+  assert.equal(suggestion.applyCommand,'npx vessel build --runtime auto')
+  assert.equal(suggestion.runtime.policy,'auto')
   assert.match(preview.stdout,/Blood \+ Node.js/)
   for(const flags of [['--runtime','bad'],['--standalone','extra'],['--standalone','--target','linux-x64'],['--standalone','--port','9000']]){
     const bad=run('check',...flags)
@@ -90,7 +94,7 @@ try{
   const plain=run('check','--standalone')
   assert.equal(plain.status,0,plain.stderr)
   assert.match(plain.stdout,/2 routes/)
-  assert.match(plain.stdout,/vessel build --standalone/)
+  assert.match(plain.stdout,/npx vessel build --standalone/)
   assert.ok(!existsSync(cache))
 
   renameSync(join(home,'saved-runtime'),vendor)
