@@ -88,16 +88,16 @@
     }
   },
   "listeners": {
-    "darwin-arm64": "5973762e7a838d295bb55202a50ecceb9e5bf904547b7279489b97c701267a17",
-    "linux-arm64": "71f13d3bd775f280aead7d857821fcad0450270576e80d95597da0ba90b9c460",
-    "linux-x64": "df234b7228b3db6b6e2482f61aeae604b68b4ee46a55e7e6aa64d7816b6bba73"
+    "darwin-arm64": "8bec5236cbcc76d9fdf73b1d98a4fe0c37df0161328dacfbb86a54ecc03ba602",
+    "linux-arm64": "83c50d5c1018195db1f7ae05867f8061e78b151435d62e0c388bc0872efa88fe",
+    "linux-x64": "984e43141968e1f6c58149e3d4ee38d964c714e13675b9c66fffd34034f94cb4"
   },
   "listenerBuild": {
-    "run": "sqlite-json",
+    "run": "directsocket",
     "archives": {
-      "darwin-arm64": "6daef48337b44d1184abdf63a1a8012d0e118c1c4092a623f10200e55239d90f",
-      "linux-arm64": "1bfeaa87666a43982acfa49159c5b590dc59d2d8be52e011a118179b53273a91",
-      "linux-x64": "ceaeb47f2e830f9b4ce842985fac3245ba1c45b61776dd313c2d2eb5b40287b5"
+      "darwin-arm64": "174739cfdeec527c0f5a63fe937c60679524cbb78392ed71427c225a9138dd3e",
+      "linux-arm64": "2a634a05002c83e0ad075641aa39bfc62ba5a00afce1e87e9a720baa051a4c42",
+      "linux-x64": "093bc319704164fbbb910848c639d4e92757e2a574aae9ae316826f0a5e85d6e"
     }
   }
 }

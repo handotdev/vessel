@@ -1,4 +1,4 @@
 Package {
     name: "bless"
-    ffi: .Some { value: Ffi { symbols: ["clock_gettime_nsec_np"] } }
+    ffi: .Some { value: Ffi { symbols: ["clock_gettime_nsec_np", "umask"] } }
 }
