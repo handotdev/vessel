@@ -10,7 +10,7 @@ import { meter, round } from '../measure.mjs'
 import { prepareStore } from './project.mjs'
 import { browserForms, delivery, verifyStore } from './check.mjs'
 import { measureReads } from './read.mjs'
-import { settings, schedule, summarize } from './report.mjs'
+import { settings, schedule, summarize, byRoute, matchBuild } from './report.mjs'
 import { writes } from './write.mjs'
 
 const {values:{from,output,pilot=false,check,position='page'}}=parseArgs({options:{
@@ -27,14 +27,31 @@ function display(report) {
     console.log(engine,clients,JSON.stringify(fields))
   }
   console.log('Investigate',JSON.stringify(alerts))
-  if(!report.pilot&&alerts.length)process.exitCode=1
+  if(report.pilot)return
+  const routes=byRoute(report)
+  for(const {engine,clients,kind,stats,alert} of routes)
+    console.log('Route p95 ms',engine,clients,kind,JSON.stringify(stats),alert?'Investigate':'')
+  if(alerts.length||routes.some(r=>r.alert))process.exitCode=1
 }
 
 async function main() {
   if(check){
-    assert(!pilot&&!from&&!output)
+    assert(!pilot&&!output)
     const saved=json(check)
     assert.equal(saved.pilot,false,'A pilot cannot qualify')
+    if(from){
+      // Rebuild outside the timing window, using the checked prior tarball
+      // and current staged package. Version strings alone are insufficient.
+      assert(['layout','page'].includes(saved.position))
+      const lab=prepareStore(from,saved.position,settings().engines)
+      try{
+        for(const [key,build] of Object.entries(lab.builds)){
+          const [version,engine]=key.split('-')
+          matchBuild(saved.apps[key].build,build.report,version,engine)
+        }
+        console.log('Matched both SDKs, compiled routes, hosts and fixture sources')
+      }finally{lab.cleanup()}
+    }
     return display(saved)
   }
   assert.ok(from&&output&&!existsSync(output),'Use --from <pinned tarball> and --output <new path>')

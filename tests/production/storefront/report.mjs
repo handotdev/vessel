@@ -8,8 +8,95 @@ export function regression(name,previous,current) {
   const raw=current.map((n,i)=>100*(n/previous[i]-1))
   const changes=raw.map(round)
   // Evaluate before rounding. Equality at exactly five percent is allowed.
-  const alert=current.every((n,i)=>name==='rps'?100*n<95*previous[i]:100*n>105*previous[i])
+  const alert=current.every((n,i)=>{
+    const limit=(name==='rps'?95:105)*previous[i]
+    const gap=name==='rps'?limit-100*n:100*n-limit
+    // Multiplication of recorded decimals can drift on both sides of
+    // equality, e.g. 0.399 * 100 > 0.38 * 105. Allow only that roundoff.
+    return gap>2*Number.EPSILON*limit
+  })
   return {alert,stats:{A:round(median(previous)),B:round(median(current)),changes,delta:round(median(changes))}}
+}
+
+const mix={catalog:5,search:2,signedIn:1,anonymous:1,cart:1}
+
+// Every client advances through ten reads in a fixed cycle. Any window
+// can begin and end in that cycle. The maximum error from k/10 is k(10-k)/10
+// requests per client, even when those partial cycles start at different offsets.
+export function checkMix(window,clients) {
+  assert.deepEqual(Object.keys(window.routes),Object.keys(mix))
+  for (const [kind,k] of Object.entries(mix)) {
+    const {requests}=window.routes[kind]
+    assert(Number.isSafeInteger(requests)&&requests>=0)
+    assert(Math.abs(10*requests-k*window.requests)<=k*(10-k)*clients,'Changed traffic mix for '+kind)
+  }
+}
+
+function checkEngine(build,version,engine) {
+  assert.equal(build.engine,engine)
+  assert(['A','B'].includes(version))
+  assert(['blood','standalone'].includes(engine))
+  const flags=['build']
+  if(engine==='standalone'){
+    flags.push('--standalone','--offline')
+    if(version==='B')flags.push('--no-prerender')
+  }
+  assert.deepEqual(build.flags,flags)
+}
+
+export function matchBuild(build,expected,version,engine) {
+  checkEngine(build,version,engine)
+  for(const field of ['version','sdk','source','build'])assert.equal(build[field],expected[field],field)
+  assert.deepEqual(build.routes,expected.routes)
+  if(engine==='standalone') {
+    assert.equal(build.host,expected.host,'host')
+    assert.equal(build.binary,expected.binary,'executable')
+  }
+}
+
+// A trial starts after the server is ready. Its warmup, sampled workload
+// and two idle waits must fit before the next trial or the end of the run.
+export function checkTimeline(report) {
+  const begin=Date.parse(report.started),end=Date.parse(report.interval.finish)
+  assert(begin>=Date.parse(report.interval.start)&&begin<end)
+  for(const [i,row] of report.reads.entries()){
+    const start=Date.parse(row.started)
+    const stop=i+1===report.reads.length?end:Date.parse(report.reads[i+1].started)
+    const span=2*report.config.idleMs+row.sample.warmup.elapsedMs+row.sample.wallMs
+    // Same clock allowance as the independent check of the measured interval.
+    assert(start>=begin&&stop>start&&stop-start>=span-50,'Overlapping or truncated trial '+i)
+  }
+}
+
+// Take a median of three measured windows per process. Compare like
+// endpoints between fresh processes in each order. A pilot cannot qualify.
+export function routeCosts(group,kind) {
+  assert(Object.hasOwn(mix,kind))
+  assert.equal(group.length,4)
+  const {engine,clients}=group[0].case
+  const pattern=['AB','AB','BA','BA']
+  const series=group.map(({case:trial,sample},i)=>{
+    assert.deepEqual(trial,{engine,clients,version:'ABBA'[i],order:pattern[i]})
+    assert.equal(sample.windows.length,3)
+    return median(sample.windows.map(({routes})=>{
+      const r=routes[kind]
+      assert(r.requests>0&&Number.isFinite(r.p95)&&r.p95>0,'Missing route sample for '+kind)
+      return r.p95
+    }))
+  })
+  return regression('p95',[series[0],series[3]],[series[1],series[2]])
+}
+
+// Keep the raw comparison schema stable so previous results can be
+// rechecked. A new route alert never overrides a whole-server alert.
+export function byRoute(report) {
+  assert.equal(report.pilot,false)
+  const result=[]
+  for(const engine of report.config.engines)for(const clients of report.config.clients) {
+    const group=report.reads.filter(r=>r.case.engine===engine&&r.case.clients===clients)
+    for(const kind of Object.keys(mix))result.push({engine,clients,kind,...routeCosts(group,kind)})
+  }
+  return result
 }
 
 function interval(row) {
@@ -60,6 +147,7 @@ export function summarize(report) {
   assert(['layout','page'].includes(report.position))
   const plan=schedule(config)
   assert.equal(report.reads.length,plan.length)
+  checkTimeline(report)
   let reads=0,warm=0,posts=0,extraGets=0
   for(const engine of config.engines) for(const version of ['A','B']){
     const id=version+'-'+engine
@@ -73,7 +161,15 @@ export function summarize(report) {
       assert.match(build.host,/^[a-f0-9]{64}$/)
     }
     assert.equal(build.source,report.apps['A-blood'].build.source)
-    assert.equal(build.engine,engine)
+    checkEngine(build,version,engine)
+    assert.match(build.build,/^[a-f0-9]{16}$/)
+    assert(typeof build.version==='string'&&build.version)
+    assert(Number.isFinite(build.ms)&&build.ms>0)
+    if(version==='B')assert.notEqual(build.sdk,report.apps['A-'+engine].build.sdk)
+    const regular=report.apps[version+'-blood']
+    assert.equal(build.build,regular.build.build)
+    assert.deepEqual(build.routes,regular.build.routes)
+    assert.deepEqual(transfer,regular.transfer)
     assert.deepEqual(check,{catalog:100,queries:6,users:4,changedAndRestored:true})
     assert.equal(forms.length,6)
     for(const [i,form] of forms.entries()){
@@ -83,9 +179,14 @@ export function summarize(report) {
       assert.equal(form.status,i%3?422:
         i>=3&&build.routes['/cart'].mode==='full'?200:303)
     }
-    assert.equal(Object.keys(transfer).length,4)
+    const expected=['/account','/cart','/catalog/[page]','/search']
+    assert.deepEqual(Object.keys(transfer).sort(),expected)
+    assert.deepEqual(Object.keys(build.routes).sort(),expected)
     for(const [route,v] of Object.entries(transfer)){
-      assert(v.clicked&&v.scripts>0)
+      assert.equal(v.clicked,true)
+      assert.equal(v.scripts,build.routes[route].files)
+      assert.equal(v.scripts,build.routes[route].paths.length)
+      assert([v.scripts,v.js,v.html,v.inline].every(n=>Number.isSafeInteger(n)&&n>0))
       assert.equal(v.js,build.routes[route].js)
       assert(v.html>v.inline&&v.inline>0)
       if(version==='B'){
@@ -118,6 +219,14 @@ export function summarize(report) {
     const {windows,stats,before,after,clients,warmup}=row.sample
     assert.equal(clients,row.case.clients)
     assert.equal(windows.length,config.windows)
+    for (const snapshot of [row.idle,before,after,row.settled]) {
+      assert(Array.isArray(snapshot.pids)&&snapshot.pids.length>0)
+      assert(snapshot.pids.every(n=>Number.isSafeInteger(n)&&n>0))
+      assert(Number.isFinite(snapshot.cpuMs)&&snapshot.cpuMs>=0)
+      assert(Number.isFinite(snapshot.rssMiB)&&snapshot.rssMiB>0)
+      assert(Number.isSafeInteger(snapshot.fds)&&snapshot.fds>0)
+    }
+    assert(after.cpuMs>before.cpuMs)
     assert.deepEqual(before.pids,after.pids)
     assert.deepEqual(before.pids,row.settled.pids)
     assert.deepEqual(before.pids,row.idle.pids)
@@ -132,7 +241,7 @@ export function summarize(report) {
     for(const [j,w] of [warmup,...windows].entries()){
       assert(w.elapsedMs>=(j?config.ms:config.warmMs))
       distribution(w)
-      assert.deepEqual(Object.keys(w.routes),['catalog','search','signedIn','anonymous','cart'])
+      checkMix(w,clients)
       for(const r of Object.values(w.routes)) {
         if(r.requests===0)assert.deepEqual(r,{requests:0})
         else distribution(r)

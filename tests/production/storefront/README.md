@@ -10,10 +10,14 @@ previous=".work/phase2/baseline/vessel-react-$sdk.tgz"
 node tests/production/storefront/run.mjs --from "$previous" --position page --pilot --output .work/store-pilot.json
 node tests/production/storefront/run.mjs --from "$previous" --position layout --output .work/store-layout.json
 node tests/production/storefront/run.mjs --from "$previous" --position page --output .work/store-page.json
-node tests/production/storefront/run.mjs --check .work/store-layout.json
+node tests/production/storefront/run.mjs --check .work/store-layout.json --from "$previous"
 ```
 
 Each full invocation takes about 16 minutes. Run on AC power with no competing benchmarks. Keep the logs, source commit and complete reports. A pilot cannot pass the saved comparison check. Incomplete runs do not establish performance. The check recalculates reported summaries and consistency checks from the saved window metrics. It cannot authenticate a report or replace the [fixed-rate release test](../../../native/experiments/phase2/README.md#make-one-local-beta-decision-per-deployment-mode).
+
+On each release candidate, rerun both placements against the current published package. Save the two JSON files with the commit and package receipts. With `--check`, supplying `--from` also rebuilds both versions offline and matches the original host, executable, source, flags and route outputs. Run this check in the original environment with the same packages. Omitting `--from` checks the recorded measurements and counts alone.
+
+Look for `Route p95 ms` in the output. Each row compares the median of the three window p95s in both orders for one client count, server and kind of request. A slowdown over 5% in both orders also returns a nonzero exit when it affects just one kind of request. This can catch a slower signed-in page even if most traffic goes to a faster catalog. Inspect both orders, repeat unexpected changes and keep the original evidence. Do not combine percentiles across routes.
 
 ## What is measured
 
