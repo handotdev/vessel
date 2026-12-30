@@ -4,6 +4,7 @@ import { isBuiltin } from 'node:module'
 import { transform as transformCSS } from 'lightningcss'
 import { checkBrowserGlobals, loadTraversal, parsePage, splitPage } from './split.mjs'
 import { possibleWidget, staticView } from './static-view.mjs'
+import { listPlan } from './list-plan.mjs'
 import { viewReason } from './delivery.mjs'
 import { contentPlan, widgetPlan } from './widget-plan.mjs'
 import { hash } from './routes.mjs'
@@ -93,6 +94,7 @@ function analyzePage(original, file, dev, views) {
     // The syntax check is a cost hint only. Require a proven page shell
     // and a verified server-only or island delivery graph before using it.
     if ((shell || policy.widgets) && loader && !action && /\.map\s*\(/.test(split.code)) policy.lists = true
+    if (policy.lists && shell) policy.listPlan = listPlan(client,split.code)
     if (!policy.html && !policy.widgets) policy.reason = viewReason(client)
     views?.set(split.code,policy)
   }

@@ -33,6 +33,43 @@ function fixture(kind){
   `)
 }
 
+const lists=['books','shared']
+function listFixture(kind){
+  const folder=join(app,'app',kind,'[id]')
+  mkdirSync(folder,{recursive:true})
+  if(kind==='shared')writeFileSync(join(app,'app',kind,'layout.tsx'),`
+    import { useState, type ReactNode } from 'react'
+    function Counter(){const [n,add]=useState(0); return <button onClick={()=>add(n+1)}>{n}</button>}
+    export default function Layout({children}:{children:ReactNode}){
+      return <main><aside><Counter/></aside>{children}</main>
+    }
+  `)
+  writeFileSync(join(folder,'page.tsx'),`
+    import type { LoadContext, PageProps } from 'vessel-react'
+    export function load({params}:LoadContext<'id'>){
+      const entries=Array.from({length:params.id==='small'?3:20},(_,i)=>({
+        id:i, label:${JSON.stringify(caption)}+params.id+i,
+        genre:params.id==='missing' && i===19?null:'Art & Music', cents:123+i
+      }))
+      return {entries, unused:"NAVIGATION_ONLY"}
+    }
+    export default function Page({data}:PageProps<typeof load>){
+      return <section>
+        <h1>Library</h1>
+        <ul className="list">{data.entries.map(row=><li key={row.id} data-id={row.id}>
+          <strong title={row.label}>{row.label}</strong><span>{row.genre}</span><b>Cost {(row.cents/100).toFixed(2)}</b>
+        </li>)}</ul>
+      </section>
+    }
+  `)
+}
+
+function expectedList(entries){
+  return renderToString(h('section',null,h('h1',null,'Library'),
+    h('ul',{className:'list'},entries.map(row=>h('li',{key:row.id,'data-id':row.id},
+      h('strong',{title:row.label},row.label),h('span',null,row.genre),h('b',null,'Cost ',(row.cents/100).toFixed(2)))))))
+}
+
 async function check(server,engine,manifest){
   async function read(path,headers={},method='GET',status=200){
     const response=await server.get(path,{method,headers})
@@ -69,6 +106,29 @@ async function check(server,engine,manifest){
         assert.doesNotMatch(await page.text(),/DO_NOT_PUBLISH_THIS_ERROR|NAVIGATION_ONLY/)
       }
     }
+    for(const kind of lists){
+      const route=manifest.routes.find(r=>r.pattern==='/'+kind+'/[id]')
+      assert.equal(route.listPlan?.source,'entries')
+      assert(!('listPlan' in route.browser))
+      if(kind==='shared')assert.equal(route.browser.islands,1)
+      else assert.deepEqual(route.js,[])
+      for(const id of ['café','small','missing','<&>']){
+        const path='/'+kind+'/'+encodeURIComponent(id)
+        const html=await (await read(path)).text()
+        assert.doesNotMatch(html,/NAVIGATION_ONLY|<script>literal/)
+        if(kind==='shared')assert.match(html,/data-vessel-root="0"><button>0<\/button>/)
+        else assert.doesNotMatch(html,/<script/)
+        assert.equal(await (await read(path,{},'HEAD')).text(),'')
+        const data=await (await read(path,nav)).json()
+        assert.equal(data.build,manifest.id)
+        assert(!('listPlan' in data.route))
+        assert.equal(data.data.entries.length,id==='small'?3:20)
+        assert.equal(data.data.entries[0].label,caption+id+'0')
+        assert.equal(data.data.entries.at(-1).genre,id==='missing'?null:'Art & Music')
+        assert(html.includes(expectedList(data.data.entries)),html)
+        assert.deepEqual(await (await read(path,{...nav,'x-vessel-build':'old'})).json(),{reload:true})
+      }
+    }
   } finally {await server.stop()}
 }
 
@@ -76,6 +136,7 @@ try {
   const bin=testSDK(app)
   copyFileSync(join(root,'tests/fixture/tsconfig.json'),join(app,'tsconfig.json'))
   cases.forEach(fixture)
+  lists.forEach(listFixture)
   const dir=join(app,'.vessel/build')
   command(app,['build'],env,bin)
   const manifest=json(join(dir,'manifest.json'))
@@ -97,6 +158,6 @@ try {
   }
   assert.deepEqual(readdirSync(cwd),['library'])
   await check(await launch(exe,{cwd,env:{}}),'standalone',output)
-  assert.equal(count,84)
+  assert.equal(count,180)
   console.log('Verified',count,'packed HTML, HEAD, navigation, reload and error responses on three servers')
 } finally {rmSync(home,{recursive:true,force:true})}

@@ -6,7 +6,7 @@ import { pageElement, wrapLayouts } from './tree.mjs'
 // interactive component is rendered by React as the root of its own tree.
 // The host remains an ordinary element from the original JSX. Its inner
 // HTML comes exclusively from React's server renderer.
-export function renderWidgets(components, data, actionData, count, render, layers, lists) {
+export function renderWidgets(components, data, actionData, count, render, layers, lists, prepared) {
   const page = components.at(-1)
   const props = page.action ? {data,actionData,pending:false} : {data}
   const islands = []
@@ -21,7 +21,7 @@ export function renderWidgets(components, data, actionData, count, render, layer
     const component = components[index].default
     const last = index === components.length - 1
     if (!layers.includes(index))
-      return last ? pageElement(component,props,lists) : createElement(component,null,layer(index+1))
+      return last ? prepared ?? pageElement(component,props,lists) : createElement(component,null,layer(index+1))
     if (last) return shell()
     const slot = { next:index+1 }
     return visit(component({children:slot}),slot)

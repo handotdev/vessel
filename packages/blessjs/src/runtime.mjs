@@ -8,8 +8,8 @@ import { DataCache, publicRead } from './cache.mjs'
 import { prerenderFiles } from './manifest.mjs'
 import { runAction } from './action.mjs'
 import { multipartFields } from './multipart.mjs'
-import { pageTree } from './tree.mjs'
-import { compactLists, renderDocumentBody } from './list-view.mjs'
+import { pageTree, wrapLayouts } from './tree.mjs'
+import { compactLists, renderDocumentBody, renderListPlan } from './list-view.mjs'
 import { renderWidgets } from './widget-server.mjs'
 import { pathname, parameters, serverRouter } from './match.mjs'
 import { staticStore, serveStatic } from './assets.mjs'
@@ -592,8 +592,10 @@ async function handle(req, res, current, engine, signal, changes, observation, d
         return
       }
       const lists = route.lists && compactLists
-      const view = route.browser.islands && renderWidgets(components,data,actionData,route.browser.islands,renderToString,route.widgetLayers,lists)
-      const markup = view ? view.markup : route.direct && components.length === 1
+      const prepared = route.listPlan && renderListPlan(route.listPlan,data)
+      const view = route.browser.islands && renderWidgets(components,data,actionData,route.browser.islands,renderToString,route.widgetLayers,lists,prepared)
+      const markup = view ? view.markup : prepared ? renderToString(wrapLayouts(components,prepared))
+        : route.direct && components.length === 1
         ? renderDocumentBody(components,data,renderToString)
         : renderToString(pageTree(components,data,actionData,lists))
       text = template.document(markup, view ? view.state : snapshot)

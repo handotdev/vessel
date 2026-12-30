@@ -224,7 +224,10 @@ function assemble(root, dir, manifest, dev, policies, browser, node, memory, pri
     const island = islands.get(route.file)
     if (policy.direct && policy.fixedPage && !route.layouts.length && html.has(route.file))
       route.direct = true
-    if (policy.lists && (island || html.has(route.file))) route.lists = true
+    if (policy.lists && (island || html.has(route.file))) {
+      route.lists = true
+      if (policy.direct && policy.fixedPage && policy.listPlan) route.listPlan = policy.listPlan
+    }
     const all = html.has(route.file) ? [] : clientGraph.closure(island ? [island] : [boot, ...entries]).filter(js)
     const used = new Set(clientGraph.inputs(files, true))
     route.serverOnly = route.serverOnly.filter(path => !used.has(path)).sort()

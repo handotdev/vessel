@@ -8,7 +8,7 @@ import { documentFallback, needsDocument, prepareDocument, problemDetails, probl
 import { pathname, parameters } from '../match.mjs'
 import { requestOrigin, transportOnly, validAuthority } from '../origin.mjs'
 import { encodeLoader } from '../serialize.mjs'
-import { pageTree } from '../tree.mjs'
+import { pageTree, wrapLayouts } from '../tree.mjs'
 import { native } from './web-base.mjs'
 import { databaseFailure } from './db-errors.mjs'
 import { responsePayload, transportHeaders } from './web-http.mjs'
@@ -226,7 +226,7 @@ class Call {
   }
 }
 
-export function install(manifest, modules, {runAction,renderWidgets,compactLists,renderDocumentBody} = {}) {
+export function install(manifest, modules, {runAction,renderWidgets,compactLists,renderDocumentBody,renderListPlan} = {}) {
   let origin
   try { origin = requestOrigin(native.env('VESSEL_ORIGIN') ?? native.env('BLESS_ORIGIN')) }
   catch (error) { native.log(error.message); throw error }
@@ -343,8 +343,10 @@ export function install(manifest, modules, {runAction,renderWidgets,compactLists
     native.executing?.(call.id)
     const data = ownData === undefined ? JSON.parse(dataJSON) : ownData, actionData = submission?.actionData
     const lists = route.lists && compactLists
-    const view = route.browser.islands && renderWidgets(components,data,actionData,route.browser.islands,renderToString,route.widgetLayers,lists)
-    const markup = view ? view.markup : route.direct && components.length === 1
+    const prepared = route.listPlan && renderListPlan(route.listPlan,data)
+    const view = route.browser.islands && renderWidgets(components,data,actionData,route.browser.islands,renderToString,route.widgetLayers,lists,prepared)
+    const markup = view ? view.markup : prepared ? renderToString(wrapLayouts(components,prepared))
+      : route.direct && components.length === 1
       ? renderDocumentBody(components,data,renderToString)
       : renderToString(pageTree(components,data,actionData,lists))
     const output = template.document(markup, view ? view.state : snapshot)

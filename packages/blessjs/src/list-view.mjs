@@ -1,12 +1,10 @@
-import { cloneElement, isValidElement } from 'react'
+import { cloneElement, createElement, isValidElement } from 'react'
+import { tags, fields } from './list-shape.mjs'
 import { wrapLayouts } from './tree.mjs'
 
 // Called only on compiler-proven server shells. Keep the surrounding React
 // tree intact, including metadata, forms, images and interactive roots.
 const containers = new Set('article aside dd div dl main nav ol section tbody ul'.split(' '))
-const tags = new Set(('article aside b blockquote code dd div dl dt em figcaption figure footer ' +
-  'h1 h2 h3 h4 h5 h6 header i li main nav ol p section small span strong td th time tr ul').split(' '))
-const fields = /^(?:id|role|title|className|(?:data|aria)-[a-z][a-z0-9_-]*)$/
 const unsafe = /[&<>"']/
 const entities = { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#x27;' }
 const entity = key => entities[key]
@@ -61,6 +59,46 @@ export function renderDocumentBody(components, data, render) {
   const html = rows([view])
   if (html === undefined) return render(wrapLayouts(components,view))
   return '<div id="bless">' + html + '</div>'
+}
+
+// The caller passes the private, validated loader snapshot. A different
+// shape on a later request can still fall back to the original component.
+// Never interpret a value as a tag, attribute name or markup.
+const standardMap = Array.prototype.map
+const standardFixed = Number.prototype.toFixed
+export function renderListPlan(plan, data) {
+  if (!data || !Object.hasOwn(data,plan.source) ||
+      Array.prototype.map !== standardMap || Number.prototype.toFixed !== standardFixed) return
+  const items = data[plan.source]
+  if (!Array.isArray(items) || items.length < 4) return
+  const fields = plan.fields
+  let html = plan.before
+  for (let i = 0; i < items.length; i++) {
+    const row = items[i]
+    if (!row || typeof row !== 'object' || Array.isArray(row)) return
+    if (plan.key && (!Object.hasOwn(row,plan.key) ||
+        typeof row[plan.key] !== 'number' && typeof row[plan.key] !== 'string')) return
+    html += plan.start
+    for (let j = 0; j < fields.length; j++) {
+      const field = fields[j]
+      if (!Object.hasOwn(row,field.key)) return
+      const value = row[field.key]
+      if (typeof value === 'number') {
+        // Finite numbers come from the checked snapshot. A formatted
+        // value is still text and must pass through the same escaping.
+        if (field.divisor === undefined) html += value
+        else {
+          const label = (value / field.divisor).toFixed(field.digits)
+          if (typeof label !== 'string') return
+          html += escape(label)
+        }
+      } else if (typeof value === 'string' && field.divisor === undefined &&
+                 (value !== '' || !field.neighbor)) html += escape(value)
+      else return
+      html += field.after
+    }
+  }
+  return createElement(plan.root,{dangerouslySetInnerHTML:{__html:html+plan.after}})
 }
 
 export function compactLists(view, depth = 0) {
