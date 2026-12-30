@@ -668,7 +668,7 @@ try {
     if (path === blog.path || path === whatIsVessel.path) {
       assert.ok(document.includes('By <a href="https://han.dev/" rel="author">Han Wang</a>'))
     }
-    if ([blog.path, '/', '/start'].includes(path)) {
+    if (path === blog.path || path === '/start') {
       assert.ok(document.includes('href="' + whatIsVessel.path + '"'), 'Missing introduction on ' + path)
     }
     if (path === whatIsVessel.path) {
@@ -681,6 +681,7 @@ try {
       for (const [, href] of document.matchAll(/<a\b[^>]*\bhref="([^"]+)"/g)) checkLink(path, href)
     }
     if (path === '/') {
+      assert.ok(!document.includes('href="' + whatIsVessel.path + '"'), 'Unexpected article link on the homepage')
       assert.doesNotMatch(document, /Vessel on Node|Higher is better/)
       const { metrics, frameworks } = state.data.benchmarks
       const home = checked.current
