@@ -148,3 +148,27 @@ test('both render paths enforce dense arrays, plain records, precise paths and a
       assert.throws(() => encode(value), /load\(\) returned/)
   }
 })
+
+test('direct HTML can skip loader JSON while preserving the exact private snapshot', () => {
+  for (const detect of [undefined,isProxy]) {
+    const own = JSON.parse('{"__proto__":{"marker":true},"value":null}')
+    const rows = [{name:'Blue',price:20},Object.assign(Object.create(null),{name:'Green',price:0}),own]
+    const source = {rows,again:rows[0],large:'x'.repeat(8192)}
+    const json = JSON.stringify(source)
+    const local = encodeLoader(source,true,detect,false)
+    assert.equal(local.json,undefined)
+    assert.deepEqual(local.data,JSON.parse(json))
+    assert.equal(Object.getPrototypeOf(local.data.rows[1]),Object.prototype)
+    assert.notEqual(local.data.again,local.data.rows[0])
+    rows[0].name='Red'
+    assert.equal(local.data.rows[0].name,'Blue')
+    // Shared reads and navigation still need a complete immutable encoding.
+    assert.deepEqual(encodeLoader(source,false,detect,false),{json:JSON.stringify(source),data:undefined})
+    const getter = Object.defineProperty({},'quantity',{enumerable:true,get(){assert.fail('read getter')}})
+    const cycle = {}
+    cycle.self = cycle
+    for (const bad of [getter,[1,,3],{[Symbol()]:1},-0,cycle,new Date()]) {
+      assert.throws(()=>encodeLoader({rows:[bad]},true,detect,false),/load\(\) returned.*data\.rows\[0\]/)
+    }
+  }
+})
