@@ -11,6 +11,22 @@ const reserved = new Set(['load', 'action', 'multipart', 'stream', 'cache', 'gen
 const flags = new Set(['multipart', 'stream'])
 const nameOf = node => node?.name ?? node?.value
 
+// A live Request normally follows the server's deadline and disconnect
+// signal. Linking that signal also keeps weak listeners alive until GC.
+// Keep the native Request, but skip the link when every reference is
+// provably just a direct URL, method or headers read.
+function metadataOnly(binding, parameter) {
+  if (parameter.type !== 'Identifier') return false
+  const path = binding.path.isVariableDeclarator() ? binding.path.get('init') : binding.path
+  const local = path.scope.getOwnBinding(parameter.name)
+  if (!local?.constant || local.identifier !== parameter || !local.referenced) return false
+  return local.referencePaths.every(ref => {
+    const parent = ref.parentPath
+    return parent.isMemberExpression() && ref.key === 'object' && !parent.node.computed &&
+      ['method','url','headers'].includes(parent.node.property.name)
+  })
+}
+
 // Only a local, immutable loader with a closed signature can leave out
 // work on fresh reads. A wrapper, a computed key, a rest binding or any
 // indirect access keeps the complete context.
@@ -27,9 +43,13 @@ function unusedLoaderInputs(fn, source, binding) {
     if (!['params','request','headers','requestId','nonce'].includes(name)) return
     names.push(name)
   }
+  const request = names.indexOf('request')
+  const metadata = request !== -1 && request === names.lastIndexOf('request') &&
+    metadataOnly(binding, input.properties[request].value)
   return {
     ...(names.every(key => key === 'params' || key === 'headers') && { omitRequest:true }),
-    ...(!names.includes('headers') && { omitHeaders:true })
+    ...(!names.includes('headers') && { omitHeaders:true }),
+    ...(metadata && { requestMetadata:true })
   }
 }
 

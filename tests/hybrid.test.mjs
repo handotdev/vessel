@@ -55,6 +55,42 @@ test('only immutable local loaders with a closed signature can omit the Web Requ
   assert.throws(()=>check('export function load() { return 1 }; load = other'),/browser expression/)
 })
 
+test('only direct request metadata reads can skip linking cancellation', () => {
+  const check = source => splitPage(source + '\nexport default function Page(){return <p/>}').requestMetadata
+  for (const source of [
+    'export function load({request}){ return new URL(request.url).search }',
+    'export async function load({request,headers}: Input){ headers.set("x-method",request.method); return request.headers.get("cookie") }',
+    'export const load = ({ request: r, requestId }) => [r.url, requestId]',
+    'export const load = async function ({"request": r}){await work(); return r.headers.has("x")}',
+    'export function load({request:r}){function nested(r){return r.signal};return r.method}'
+  ]) assert.equal(check(source),true,source)
+  for (const source of [
+    'export function load({headers}){ return headers.has("x") }',
+    'export function load(ctx){ return ctx.request.url }',
+    'export function load({request:r}){ return r }',
+    'export function load({request:r}){ return r.url + r.signal.aborted }',
+    'export function load({request:r}){ return later(() => r.signal) }',
+    'export function load({request:r}){ const f = r;return f.signal }',
+    'export function load({request:r}){ return send(r, r.url) }',
+    'export function load({request:r}){ return {r, url:r.url} }',
+    'export function load({request:r}){ return r.clone().signal }',
+    'export function load({request:r}){ return r[key] }',
+    'export function load({request:r}){ return r?.signal }',
+    'export function load({request:r}){ return r[signalName] ?? r.url }',
+    'export function load({request:r}){ return (r as Request).signal }',
+    'export function load({request:r}){ r = another; return r.method }',
+    'export function load({request:r}){ return [r.url,arguments[0].request] }',
+    'export function load({request:r}){ return [r.url,eval(text)] }',
+    'export function load({request:r, request:other}){return [r.url,other.signal]}',
+    'export function load({request:{signal}}){return signal}',
+    'export function load({request:r = other}){return r.method}',
+    'export function load({request:r, ...rest}){return r.url}',
+    'export function load({request:r, params:r2 = r}){return [r.url,r2.signal]}',
+    'export let load = ({request:r}) => r.url',
+    'export const load = wrap(({request:r}) => r.url)'
+  ]) assert.equal(check(source),undefined,source)
+})
+
 test('response headers may be omitted independently of the input Request', () => {
   const check = source => splitPage(source + '\nexport default function Page(){return <p/>}').omitHeaders
   for (const source of [

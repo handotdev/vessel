@@ -132,6 +132,15 @@ async function checkSmall(server, id, build, engine) {
   await expired.text()
   assert.equal((await log(expired)).outcome,'timeout')
   await eventually(async () => (await count()) === 1)
+  // A destructured request that reaches another function must still abort.
+  const observed = async () => (await (await server.get('/observed/count',{headers:data})).json()).data
+  assert.deepEqual(await observed(),[0,0])
+  const slow = await server.get('/observed/wait')
+  assert.equal(slow.status,504)
+  await slow.text()
+  assert.equal((await log(slow)).outcome,'timeout')
+  await eventually(async () => (await observed())[0] === 1)
+  assert.deepEqual(await observed(),[1,1])
   for (const method of ['GET','HEAD','GET']) {
     const user = 'PRIVATE_'+method
     const current = await server.get('/context/read?source=PRIVATE_QUERY',{
@@ -177,6 +186,24 @@ try {
   copyFileSync(join(root, 'tests/fixture/tsconfig.json'), join(app,'tsconfig.json'))
   writeFileSync(join(app,'app/page.tsx'), 'export default function Home(){return <main>Limits</main>}')
   writeFileSync(join(app,'app/feed/route.ts'), source)
+  mkdirSync(join(app,'app/observed/[id]'),{recursive:true})
+  writeFileSync(join(app,'app/observed/[id]/page.tsx'),`
+    import type { LoadContext } from "vessel-react"
+    let aborted = 0, copies = 0
+    function watch(req:Request) {
+      const copy = req.clone()
+      req.signal.addEventListener("abort", () => aborted++)
+      copy.signal.addEventListener("abort", () => copies++)
+    }
+    export async function load({request:r,params}:LoadContext<'id'>) {
+      if (params.id === 'wait' && r.method === 'GET') {
+        watch(r)
+        await new Promise(resolve => setTimeout(resolve,950))
+      }
+      return [aborted,copies]
+    }
+    export default function Page(){return <main>Observed</main>}
+  `)
   mkdirSync(join(app,'app/context/[id]'),{recursive:true})
   writeFileSync(join(app,'app/context/[id]/page.tsx'),`
     import type { LoadContext } from "vessel-react"

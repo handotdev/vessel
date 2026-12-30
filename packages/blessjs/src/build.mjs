@@ -218,6 +218,7 @@ function assemble(root, dir, manifest, dev, policies, browser, node, memory, pri
     if (!dev && !policy.stream && !policy.seconds) {
       if (policy.omitRequest) route.omitRequest = true
       if (policy.omitHeaders) route.omitHeaders = true
+      if (policy.requestMetadata) route.requestMetadata = true
     }
     if (!dev && policy.prerender && !route.special) route.prerender = true
     route.seconds = policy.seconds ?? null

@@ -48,8 +48,13 @@ function toRequest(req, signal, configured, route, body) {
   try {
     // A live read owns its Web Request immediately. Fill its headers once
     // instead of building and then copying a second collection.
-    const live = !route.seconds && (req.method === 'GET' || req.method === 'HEAD')
-      ? new Request(url, { method: req.method, signal }) : undefined
+    let live
+    if (!route.seconds && (req.method === 'GET' || req.method === 'HEAD')) {
+      // Only a fresh loader with a closed set of request reads can omit
+      // the link. The server still enforces the same abort and timeout.
+      const metadata = pageRead && !route.stream && route.requestMetadata === true
+      live = new Request(url, metadata ? { method:req.method } : { method:req.method, signal })
+    }
     const headers = live?.headers ?? new Headers()
     for (const key of Object.keys(req.headers)) {
       if (skipped.has(key) || transportOnly(key) || (configured && key === 'host')) continue

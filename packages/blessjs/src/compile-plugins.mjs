@@ -70,7 +70,7 @@ function analyzePage(original, file, dev, views) {
   const stream = split.exports.includes('stream')
   const server = { loader, action, multipart, stream, seconds:split.seconds, prerender:split.prerender,
     fixedPage:!split.mutablePage && !ast.comments?.some(node=>/@jsx/i.test(node.value)) && !/eval|\\u/.test(original),
-    omitRequest:split.omitRequest, omitHeaders:split.omitHeaders }
+    omitRequest:split.omitRequest, omitHeaders:split.omitHeaders, requestMetadata:split.requestMetadata }
   const policy = { ...server, html:false }
   if (stream) return { contents:split.code, policy }
   if (!dev) {
