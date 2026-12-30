@@ -219,6 +219,7 @@ function assemble(root, dir, manifest, dev, policies, browser, node, memory, pri
     if (!dev && policy.prerender && !route.special) route.prerender = true
     route.seconds = policy.seconds ?? null
     const island = islands.get(route.file)
+    if (policy.lists && (island || html.has(route.file))) route.lists = true
     const all = html.has(route.file) ? [] : clientGraph.closure(island ? [island] : [boot, ...entries]).filter(js)
     const used = new Set(clientGraph.inputs(files, true))
     route.serverOnly = route.serverOnly.filter(path => !used.has(path)).sort()

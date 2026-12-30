@@ -81,11 +81,15 @@ function analyzePage(original, file, dev, views) {
       return { contents:split.code, policy:{ ...prior, ...server } }
     const client = split.code === original ? ast : parsePage(split.code, file)
     policy.html = staticView(client, false, policy)
+    const shell = policy.html
     if (!policy.html && /<[A-Z]/.test(split.code)) {
       policy.content = contentPlan(client,policy)
       if (policy.content?.imports.size === 0) policy.html = true
       else policy.widgets = widgetPlan(client,split.code,policy)
     }
+    // The syntax check is a cost hint only. Require a proven page shell
+    // and a verified server-only or island delivery graph before using it.
+    if ((shell || policy.widgets) && loader && !action && /\.map\s*\(/.test(split.code)) policy.lists = true
     if (!policy.html && !policy.widgets) policy.reason = viewReason(client)
     views?.set(split.code,policy)
   }

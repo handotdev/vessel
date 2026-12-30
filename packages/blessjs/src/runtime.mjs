@@ -9,6 +9,7 @@ import { prerenderFiles } from './manifest.mjs'
 import { runAction } from './action.mjs'
 import { multipartFields } from './multipart.mjs'
 import { pageTree } from './tree.mjs'
+import { compactLists } from './list-view.mjs'
 import { renderWidgets } from './widget-server.mjs'
 import { pathname, parameters, serverRouter } from './match.mjs'
 import { staticStore, serveStatic } from './assets.mjs'
@@ -589,8 +590,9 @@ async function handle(req, res, current, engine, signal, changes, observation, d
           app.log.complete(traced, { bodyBytes, decodedBytes:bodyBytes, encoding:'identity', dataBytes, streamed:true })
         return
       }
-      const view = route.browser.islands && renderWidgets(components,data,actionData,route.browser.islands,renderToString,route.widgetLayers)
-      const markup = view ? view.markup : renderToString(pageTree(components,data,actionData))
+      const lists = route.lists && compactLists
+      const view = route.browser.islands && renderWidgets(components,data,actionData,route.browser.islands,renderToString,route.widgetLayers,lists)
+      const markup = view ? view.markup : renderToString(pageTree(components,data,actionData,lists))
       text = template.document(markup, view ? view.state : snapshot)
       renderMs = performance.now() - before
     }

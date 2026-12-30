@@ -1,8 +1,17 @@
 import { createElement } from 'react'
 
-export function pageTree(components, data, actionData) {
+// Keep evaluation inside React, at the same point in the layout tree.
+function ListPage({component,props,lists}) {
+  return lists(component(props))
+}
+
+export function pageElement(component,props,lists) {
+  return lists ? createElement(ListPage,{component,props,lists}) : createElement(component,props)
+}
+
+export function pageTree(components, data, actionData, lists) {
   const page = components.at(-1)
-  const view = createElement(page.default, page.action ? { data, actionData, pending:false } : { data })
+  const view = pageElement(page.default, page.action ? { data, actionData, pending:false } : { data }, lists)
   return wrapLayouts(components,view)
 }
 

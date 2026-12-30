@@ -226,7 +226,7 @@ class Call {
   }
 }
 
-export function install(manifest, modules, {runAction,renderWidgets} = {}) {
+export function install(manifest, modules, {runAction,renderWidgets,compactLists} = {}) {
   let origin
   try { origin = requestOrigin(native.env('VESSEL_ORIGIN') ?? native.env('BLESS_ORIGIN')) }
   catch (error) { native.log(error.message); throw error }
@@ -341,8 +341,9 @@ export function install(manifest, modules, {runAction,renderWidgets} = {}) {
     call.phase = 'render'
     native.executing?.(call.id)
     const data = ownData === undefined ? JSON.parse(dataJSON) : ownData, actionData = submission?.actionData
-    const view = route.browser.islands && renderWidgets(components,data,actionData,route.browser.islands,renderToString,route.widgetLayers)
-    const markup = view ? view.markup : renderToString(pageTree(components,data,actionData))
+    const lists = route.lists && compactLists
+    const view = route.browser.islands && renderWidgets(components,data,actionData,route.browser.islands,renderToString,route.widgetLayers,lists)
+    const markup = view ? view.markup : renderToString(pageTree(components,data,actionData,lists))
     const output = template.document(markup, view ? view.state : snapshot)
     call.time('render', before)
     call.send(status, output, headers, html)

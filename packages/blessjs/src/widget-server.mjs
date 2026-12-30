@@ -1,15 +1,19 @@
 import { cloneElement, createElement, isValidElement } from 'react'
 import { serialize } from './serialize.mjs'
-import { wrapLayouts } from './tree.mjs'
+import { pageElement, wrapLayouts } from './tree.mjs'
 
 // Only the compiler-proven, hook-free JSX shell is evaluated here. Each
 // interactive component is rendered by React as the root of its own tree.
 // The host remains an ordinary element from the original JSX. Its inner
 // HTML comes exclusively from React's server renderer.
-export function renderWidgets(components, data, actionData, count, render, layers) {
+export function renderWidgets(components, data, actionData, count, render, layers, lists) {
   const page = components.at(-1)
   const props = page.action ? {data,actionData,pending:false} : {data}
   const islands = []
+  function shell() {
+    const view = visit(page.default(props))
+    return lists ? lists(view) : view
+  }
   // Only call components whose JSX shells were proved by the compiler.
   // A distinct placeholder preserves the layout's children position even
   // if its only child is itself a React component.
@@ -17,8 +21,8 @@ export function renderWidgets(components, data, actionData, count, render, layer
     const component = components[index].default
     const last = index === components.length - 1
     if (!layers.includes(index))
-      return last ? createElement(component,props) : createElement(component,null,layer(index+1))
-    if (last) return visit(component(props))
+      return last ? pageElement(component,props,lists) : createElement(component,null,layer(index+1))
+    if (last) return shell()
     const slot = { next:index+1 }
     return visit(component({children:slot}),slot)
   }
@@ -51,7 +55,7 @@ export function renderWidgets(components, data, actionData, count, render, layer
     // These are fixed JSX siblings. Keep React's static-children key checks.
     return Array.isArray(children) ? cloneElement(item,null,...children) : cloneElement(item,null,children)
   }
-  const view = layers ? layer(0) : visit(page.default(props))
+  const view = layers ? layer(0) : shell()
   if (islands.length !== count) throw new Error('The page no longer matches its compiled interactive components. Rebuild it.')
   return { markup:render(wrapLayouts(layers ? [] : components,view)), state:serialize({islands}) }
 }
