@@ -10,6 +10,7 @@ import { clean, err, failureMessage, out } from './terminal.mjs'
 const home = dirname(dirname(fileURLToPath(import.meta.url)))
 const read = file => JSON.parse(readFileSync(join(home, file), 'utf8'))
 const { version } = read('package.json')
+const managed = !existsSync(join(home, 'runtime/vesseljs.tgz'))
 const installArgs = ['ci', '--ignore-scripts', '--include=dev', '--include=optional']
 const example = 'npx create-vessel-app@latest my-app'
 let heading = false
@@ -30,6 +31,7 @@ function help() {
     ['-y, --yes', 'Default to my-vessel-app'],
     ['--no-install', 'Create the files and install later'],
     ['--offline', 'Use cached dependencies only'],
+    ...(managed ? [['--runtime <policy>', 'Choose auto, node or standalone for production']] : []),
     ['-h, --help', 'Show this help'],
     ['-v, --version', 'Print the installed version']
   ])
@@ -74,12 +76,15 @@ function steps(path, install) {
 
 async function main() {
   const { positionals, values } = parseArgs({ allowPositionals: true, options: {
+    ...(managed && { runtime: { type:'string' } }),
     offline: { type: 'boolean' }, 'no-install': { type: 'boolean' },
     yes: { type: 'boolean', short: 'y' }, help: { type: 'boolean', short: 'h' },
     version: { type: 'boolean', short: 'v' }
   } })
   if (values.help) return help()
   if (values.version) return console.log(version)
+  if (values.runtime !== undefined && !['auto','node','standalone'].includes(values.runtime))
+    throw Error('Use --runtime auto, node or standalone.')
   const [major, minor] = process.versions.node.split('.').map(Number)
   if (major < 22 || (major === 22 && minor < 18))
     throw Error(`Node.js 22.18+ is required. Found ${process.version}. Upgrade Node.js and try again.`)
@@ -117,6 +122,7 @@ async function main() {
     cpSync(runtime, join(dest, 'vendor/vesseljs.tgz'), { force: false, errorOnExist: true })
   }
   const write = (file, content) => writeFileSync(join(dest, file), content + '\n', { flag: 'wx' })
+  if (values.runtime) write('vessel.config.json', JSON.stringify({runtime:values.runtime}, null, 2))
   write('package.json', JSON.stringify(pkg, null, 2))
   write('package-lock.json', JSON.stringify(lock, null, 2))
   write('.gitignore', 'node_modules/\n.vessel/\n.vercel/\n.data/\ndist/\n*.tsbuildinfo\n.env*\n.DS_Store')

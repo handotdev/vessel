@@ -157,6 +157,26 @@ Add `app/404.tsx` and `app/error.tsx` to render failures with `ErrorPageProps`. 
 
 For a file such as `public/clip.mp4`, the regular production server advertises `Accept-Ranges: bytes` and a strong ETag. Send one `Range` on GET. To continue a download, send the original ETag in `If-Range`. Append only a 206 response with the expected offset. A 200 response contains the whole file. Files with a precompressed copy use a weak ETag and whole responses.
 
+## Choose the production runtime
+
+Try `npx vessel check` first. It type-checks the project and previews one runtime for the whole server. It does not run loaders, fetch an executable or replace a working build. Use `--json` to inspect the decision and import paths.
+
+To apply the choice on every build, add this setting to `vessel.config.json`.
+
+```json
+{ "runtime": "auto" }
+```
+
+Keep using `npm run dev`, `npm run build` and `npm start`. Development uses Node.js. The production build records its decision. Check it with `npx vessel explain /`.
+
+- **auto** selects a Blood + V8 executable for compatible routes using React, Vessel and a narrow set of built-ins including SQLite. External server packages such as `pg`, server lifecycle hooks, streaming, multipart forms and opted-in public snapshots keep the app on Blood + Node.js. A type, linking, download or verification failure stops the build.
+- **node** pins the regular server. Use this setting for existing Node.js infrastructure or APIs outside the executable subset.
+- **standalone** requires an executable and checks portable npm dependencies during linking. A failed check never switches runtimes.
+
+Override one build with `npm run build -- --runtime node` or `--runtime standalone`. Without a setting the regular server remains the default. The original `--standalone` flag still creates a separate executable alongside a regular build.
+
+For an executable selection, `npm start` verifies the file in `dist/` and replaces the CLI process. You can deploy just that file and run it directly without installing Node.js. The starter container includes Node.js to support either selection. Rebuild on your target platform when changing the selection. Use the current build report to identify the file. An older executable can remain in `dist/` after a Node build.
+
 ## Deploy a full-stack app
 
 Use `npm run build` and `npm start`. Blood handles HTTP on Apple silicon and glibc Linux on ARM64 and x64. In production, Blood usually manages one Node.js renderer for React, loaders, actions and API handlers. It can serve public files and prerendered responses while replacing a crashed renderer. Use an external process manager to restart a failed listener or a server that stops after repeated renderer exits. To listen directly with Node, run `npm start -- --engine node`. Both listeners use the same build and support the same Node packages.

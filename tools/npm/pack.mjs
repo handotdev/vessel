@@ -1,6 +1,7 @@
 // Package the verified SDK for npm without changing archived runtime inputs.
 // All registry packages are built offline. This script never publishes.
 import assert from 'node:assert/strict'
+import { transformSync } from 'esbuild'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -73,6 +74,23 @@ async function packCompressed(dir, dest = output) {
   return store(item, dest)
 }
 
+// Keep source positions in the application compiler and renderer. Compact
+// only the disposable npm command wrappers and their packaging helpers.
+// No bundling, resolution or transformation of application code here.
+function compactCommands(dir, names) {
+  for (const name of names) {
+    const path = join(dir, name+'.mjs')
+    const input = text(path)
+    const { code, warnings } = transformSync(input, {
+      sourcefile:name+'.mjs', format:'esm', target:'node22', charset:'utf8',
+      minify:true, legalComments:'inline'
+    })
+    assert.deepEqual(warnings,[])
+    assert.equal(code.startsWith('#!'),input.startsWith('#!'))
+    writeFileSync(path, code)
+  }
+}
+
 // Change module specifiers and framework labels only in the distribution.
 // Leave native hosts, checksums, URLs, and the original SDK untouched.
 function renameImports(file) {
@@ -100,6 +118,8 @@ try {
   cpSync(join(import.meta.dirname, 'sdk'), sdk, { recursive: true })
   stageCli(sdk, { live:true })
   await precheck(sdk)
+  compactCommands(join(sdk,'bin'), ['vessel','terminal'])
+  compactCommands(join(sdk,'src/standalone'), ['check','executable','package','payload','runtime','selection'])
   // Use the staged SDK's repository for the installer. The pinned runtime
   // archives must keep their original metadata to reproduce their checksums.
   const { repository } = json(join(sdk, 'package.json'))
@@ -155,6 +175,7 @@ try {
   rmSync(join(cli, 'bin/create-vessel.mjs'))
   const entry = join(cli, 'bin', cliName + '.mjs')
   stageInstaller(entry)
+  compactCommands(join(cli,'bin'), [cliName,'terminal'])
   const tool = {
     name: cliName, version, type: 'module', description: 'Create a Vessel app with React and TypeScript.',
     homepage: pkg.homepage, repository, license: pkg.license,

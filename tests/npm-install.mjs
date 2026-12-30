@@ -94,6 +94,8 @@ try {
   assert.match(dockerfile, /^USER 65532:65532$/m)
   assert.match(dockerfile, /^RUN npm run build && npm prune --omit=dev .*--ignore-scripts/m)
   assert.doesNotMatch(dockerfile, /--standalone/)
+  assert.ok(dockerfile.includes('COPY --from=build --chown=65532:65532 /app/.vessel/executable/ ./dist/'))
+  assert.doesNotMatch(dockerfile,/COPY --from=build \/app\/dist/)
   assert.match(dockerfile, /COPY --from=build \/app\/node_modules\//)
   assert.match(dockerfile, /--chown=65532:65532 \/app\/\.vessel\/build\//)
   assert.ok(dockerfile.includes('ENTRYPOINT ["node", "node_modules/.bin/vessel", "start", "--host", "0.0.0.0"]'))

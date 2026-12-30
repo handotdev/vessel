@@ -83,6 +83,10 @@ jobs:
       - run: node tests/shop-actions.mjs --packed --browser
       - run: node tests/rollout.mjs
       - run: node tests/standalone-check.mjs
+      - name: Check the production runtime choice with SQLite and pg
+        run: |
+          npm ci --prefix tests/production/postgres --ignore-scripts --no-fund --no-audit
+          node tests/runtime-selection.mjs
       - run: node tests/standalone-compat.mjs
       - run: npm run test:standalone:package
       - run: node tests/production/uncertain.mjs

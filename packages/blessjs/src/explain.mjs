@@ -70,6 +70,7 @@ export function describe(root, target) {
   const blockers = standaloneBlockers(route)
   const fact = {
     ...(executable && {executable}),
+    ...(build.runtime && { runtime:build.runtime }),
     standalone: { state: blockers.length ? 'requires-node' : executable ? 'packaged' : 'unchecked', blockers },
     id: build.id, mode: build.dev ? 'development' : 'production',
     route: route.pattern, kind: route.kind, file: route.file, layouts: route.layouts,
@@ -124,9 +125,12 @@ export function formatExplanation({ build: b, observed: t }) {
   ].join('\n')
   if (b.layouts.length) lines.push(`  Layouts  ${b.layouts.join(' → ')}`)
   if (b.pending) return [...lines,'','UNCOMPILED  ·  Visit this route in dev or run bless build. No request was sent.'].join('\n')
-  if (b.standalone?.state === 'requires-node')
+  if (b.runtime) {
+    lines.push('  Runtime  Blood + '+(b.runtime.selected==='node'?'Node.js':'V8')+' ('+b.runtime.policy+')')
+    for (const item of b.runtime.reasons) lines.push('           '+item.message)
+  } else if (b.standalone?.state === 'requires-node')
     lines.push(...b.standalone.blockers.map(item=>'  Runtime  ' + item.message))
-  if (b.standalone?.state === 'unchecked')
+  if (!b.runtime && b.standalone?.state === 'unchecked')
     lines.push('  Runtime  Standalone dependencies unchecked. Run bless build --standalone to verify the app.')
   if (b.prerender) {
     const { target, eligible, html, json } = b.prerender

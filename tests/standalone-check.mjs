@@ -78,7 +78,11 @@ try{
   const usage=run('check','--help')
   assert.equal(usage.status,0)
   assert.match(usage.stdout,/check --standalone/)
-  for(const flags of [[],['--standalone','extra'],['--standalone','--target','linux-x64'],['--standalone','--port','9000']]){
+  const preview=run('check')
+  assert.equal(preview.status,0,preview.stderr)
+  assert.match(preview.stdout,/Preview only.*--runtime auto/)
+  assert.match(preview.stdout,/Blood \+ Node.js/)
+  for(const flags of [['--runtime','bad'],['--standalone','extra'],['--standalone','--target','linux-x64'],['--standalone','--port','9000']]){
     const bad=run('check',...flags)
     assert.equal(bad.status,1)
     assert.match(bad.stderr,/check --standalone/)
@@ -111,6 +115,14 @@ try{
     assert.equal(issue.pattern,'/'+path)
   }
   assert.ok(all.issues.some(r=>r.feature==='link'&&r.message.includes('node:net')))
+  const managed=run('check','--json')
+  assert.equal(managed.status,0,managed.stderr)
+  const selected=JSON.parse(managed.stdout)
+  assert.equal(selected.runtime.selected,'node')
+  for(const feature of ['prerender','multipart','stream','import'])
+    assert.ok(selected.runtime.reasons.some(issue=>issue.feature===feature),feature)
+  assert.ok(selected.runtime.reasons.some(issue=>issue.chain?.at(-1)==='node:net'))
+  assert.ok(!managed.stdout.includes(home)&&!managed.stdout.includes('sample-private-value'))
   const human=run('check','--standalone')
   assert.equal(human.status,1)
   for(const phrase of ['node:net','/upload','/live','Node.js'])assert.ok(human.stderr.includes(phrase),human.stderr)

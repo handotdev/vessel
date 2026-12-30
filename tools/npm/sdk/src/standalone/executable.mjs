@@ -238,7 +238,7 @@ export function assemble(tmp,{each,count,length},mac,descriptor,expected){
 
 // Compare with the trusted local build outputs. A copy can have any name.
 // No process execution or runtime cache is needed, including for cross-builds.
-export function verifyExecutable(file,target,version){
+export function verifyExecutable(file,target,version,launch=false){
   function read(name){
     const path='.vessel/build/'+name+'.json'
     if(!lstatSync(path,{throwIfNoEntry:false})?.isFile())
@@ -269,7 +269,7 @@ export function verifyExecutable(file,target,version){
       identity(before)!==identity(fstatSync(fd,{bigint:true}))||
       identity(before)!==identity(lstatSync(file,{bigint:true})))
       throw Error('Executable checksum or contents changed since the build.')
-    return {verified:true,target:r.target,version,build,bytes,sha256,hostSha256,runtime:pins[r.target].version,
+    return {verified:true,target:r.target,version,build,bytes,sha256,hostSha256,...(launch&&{output:r.output}),runtime:pins[r.target].version,
       prerendered:r.prerender?.pages??0,prerenderDisabled:r.prerender?.disabled===true}
   }finally{closeSync(fd)}
 }

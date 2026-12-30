@@ -73,9 +73,15 @@ try {
   copyFileSync(join(base,'pool.server.ts'),join(folder,'pool.server.ts'))
   // Keep the sampling timer out of the normal benchmark on both SDKs.
   if(retention)appendFileSync(join(folder,'pool.server.ts'),'\n'+text(join(base,'sample.ts')))
+  writeFileSync(join(app,'vessel.config.json'),JSON.stringify({runtime:'auto'}))
   build(app,env,bin)
   const output=join(app,'.vessel/build')
   const manifest=json(join(output,'manifest.json'))
+  assert.equal(manifest.runtime.policy,'auto')
+  assert.equal(manifest.runtime.selected,'node')
+  assert.ok(manifest.runtime.reasons.some(r=>r.chain?.at(-1)==='pg'&&r.message.includes('TCP')))
+  assert.ok(manifest.runtime.reasons.some(r=>r.chain?.at(-1)==='vessel-react/server'))
+  console.log('Runtime decision',manifest.runtime.selected,manifest.runtime.reasons.map(r=>r.message))
   for(const file of manifest.assets.filter(f=>f.path.endsWith('.js')))
     assert.doesNotMatch(text(join(output,file.file)),/INSERT INTO journal|127\.0\.0\.1|node-postgres|SELECT owner,revision|pg-pool/)
   const files=['package.json','node_modules','.vessel/build']

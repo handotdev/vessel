@@ -234,6 +234,26 @@ for (const kind of ['compact','bundled']) {
       assert.equal(response.status,200)
       assert.match(await response.text(),/Add a star/)
     } finally { await server.stop() }
+    if (kind==='bundled') {
+      const settings=join(app,'vessel.config.json')
+      const wizard=['--yes','--offline','--package=file:'+tgz,'create-vessel-app','managed','--no-install','--runtime']
+      assert.throws(()=>execute('npx',[...wizard,'maybe'],cwd,{...env,npm_config_cache:cache}),error=>
+        /Use --runtime auto, node or standalone/.test(error.stderr))
+      execute('npx',[...wizard,'auto'],cwd,{...env,npm_config_cache:cache})
+      copyFileSync(join(cwd,'managed/vessel.config.json'),settings)
+      assert.deepEqual(json(settings),{runtime:'auto'})
+      const decision={policy:'auto',selected:'standalone',reasons:[]}
+      assert.deepEqual(JSON.parse(execute(bin,['check','--json'],app,env)).runtime,decision)
+      execute('npm',['run','build'],app,env)
+      assert.deepEqual(explain(app,'/',env,bin).build.runtime,decision)
+      const selected=await launch(process.execPath,{cwd:app,env,args:[bin,'start','--port','0']})
+      try {
+        const reply=await selected.get('/')
+        assert.equal(reply.status,200)
+        assert.equal(reply.headers.get('x-bless-engine'),'standalone')
+        assert.match(await reply.text(),/Add a star/)
+      } finally {await selected.stop()}
+    }
     if (kind==='compact') {
       await checkProject(cwd,{...env,npm_config_cache:cache})
       // Keep the previous standalone out of the static export directory.

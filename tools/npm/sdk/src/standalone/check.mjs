@@ -5,14 +5,24 @@ import {standaloneBlockers} from '../routes.mjs'
 import {clean} from '../../bin/terminal.mjs'
 import {bundle,diagnoseBundle} from './bundle.mjs'
 import {embeddedRoutes} from './manifest.mjs'
+import {selection} from './selection.mjs'
 
-export async function checkStandalone(root,version){
+export async function checkStandalone(root,version,policy){
+  let runtime
   const routes=[],issues=[]
   function issue(feature,reason){
     const message=String(reason?.message??reason).replaceAll(root+'/','').split('\n').map(clean).join('\n')
     issues.push({feature,message})
   }
   let checked=false
+  function preview(manifest,inputs) {
+    runtime=selection(manifest,policy,inputs)
+    if(runtime.selected==='node'){
+      checked=true
+      for(const {file,pattern,kind,prerender} of manifest.routes)routes.push({file,pattern,kind,prerender:!!prerender})
+    }
+    return runtime
+  }
   try{
     await buildApp(root,undefined,async manifest=>{
       checked=true
@@ -28,7 +38,7 @@ export async function checkStandalone(root,version){
       // A route needing Node must not hide an incompatible import elsewhere.
       try{await bundle(root,manifest)}
       catch(error){issue('link',error)}
-    },{checkOnly:true})
+    },{checkOnly:true,select:policy && preview})
   }catch(error){
     issue('build',error)
     if(!checked){
@@ -36,5 +46,5 @@ export async function checkStandalone(root,version){
       if(reason)issue('link',reason)
     }
   }
-  return {version,state:issues.length?'blocked':'linked',routes,issues}
+  return {version,state:issues.length?'blocked':runtime?.selected==='node'?'node':'linked',routes,issues,...(runtime&&{runtime})}
 }

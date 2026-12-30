@@ -132,7 +132,7 @@ function graph(root, metafile) {
 }
 
 function assemble(root, dir, manifest, dev, policies, browser, node, memory, prior, pending, prepared) {
-  const { routing, budget } = readConfig(root)
+  const { routing, budget, runtime } = readConfig(root)
   const clientGraph = graph(root, browser)
   const serverGraph = graph(root, node)
   const contributors = contributorIndex(browser)
@@ -284,6 +284,9 @@ function assemble(root, dir, manifest, dev, policies, browser, node, memory, pri
   compareBuilds(prior,routes,byURL)
   const build = { version: 1, footprint:1, id, dev, boot: bootstrap, index:indexURL, sections, routes, assets, routing }
   if (!dev) Object.defineProperty(build, 'browserInputs', { value: Object.keys(browser.inputs) })
+  // Retain the resolved server imports only until the decision is made.
+  // Never expose the source graph in manifests or navigation responses.
+  if (dev && runtime === 'auto') Object.defineProperty(build,'serverInputs',{value:node.inputs})
   writeFileSync(join(dir, 'manifest.json'), JSON.stringify(build, null, dev ? 0 : 2) + '\n', { mode: 0o600 })
   if (memory) Object.defineProperty(build, 'memory', { value: memory })
   return build
@@ -308,7 +311,7 @@ function shareRuntime() {
   } }
 }
 
-export function compiler(root, dir, dev = false, prior) {
+export function compiler(root, dir, dev = false, prior, select) {
   let key, contexts, sizes, discovered, runtime, bootstrap
   const materialized = new Map()
   const policies = new Map()
@@ -393,6 +396,7 @@ export function compiler(root, dir, dev = false, prior) {
       const memory = dev && devOutputs(root, dir, results.map(r => r.value), sizes, materialized)
       sizes = memory?.sizes
       const nextBuild = assemble(root, dir, manifest, dev, policies, results[0].value.metafile, results[1].value.metafile, memory, prior,pending,prepared)
+      if (select) nextBuild.runtime = select(nextBuild,results[1].value.metafile.inputs)
       // Exclude non-enumerable buffers and release the previous graph.
       prior = { ...nextBuild }
       return nextBuild
@@ -400,24 +404,31 @@ export function compiler(root, dir, dev = false, prior) {
   }
 }
 
-export async function buildApp(root, stageRelease, prepareRelease, {prerender=true, checkOnly=false} = {}) {
+export async function buildApp(root, stageRelease, prepareRelease, {prerender=true, checkOnly=false, select} = {}) {
   if (checkOnly && (stageRelease || !prepareRelease)) throw Error('A compatibility check needs a linker and no publisher.')
   const start = performance.now()
   const out = outputRoot(root, 'build')
   const stage = mkdtempSync(join(out, 'stage-'))
   let prior
   try { prior = readBuild(join(out,'build')) } catch { /* A missing or invalid older manifest cannot block a clean build. */ }
-  const build = compiler(root, stage, false, prior)
+  const build = compiler(root, stage, false, prior, select)
   try {
     const graph = build.run().then(manifest => ({ manifest, bundleMs: Math.round(performance.now() - start) }))
     const types = Promise.resolve().then(() => typeCheck(root))
     // The packaged standalone linker can overlap the type checker. An
     // ordinary build must pass both checks before executing any app code.
-    const linked = prepareRelease && graph.then(({manifest}) => prepareRelease(manifest), () => undefined)
+    const linked = prepareRelease && graph.then(({manifest}) => {
+      if (manifest.runtime?.selected !== 'node') return prepareRelease(manifest)
+    }, () => undefined)
     const results = await Promise.allSettled([graph, types, linked])
     const errors = results.slice(0,2).filter(r => r.status === 'rejected').map(r => diagnostic(r.reason))
     if (errors.length) throw new Error(errors.join('\n'))
     const { manifest, bundleMs } = results[0].value
+    if (manifest.runtime?.selected === 'node') {
+      // Only a positive compatibility decision can pick Node. A failed
+      // type check, linker, download or signature is always fatal.
+      stageRelease = prepareRelease = undefined
+    }
     // The check uses the same compiler, type checker and standalone linker.
     // Dispose the temporary stage without running app code or rotating builds.
     if (checkOnly) {
@@ -441,6 +452,7 @@ export async function buildApp(root, stageRelease, prepareRelease, {prerender=tr
       if (prepareRelease && manifest.id !== previousId)
         results[2].value = await prepareRelease(manifest)
     }
+    if (select) writeFileSync(join(stage,'manifest.json'), JSON.stringify(manifest,null,2)+'\n',{mode:0o600})
     const publish = await stageRelease?.(stage, manifest, results[2])
     const previous = stage + '.previous', dest = join(out, 'build')
     if (existsSync(dest)) renameSync(dest, previous)

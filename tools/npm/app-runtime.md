@@ -2,6 +2,8 @@
 
 Production can skip hydration when a page and its layouts contain only literal JSX. Run `npm run explain -- /` after a build to inspect the initial JavaScript. The interactive starter uses React in the browser.
 
+To check which server fits your app, run `./node_modules/.bin/vessel check`. With `"runtime": "auto"` in `vessel.config.json`, `npm run build` selects a single server and `npm start` runs that build. Use `"node"` for a regular server with Node packages or `"standalone"` to require an executable. Run `npm run explain -- /` to see the decision.
+
 The first standalone build downloads only the selected runtime. For an offline build, prepare the runtime while connected.
 
 ```sh

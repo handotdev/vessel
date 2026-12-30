@@ -102,6 +102,7 @@ test('a failed standalone build exits once and prints the storage remedy on stde
     for (const file of ['terminal.mjs','vessel.mjs'])
       copyFileSync(new URL('../tools/npm/' + file, import.meta.url), join(dir, 'bin', file))
     writeFileSync(join(dir, 'package.json'), '{"name":"demo","version":"1.0.0"}')
+    copyFileSync(new URL('../packages/blessjs/src/shutdown.mjs', import.meta.url), join(dir,'src/shutdown.mjs'))
     writeFileSync(join(dir, 'bin/runtimes.json'), '{}')
     writeFileSync(join(dir, 'src/standalone/package.mjs'),
       "export function buildStandalone() { throw Object.assign(Error('write failed'), {code:'ENOSPC'}) }")

@@ -12,6 +12,8 @@ If the app doesn’t open automatically, use the address printed in your termina
 
 Omit the directory for a prompt or use `.` inside an empty folder. Use `--yes` for the default name, `--no-install` to write the project without downloading dependencies, or `--offline` to install from a populated npm cache. For a fully offline run, the generator must also be cached.
 
+To preview a production runtime for your whole app, run `npx vessel check` inside the project. Opt in at creation with `npx create-vessel-app@latest my-app --runtime auto`. Keep using `npm run build` and `npm start`. A portable app runs as one executable. Server dependencies such as `pg` use Blood + Node.js. Pin either choice with `--runtime standalone` or `--runtime node`. Without this setting you get the regular Node.js renderer.
+
 For server rendering on Vercel, commit the generated `Dockerfile.vercel`, ignore files and lockfile alongside your code. Import the repository, choose the folder containing `package.json` as the root and use the Container preset. The [Container runtime](https://vercel.com/docs/functions/runtimes/container) is in beta. The starter deploys the same Blood + Node.js server as `npm run build` and `npm start`, including production dependencies.
 
 For static hosting, `npm run export` writes `dist/`. Use `generateStaticParams()` to enumerate dynamic paths and `export const prerender = true` for public fixed-page loaders. See [Deployment](https://vesseljs.com/deployment) for hosting options and standalone limits.

@@ -3,7 +3,7 @@
 // package installs or access to source are needed to serve the built app.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { build, command, json, root, text } from './support.mjs'
 import { addDatabaseCheck, addProfile } from './packed-privacy.mjs'
@@ -55,7 +55,27 @@ async function probeEntry() {
 // Docker sends stop signals to PID 1, which has special behavior on Linux.
 // Start the template's actual command without an intervening init process.
 // Only the packaged app is streamed in, without mounts or network access.
-function checkEntrypoint(target,platform,input) {
+async function probeExecutable() {
+  const { default: assert } = await import('node:assert/strict')
+  const { readFileSync } = await import('node:fs')
+  const { setTimeout: wait } = await import('node:timers/promises')
+  assert.equal(process.getuid(),65532)
+  for (let i=0; i<120; i++) {
+    try {
+      const res = await fetch('http://127.0.0.1/capabilities',{signal:AbortSignal.timeout(3000)})
+      assert.equal(res.status,200)
+      assert.equal(res.headers.get('x-bless-engine'),'standalone')
+      assert.equal((await res.json()).eachValue,7)
+      assert.match(readFileSync('/proc/1/cmdline','utf8'),/dist\/probe\0/)
+      return
+    } catch(error) {
+      if (error.cause?.code!=='ECONNREFUSED') throw error
+      await wait(100)
+    }
+  }
+  throw Error('Executable entrypoint did not start')
+}
+function checkEntrypoint(target,platform,input,probe=probeEntry) {
   const docker=(args,options={})=>execFileSync('docker',args,{
     encoding:'utf8',timeout:60000,...options
   }).trim()
@@ -72,10 +92,11 @@ function checkEntrypoint(target,platform,input) {
   try {
     docker(['exec','-i',container,'sh','-ec',
       'tar -xf - && mkdir -p node_modules/.bin && ln -s ../vessel-react/bin/vessel.mjs node_modules/.bin/vessel && touch .ready'],{input})
-    docker(['exec',container,'node','-e','('+probeEntry.toString()+')()'])
+    docker(['exec',container,'node','-e','('+probe.toString()+')()'])
     docker(['stop','-t','8',container])
     assert.equal(docker(['inspect','-f','{{.State.ExitCode}}',container]),'0')
-    console.log(target,'verified the generated entrypoint at PID 1, renderer replacement and Docker stop')
+    console.log(target,probe===probeEntry?'verified the generated entrypoint at PID 1, renderer replacement and Docker stop':
+      'verified the selected executable at PID 1, SQLite and Docker stop')
   } catch (error) {
     console.error(docker(['logs',container]).slice(-1000))
     throw error
@@ -90,6 +111,7 @@ function check(target) {
     mkdirSync(join(app, 'app'), { recursive:true })
     copyFileSync(join(root,'tests/fixture/tsconfig.json'),join(app,'tsconfig.json'))
     const bin = testSDK(app, {target})
+    const platform = target === 'linux-x64' ? 'linux/amd64' : 'linux/arm64'
     addDatabaseCheck(app)
     addProfile(app, 'vessel-react')
     command(app, ['build','--standalone','--target',target,'--offline'], env, bin)
@@ -97,6 +119,19 @@ function check(target) {
     assert.equal(report.target, target)
     assert.equal(report.hostSha256, release.hosts[target].sha256)
     copyFileSync(join(app,'dist/probe'), join(app, 'native'))
+    // Emulate the exact staging command and COPY used in the starter. A
+    // private file in dist must never enter the image alongside the server.
+    command(app,['build','--runtime','standalone','--target',target,'--offline'],env,bin)
+    writeFileSync(join(app,'dist/unrelated'),'local')
+    const stage=template.match(/^RUN mkdir \.vessel\/executable && node -e '(.+)'$/m)[1]
+    mkdirSync(join(app,'.vessel/executable'))
+    execFileSync(process.execPath,['-e',stage],{cwd:app})
+    assert.deepEqual(readdirSync(join(app,'.vessel/executable')),['probe'])
+    renameSync(join(app,'dist'),join(dir,'original-dist'))
+    renameSync(join(app,'.vessel/executable'),join(app,'dist'))
+    const executable = execFileSync('tar',['--format=ustar','-cf','-','package.json','node_modules','.vessel/build','dist'],
+      {cwd:app,maxBuffer:128*1024*1024,env:{...process.env,COPYFILE_DISABLE:'1'}})
+    checkEntrypoint(target,platform,executable,probeExecutable)
     const readme = text(join(app,'node_modules/vessel-react/README.md'))
     for (const [route, heading] of [['upload','Read a file in a page action'],['stream','Stream slower data with Suspense']]) {
       const source = readme.split('## ' + heading)[1].split('```tsx\n')[1].split('```')[0]
@@ -196,7 +231,6 @@ function check(target) {
     const input = execFileSync('tar',['--format=ustar','-cf','-','package.json','native','node_modules','.vessel/build',
       'check.mjs','support.mjs','packed-privacy.mjs','service.mjs'],
       {cwd:app,maxBuffer,env:{...process.env,COPYFILE_DISABLE:'1'}})
-    const platform = target === 'linux-x64' ? 'linux/amd64' : 'linux/arm64'
     checkEntrypoint(target,platform,input)
     execFileSync('docker',['run','--rm','--network=none','--read-only','--cap-drop=ALL','--user','65532:65532',
       '--pull=never','--platform',platform,'--tmpfs','/tmp:rw,exec,mode=1777,size=256m',

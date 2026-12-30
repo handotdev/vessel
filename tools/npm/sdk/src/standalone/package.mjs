@@ -7,6 +7,7 @@ import { runtime } from './runtime.mjs'
 import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { out as terminal } from '../../bin/terminal.mjs'
 import { buildApp } from '../build.mjs'
+import { selection } from './selection.mjs'
 import { embeddedRoutes } from './manifest.mjs'
 import { bundle, diagnoseBundle } from './bundle.mjs'
 
@@ -66,7 +67,7 @@ function startMacHost(template,tmp,descriptor) {
   })
 }
 
-export async function buildStandalone(root, target = process.platform+'-'+process.arch, { offline, prerender=true } = {}) {
+export async function buildStandalone(root, target = process.platform+'-'+process.arch, { offline, prerender=true, policy } = {}) {
   const start = performance.now()
   const mac = target === 'darwin-arm64'
   if (mac && process.platform !== 'darwin') throw Error('Build the macOS target on a Mac with codesign.')
@@ -76,31 +77,37 @@ export async function buildStandalone(root, target = process.platform+'-'+proces
   const pkg = existsSync(pkgFile) ? JSON.parse(readFileSync(pkgFile)) : {}
   const name = (pkg.name?.split('/').pop() || basename(root)).replace(/[^a-z0-9._-]+/gi,'-').replace(/^[.-]+/,'') || 'app'
   const out = join(root,'dist'), dest = join(out,name)
-  const existing = lstatSync(out,{throwIfNoEntry:false})
-  if (existing && !existing.isDirectory()) throw Error('Use a local dist directory. Remove the symlink or file first.')
-  if (!existing) mkdirSync(out)
-  const tmp = join(out,'.vessel-'+randomUUID())
-  // Fetch a missing target while compiling. Capture failures immediately and
-  // join the worker on every exit path before removing its private output.
-  const preparation = runtime(root, target, {
-    offline,
-    prepareCopy({ template, descriptor }) {
-      checkDestination(dest,descriptor.locator)
-      if (mac) return startMacHost(template,tmp,descriptor)
-    }
-  }).catch(failure => ({failure}))
+  let tmp, preparation
+  function prepare() {
+    const existing = lstatSync(out,{throwIfNoEntry:false})
+    if (existing && !existing.isDirectory()) throw Error('Use a local dist directory. Remove the symlink or file first.')
+    if (!existing) mkdirSync(out)
+    tmp = join(out,'.vessel-'+randomUUID())
+    preparation = runtime(root, target, {
+      offline,
+      prepareCopy({ template, descriptor }) {
+        checkDestination(dest,descriptor.locator)
+        if (mac) return startMacHost(template,tmp,descriptor)
+      }
+    }).catch(failure => ({failure}))
+  }
+  // Never touch dist, the runtime cache or the network for an auto build
+  // assigned to Node. An explicit executable can still prepare in parallel.
+  if (policy !== 'auto') prepare()
+  const select = policy && ((manifest,inputs)=>selection(manifest,policy,inputs))
   let result, packaging = false, dataHint
   try {
-    await buildApp(root, async (dir,manifest,linked) => {
+    const built = await buildApp(root, async (dir,manifest,linked) => {
       packaging = true
       if (linked.status === 'rejected') throw linked.reason
+      if (!preparation) prepare()
       const { template, descriptor, licenses, ready, failure } = await preparation
       if (failure) throw failure
       const app = linked.value
       const info = { name, framework:'Vessel', version, target, shared:descriptor.shared, components:descriptor.components, engine:'standalone', blood:descriptor.blood, js:descriptor.js,
         sqlite:descriptor.sqlite, curl:descriptor.curl, mbedtls:descriptor.mbedtls, format:1, build:manifest.id, routes:manifest.routes.length, files:manifest.assets.length,
         packages:app.notices.map(({name,version,license})=>({name,version,license})) }
-      if (!prerender) info.prerender = { disabled:true, pages:0, bytes:0 }
+      if (!prerender || policy === 'auto') info.prerender = { disabled:true, pages:0, bytes:0 }
       const payload = contents(dir,manifest,app,info,licenses)
       const report = join(dir,'standalone.json')
       const identity = ready ?? prepareHost(template,tmp,mac,descriptor)
@@ -119,13 +126,15 @@ export async function buildStandalone(root, target = process.platform+'-'+proces
         checkDestination(dest,descriptor.locator)
         renameSync(tmp,dest)
       }
-    }, manifest => bundle(root,manifest), {prerender}).catch(async error => {
-      if (!packaging) {
+    }, manifest => bundle(root,manifest), {prerender,select}).catch(async error => {
+      if (!packaging && policy !== 'auto') {
         const reason = await diagnoseBundle(root)
         if (reason && !error.message.includes(reason)) error.message += '\n'+reason
       }
       throw error
     })
+    if (built.manifest.runtime?.selected === 'node') return built
+    if (policy) result.decision = built.manifest.runtime
     if (terminal.interactive) return { ...result, dataHint }
     const count = result.routes === 1 ? '1 route' : result.routes + ' routes'
     console.log(`✦ Vessel · ${count} · ${result.totalMs} ms\n  Blood ${result.blood} + ${result.js} · ${target} · ${result.bytes} bytes\n  Run ./dist/${name} --host 127.0.0.1 --port 3000\n  Report .vessel/build/standalone.json`)
@@ -133,6 +142,6 @@ export async function buildStandalone(root, target = process.platform+'-'+proces
     return result
   } finally {
     await preparation
-    rmSync(tmp,{force:true})
+    if (tmp) rmSync(tmp,{force:true})
   }
 }

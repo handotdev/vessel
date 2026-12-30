@@ -80,13 +80,17 @@ export function readConfig(root) {
   const text = readFileSync(path, 'utf8')
   let config
   try { config = JSON.parse(text) } catch { invalid('Expected valid JSON.') }
-  keys(config, ['redirects', 'trailingSlash', 'maxInitialJsBytes'], 'config')
+  keys(config, ['redirects', 'trailingSlash', 'maxInitialJsBytes', 'runtime'], 'config')
+  const { runtime } = config
+  if (runtime !== undefined && !['auto','node','standalone'].includes(runtime))
+    invalid('runtime must be "auto", "node" or "standalone".')
   const budget = limits(config.maxInitialJsBytes)
   const { redirects = [], trailingSlash = 'ignore' } = config
   if (!['always', 'never', 'ignore'].includes(trailingSlash))
     invalid('trailingSlash must be "always", "never" or "ignore".')
   if (!Array.isArray(redirects)) invalid('redirects must be an array.')
-  if (!redirects.length && trailingSlash === 'ignore') return {budget}
+  const options = runtime ? {budget,runtime} : {budget}
+  if (!redirects.length && trailingSlash === 'ignore') return options
   const rules = redirects.map(redirect)
   const seen = new Set()
   for (const { source } of rules) {
@@ -94,7 +98,7 @@ export function readConfig(root) {
     if (seen.has(shape)) invalid(`Duplicate redirect source: ${source}.`)
     seen.add(shape)
   }
-  return { routing:{redirects:rules,trailingSlash}, budget }
+  return { routing:{redirects:rules,trailingSlash}, ...options }
 }
 
 export function readRouting(root) {
