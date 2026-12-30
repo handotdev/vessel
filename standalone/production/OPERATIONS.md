@@ -1,5 +1,7 @@
 # Operating a standalone Vessel app
 
+For the current npm V8 executable, use the [runtime guide](../../tools/npm/framework.md#standalone-runtime) and [rollout and restore drill](../../native/experiments/phase2/OPERATIONS.md). The archived instructions below remain specific to the original alpha.2 build.
+
 This guide covers the local 0.2.0-alpha.2 executable. Build on a development machine with Node and npm. Deploy the resulting file, its configuration and any persistent data to a [compatible host](../COMPATIBILITY.md). A static export of the website does not run this listener.
 
 ## Start and stop

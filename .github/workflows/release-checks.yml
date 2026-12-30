@@ -82,6 +82,14 @@ jobs:
       - run: node tests/forms.mjs --packed --browser
       - run: node tests/shop-actions.mjs --packed --browser
       - run: node tests/rollout.mjs
+      - run: node tests/standalone-check.mjs
+      - run: node tests/standalone-compat.mjs
+      - run: npm run test:standalone:package
+      - run: node tests/production/uncertain.mjs
+      - run: node tests/standalone-routing.mjs --browser
+      - run: node tests/standalone-metadata.mjs --browser
+      - name: Verify both packed engines under worker loss, drain and cross-runtime rollback
+        run: node tests/production.mjs --browser
       - name: Rehearse upgrade and rollback from the website's pinned SDK
         run: |
           version=$(node -p "require('./examples/docs/package-lock.json').packages['node_modules/vessel-react'].version")
@@ -90,6 +98,15 @@ jobs:
             "https://registry.npmjs.org/vessel-react/-/vessel-react-$version.tgz" -o .work/website.tgz
           # testSDK checks the locked SHA-512 before unpacking the archive.
           node tests/rollout.mjs --from .work/website.tgz
+      - name: Verify the previous SDK and its own V8 host under worker loss, drain and cross-runtime rollback
+        run: |
+          runtime=$(node --input-type=module -e '
+            import { websiteRuntimeName } from "./tests/test-sdk.mjs"
+            console.log(websiteRuntimeName(".work/website.tgz","linux-x64"))')
+          curl --fail --silent --show-error --retry 2 --max-time 60 \
+            "https://registry.npmjs.org/vessel-react-runtime-linux-x64/-/$runtime" -o ".work/$runtime"
+          # The verified SDK pins the runtime SHA-512 and the host descriptor.
+          node tests/production.mjs --browser --from .work/website.tgz
       - name: Exercise the packed server behind a private nginx TLS proxy
         run: node tests/delivery-proxy.mjs --pull --staging --from .work/website.tgz
       - id: receipt

@@ -56,3 +56,5 @@ jobs:
       - run: node tests/stream-pages.mjs
       - run: node tests/forms.mjs --packed
       - run: node tests/shop-actions.mjs --packed
+      - run: node tests/standalone-routing.mjs
+      - run: node tests/production.mjs

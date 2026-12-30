@@ -36,6 +36,7 @@ Choose the checks closest to your change. Run commands from the repository root.
 - For the [starter, CLI or packaging](tools/npm/), run `npm run test:npm -- --browser` with Chrome installed. It builds and tests local preview packages.
 - For the [docs site](examples/docs/), preview with `npm run docs -- --engine node`. Run `node tools/docs-sync.mjs` and `npm run build:docs` to check the examples and export.
 - For the [experimental standalone build](standalone/), run `npm run test:standalone` and `npm run check:production`.
+- For a change affecting the current npm server or executable, follow the [release rehearsal](native/experiments/phase2/README.md). Run `npm run test:rehearsal` after packing and add `-- --browser` for old-tab upgrades and rollback.
 - For [benchmarks](BENCHMARKS.md), run `node tools/verify-benchmarks.mjs` to recompute the published figures from the recorded data.
 
 For a guide, follow the steps as a reader would. Check that code copied into a fresh app works. Keep generated reports, local databases and unrelated changes to recorded results out of the diff.
