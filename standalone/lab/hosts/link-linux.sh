@@ -37,14 +37,15 @@ done
   export CFLAGS
   awk '/^[0-9]+-.*\.ll / {print $1}' MANIFEST.txt | xargs -P 3 -I '{}' sh -c 'exec clang-19 -c $CFLAGS "$1" -o "../obj/$1.o"' _ '{}'
 )
-# Use the SQLite object alone, never the release's libvm archive.
+# Use the same patched source as the macOS V8 host.
+CC="$cc" sh sqlite.sh "$sdk" sqlite > /out/sqlite.txt
 "$cxx" -fuse-ld=/usr/bin/ld.lld-19 -Wl,--gc-sections,-Map,link.map -o /out/bless \
-  obj/*.o libv8.a libtemporal.a "$sdk/lib/sqlite3.o" -L"$sdk/network/lib" \
+  obj/*.o libv8.a libtemporal.a sqlite/sqlite3.o -L"$sdk/network/lib" \
   -lcurl -lmbedtls -lmbedx509 -ltfpsacrypto -lm -lpthread -lz -ldl
 if grep -E 'lib(vm|node|quickjs)\.(a|so)' link.map; then exit 3; fi
 grep -m 1 'libv8.a(' link.map
 grep -m 1 'libtemporal.a(' link.map
-sha256sum *.a "$sdk/lib/sqlite3.o" "$sdk/network/lib/"*.a link.map > /out/links.txt
+sha256sum *.a sqlite/sqlite3.o "$sdk/network/lib/"*.a link.map > /out/links.txt
 strip --strip-all /out/bless
 readelf -Wd /out/bless > /out/dynamic.txt
 ldd /out/bless > /out/libs.txt
