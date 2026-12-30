@@ -304,6 +304,7 @@ async function check(server, engine, first) {
     const path = '/'+name+'/blue'
     const route = first.routes.find(route=>route.pattern==='/'+name+'/[id]')
     assert.equal(route.omitRequest,name==='params'?true:undefined)
+    assert.equal(route.omitHeaders,name==='direct'?true:undefined)
     for (const cookie of ['user=one','user=two']) {
       const res = await get(path,{headers:{...nav,cookie}})
       assert.equal(res.status,200)

@@ -18,8 +18,8 @@ const entry = 'bless-bootstrap.mjs'
 // but only evaluate an application's modules once a request selects them.
 function bootstrap(root, manifest) {
   const {id, index, boot} = manifest
-  const routes = manifest.routes.map(({id,kind,pattern,loader,seconds,js,browser,widgetLayers,lists})=>
-    ({id,kind,pattern,loader,seconds,js,browser,widgetLayers,lists}))
+  const routes = manifest.routes.map(({id,kind,pattern,loader,omitHeaders,seconds,js,browser,widgetLayers,lists,direct})=>
+    ({id,kind,pattern,loader,omitHeaders,seconds,js,browser,widgetLayers,lists,direct}))
   const modules = manifest.routes.map(route => {
     const imports = [...route.layouts,route.file].map(file => `import(${JSON.stringify(join(root,file))})`)
     return `${JSON.stringify(route.id)}: () => Promise.all([${imports.join(',')}])`
@@ -29,6 +29,7 @@ function bootstrap(root, manifest) {
   const features = []
   if (routes.some(route=>route.browser?.action)) features.push(['runAction','action.mjs'])
   if (routes.some(route=>route.lists)) features.push(['compactLists','list-view.mjs'])
+  if (routes.some(route=>route.direct)) features.push(['renderDocumentBody','list-view.mjs'])
   if (routes.some(route=>route.browser?.islands)) features.push(['renderWidgets','widget-server.mjs'])
   return [
     `import ${JSON.stringify(join(here,'globals.mjs'))}`,

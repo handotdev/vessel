@@ -226,7 +226,7 @@ class Call {
   }
 }
 
-export function install(manifest, modules, {runAction,renderWidgets,compactLists} = {}) {
+export function install(manifest, modules, {runAction,renderWidgets,compactLists,renderDocumentBody} = {}) {
   let origin
   try { origin = requestOrigin(native.env('VESSEL_ORIGIN') ?? native.env('BLESS_ORIGIN')) }
   catch (error) { native.log(error.message); throw error }
@@ -301,7 +301,8 @@ export function install(manifest, modules, {runAction,renderWidgets,compactLists
       const before = native.now()
       call.phase = 'load'
       const read = async (workSignal, shared) => {
-        const headers = submission?.headers ?? new Headers()
+        const headers = !submission && !route.seconds && route.omitHeaders === true
+          ? undefined : submission?.headers ?? new Headers()
         const loaderRequest = shared ? new Request(request, {method:'GET', headers:[], signal:workSignal}) : request
         native.executing?.(call.id)
         const data = await page.load({params, request:loaderRequest, headers})
@@ -343,7 +344,9 @@ export function install(manifest, modules, {runAction,renderWidgets,compactLists
     const data = ownData === undefined ? JSON.parse(dataJSON) : ownData, actionData = submission?.actionData
     const lists = route.lists && compactLists
     const view = route.browser.islands && renderWidgets(components,data,actionData,route.browser.islands,renderToString,route.widgetLayers,lists)
-    const markup = view ? view.markup : renderToString(pageTree(components,data,actionData,lists))
+    const markup = view ? view.markup : route.direct && components.length === 1
+      ? renderDocumentBody(components,data,renderToString)
+      : renderToString(pageTree(components,data,actionData,lists))
     const output = template.document(markup, view ? view.state : snapshot)
     call.time('render', before)
     call.send(status, output, headers, html)

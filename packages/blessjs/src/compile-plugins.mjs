@@ -68,7 +68,9 @@ function analyzePage(original, file, dev, views) {
   const action = split.exports.includes('action')
   const multipart = split.exports.includes('multipart')
   const stream = split.exports.includes('stream')
-  const server = { loader, action, multipart, stream, seconds:split.seconds, prerender:split.prerender, omitRequest:split.omitRequest }
+  const server = { loader, action, multipart, stream, seconds:split.seconds, prerender:split.prerender,
+    fixedPage:!split.mutablePage && !ast.comments?.some(node=>/@jsx/i.test(node.value)) && !/eval|\\u/.test(original),
+    omitRequest:split.omitRequest, omitHeaders:split.omitHeaders }
   const policy = { ...server, html:false }
   if (stream) return { contents:split.code, policy }
   if (!dev) {
@@ -82,6 +84,7 @@ function analyzePage(original, file, dev, views) {
     const client = split.code === original ? ast : parsePage(split.code, file)
     policy.html = staticView(client, false, policy)
     const shell = policy.html
+    if (shell && loader && !action) policy.direct = true
     if (!policy.html && /<[A-Z]/.test(split.code)) {
       policy.content = contentPlan(client,policy)
       if (policy.content?.imports.size === 0) policy.html = true

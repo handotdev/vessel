@@ -55,6 +55,32 @@ test('only immutable local loaders with a closed signature can omit the Web Requ
   assert.throws(()=>check('export function load() { return 1 }; load = other'),/browser expression/)
 })
 
+test('response headers may be omitted independently of the input Request', () => {
+  const check = source => splitPage(source + '\nexport default function Page(){return <p/>}').omitHeaders
+  for (const source of [
+    'export function load(){ return null }',
+    'export function load({params: {id}}: Input){return id}',
+    'export const load = async ({ request: r, requestId }) => [r.url, requestId]',
+    'export const load = function({"params": p, nonce}){return p.id}'
+  ]) assert.equal(check(source),true,source)
+  for (const source of [
+    'export function load(ctx) { ctx.headers.set("x-read","1") }',
+    'export function load({headers:h}) { h.append("set-cookie","a=b") }',
+    'export const load = ({"headers": h}) => h.has("vary")',
+    'export function load({params, ...rest}) { return rest.headers }',
+    'export function load({[key]: h}) { return h }',
+    'export function load({params} = fallback) { return params }',
+    'export function load(...args) { return args[0].headers }',
+    'export function load({params}) { return arguments[0].headers }',
+    'export function load() { return argu\\u006dents[0].headers }',
+    'export function load({params}) { return eval(text) }',
+    'export function load({params}) { if(params.id) load = other }',
+    'export let load = () => 1',
+    'export const load = wrap(() => 1)',
+    'export { load } from "./external.server"'
+  ]) assert.equal(check(source),undefined,source)
+})
+
 test('only a local immutable GET with an unobservable first argument can skip its Request', () => {
   const check = source => omitsGetRequest(source+'; export { read as GET }')
   for (const source of [

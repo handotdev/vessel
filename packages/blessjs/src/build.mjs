@@ -215,10 +215,15 @@ function assemble(root, dir, manifest, dev, policies, browser, node, memory, pri
     if (route.special && policy.action) throw new Error(`${route.file} cannot handle form submissions. Move action() to a page.`)
     if (route.special && policy.stream) throw new Error(`${route.file} cannot stream an error page. Move stream to a page.tsx file.`)
     if (policy.stream) route.stream = true
-    if (!dev && policy.omitRequest && !policy.stream && !policy.seconds) route.omitRequest = true
+    if (!dev && !policy.stream && !policy.seconds) {
+      if (policy.omitRequest) route.omitRequest = true
+      if (policy.omitHeaders) route.omitHeaders = true
+    }
     if (!dev && policy.prerender && !route.special) route.prerender = true
     route.seconds = policy.seconds ?? null
     const island = islands.get(route.file)
+    if (policy.direct && policy.fixedPage && !route.layouts.length && html.has(route.file))
+      route.direct = true
     if (policy.lists && (island || html.has(route.file))) route.lists = true
     const all = html.has(route.file) ? [] : clientGraph.closure(island ? [island] : [boot, ...entries]).filter(js)
     const used = new Set(clientGraph.inputs(files, true))

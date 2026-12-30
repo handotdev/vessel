@@ -1,4 +1,5 @@
 import { cloneElement, isValidElement } from 'react'
+import { wrapLayouts } from './tree.mjs'
 
 // Called only on compiler-proven server shells. Keep the surrounding React
 // tree intact, including metadata, forms, images and interactive roots.
@@ -49,6 +50,17 @@ function rows(items) {
     if (!isValidElement(item) || !emit(item,0)) return
   }
   return html
+}
+
+// Only compiler-proven, layout-free views of validated loader data enter
+// here. If React owns any part of the output (including metadata or form
+// fields), give it the original elements without calling the page twice.
+export function renderDocumentBody(components, data, render) {
+  const component = components[0].default
+  const view = component({ data })
+  const html = rows([view])
+  if (html === undefined) return render(wrapLayouts(components,view))
+  return '<div id="bless">' + html + '</div>'
 }
 
 export function compactLists(view, depth = 0) {

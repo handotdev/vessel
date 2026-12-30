@@ -9,7 +9,7 @@ import { prerenderFiles } from './manifest.mjs'
 import { runAction } from './action.mjs'
 import { multipartFields } from './multipart.mjs'
 import { pageTree } from './tree.mjs'
-import { compactLists } from './list-view.mjs'
+import { compactLists, renderDocumentBody } from './list-view.mjs'
 import { renderWidgets } from './widget-server.mjs'
 import { pathname, parameters, serverRouter } from './match.mjs'
 import { staticStore, serveStatic } from './assets.mjs'
@@ -519,7 +519,8 @@ async function handle(req, res, current, engine, signal, changes, observation, d
       phase = 'load()'
       const before = phaseStart = performance.now()
       const load = async (workSignal, shared) => {
-        const headers = submission?.headers ?? new Headers()
+        // Action headers, streams and shared cache entries keep their full contract.
+        const headers = freshRead && route.omitHeaders === true ? undefined : submission?.headers ?? new Headers()
         const loaderRequest = shared ? new Request(request.url, { signal: workSignal }) :
           route.seconds && !submission ? new Request(request.url, request) : request
         const context = { params, request: loaderRequest, headers }
@@ -592,7 +593,9 @@ async function handle(req, res, current, engine, signal, changes, observation, d
       }
       const lists = route.lists && compactLists
       const view = route.browser.islands && renderWidgets(components,data,actionData,route.browser.islands,renderToString,route.widgetLayers,lists)
-      const markup = view ? view.markup : renderToString(pageTree(components,data,actionData,lists))
+      const markup = view ? view.markup : route.direct && components.length === 1
+        ? renderDocumentBody(components,data,renderToString)
+        : renderToString(pageTree(components,data,actionData,lists))
       text = template.document(markup, view ? view.state : snapshot)
       renderMs = performance.now() - before
     }
