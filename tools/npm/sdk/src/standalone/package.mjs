@@ -94,7 +94,7 @@ export async function buildStandalone(root, target = process.platform+'-'+proces
   // Never touch dist, the runtime cache or the network for an auto build
   // assigned to Node. An explicit executable can still prepare in parallel.
   if (policy !== 'auto') prepare()
-  const select = policy && ((manifest,inputs)=>selection(manifest,policy,inputs))
+  const select = policy && ((manifest,inputs)=>selection(manifest,policy,root,inputs))
   let result, packaging = false, dataHint
   try {
     const built = await buildApp(root, async (dir,manifest,linked) => {

@@ -158,7 +158,55 @@ try {
   run(0,'build','--runtime','node')
   assert.deepEqual(json(file).runtime,{policy:'node',selected:'node',reasons:[]})
   await start('blood',/Vinyl/)
+  // The executable implements only a few exports of some Node modules.
+  // A normal static import can require Node even when its module is known.
+  // The earlier failed offline download already created its staging directory.
+  env.VESSEL_RUNTIME_CACHE=join(home,'builtins-cache')
+  assert(!existsSync(env.VESSEL_RUNTIME_CACHE))
+  const builtins=`import { setImmediate as afterTurn } from "node:timers/promises"
+    import { createHash as hasher } from "node:crypto"
+    export function title(){
+      return typeof hasher === 'function' && typeof afterTurn === 'function' ? 'Node built-ins' : 'missing'
+    }`
+  put(source,builtins)
+  const api=check()
+  assert.equal(api.state,'node')
+  assert.match(run(1,'check','--standalone'),/setImmediate/)
+  for (const [module,name] of [['node:timers/promises','setImmediate'],['node:crypto','createHash']]) {
+    const reason=api.runtime.reasons.find(r=>r.chain?.at(-1)===module)
+    assert.deepEqual(reason?.chain,['app/page.tsx',source,module])
+    assert(reason.message.includes(name),reason.message)
+  }
+  assert.match(run(0,'build','--offline'),/Blood \+ Node.js \(auto\)/)
+  assert(!existsSync(env.VESSEL_RUNTIME_CACHE))
+  assert.deepEqual(inspect(),api.runtime)
+  await start('blood',/Node built-ins/)
+  put(source,`import * as timers from 'node:timers/promises'
+    export function title(){return typeof timers.setTimeout}`)
+  const wholeModule=check().runtime
+  assert.equal(wholeModule.selected,'node')
+  assert.match(wholeModule.reasons[0].message,/namespace import/)
+  put('lib/tick.server.ts',`export { setImmediate as tick } from 'node:timers/promises'`)
+  put(source,`import { tick } from './tick.server'
+    export function title(){return typeof tick}`)
+  const forwarded=check().runtime
+  assert.equal(forwarded.selected,'node')
+  assert.deepEqual(forwarded.reasons[0].chain,['app/page.tsx',source,'lib/tick.server.ts','node:timers/promises'])
+  assert.match(forwarded.reasons[0].message,/setImmediate/)
+  put(source,`import { type BinaryLike, randomUUID as id } from 'node:crypto'
+    import { setTimeout as delay } from 'node:timers/promises'
+    export function title(){
+      const label:BinaryLike = id()
+      return typeof delay === 'function' && label.length===36 ? 'Portable' : 'missing'
+    }`)
+  assert.deepEqual(check().runtime,choice)
   renameSync(join(home,'vendor'),join(app,'vendor'))
+  assert(!existsSync(env.VESSEL_RUNTIME_CACHE))
+  run(0,'build','--offline')
+  assert(existsSync(env.VESSEL_RUNTIME_CACHE))
+  assert.deepEqual(inspect(),choice)
+  await start('standalone',/Portable/)
+  put(source,portable)
   run(0,'build','--standalone','--offline')
   assert.ok(existsSync(report))
   assert.equal(json(file).runtime,undefined)

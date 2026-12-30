@@ -16,7 +16,7 @@ export async function checkStandalone(root,version,policy){
   }
   let checked=false
   function preview(manifest,inputs) {
-    runtime=selection(manifest,policy,inputs)
+    runtime=selection(manifest,policy,root,inputs)
     if(runtime.selected==='node'){
       checked=true
       for(const {file,pattern,kind,prerender} of manifest.routes)routes.push({file,pattern,kind,prerender:!!prerender})

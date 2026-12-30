@@ -143,7 +143,7 @@ async function server(dev, values) {
     const { selection,describeRuntime }=await import('../src/standalone/selection.mjs')
     let last
     inspectRuntime=manifest=>{
-      const message=describeRuntime(selection(manifest,'auto'))
+      const message=describeRuntime(selection(manifest,'auto',root))
       if (last!==message) out.write('Build preview · '+message+'\n  Run npx vessel check to verify the entire app.')
       last=message
     }

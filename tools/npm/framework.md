@@ -173,6 +173,8 @@ Keep using `npm run dev`, `npm run build` and `npm start`. Development uses Node
 - **node** pins the regular server. Use this setting for existing Node.js infrastructure or APIs outside the executable subset.
 - **standalone** requires an executable and checks portable npm dependencies during linking. A failed check never switches runtimes.
 
+Auto checks individual imports, too. For example, a named import of `setTimeout` from `node:timers/promises` can run in the executable. Importing `setImmediate` from the same module needs Node.js. The runtime report identifies the file and the import. For partially supported modules, use named imports so Vessel can check them. Namespace and default imports keep the app on Node.js.
+
 Override one build with `npm run build -- --runtime node` or `--runtime standalone`. Without a setting the regular server remains the default. The original `--standalone` flag still creates a separate executable alongside a regular build.
 
 For an executable selection, `npm start` verifies the file in `dist/` and replaces the CLI process. You can deploy just that file and run it directly without installing Node.js. The starter container includes Node.js to support either selection. Rebuild on your target platform when changing the selection. Use the current build report to identify the file. An older executable can remain in `dist/` after a Node build.
