@@ -142,7 +142,20 @@ export function addDatabaseCheck(app) {
     export function GET() {
       const db = new DatabaseSync('capabilities.sqlite')
       try {
-        return Response.json(db.prepare("SELECT sqlite_version() AS version, sqlite_compileoption_used('ENABLE_FTS5') AS fts, sqlite_compileoption_used('OMIT_LOAD_EXTENSION') AS omitted, (SELECT count(*) FROM pragma_module_list WHERE name = 'fts5') AS modules").get())
+        return Response.json(db.prepare(\`
+          SELECT sqlite_version() AS version,
+            sqlite_compileoption_used('OMIT_LOAD_EXTENSION') AS omitted,
+            sqlite_compileoption_used('ENABLE_FTS3') AS fts3,
+            sqlite_compileoption_used('ENABLE_FTS4') AS fts4,
+            sqlite_compileoption_used('ENABLE_FTS5') AS fts5,
+            sqlite_compileoption_used('ENABLE_RTREE') AS rtree,
+            (SELECT count(*) FROM pragma_module_list
+              WHERE name GLOB 'fts*' OR name GLOB 'rtree*') AS modules,
+            (SELECT value FROM json_each('{"songs":[7]}', '$.songs')) AS eachValue,
+            (SELECT atom FROM json_tree('{"songs":[7]}', '$.songs') WHERE type='integer') AS treeValue,
+            (SELECT value FROM jsonb_each(jsonb('[7]'))) AS binaryEach,
+            (SELECT atom FROM jsonb_tree(jsonb('[7]')) WHERE type='integer') AS binaryTree
+        \`).get())
       } finally { db.close() }
     }
   `)
@@ -152,6 +165,9 @@ export async function checkDatabase(server, host) {
   const response = await server.get('/capabilities')
   assert.equal(response.status, 200)
   const result = await response.json()
-  assert.deepEqual(result, { version: host.sqlite, fts: 0, omitted: 1, modules: 0 })
-  console.log('Verified SQLite ' + result.version + ' without FTS5 or extension loading on ' + host.target)
+  assert.deepEqual(result, {
+    version: host.sqlite, omitted: 1, fts3: 0, fts4: 0, fts5: 0, rtree: 0, modules: 0,
+    eachValue: 7, treeValue: 7, binaryEach: 7, binaryTree: 7
+  })
+  console.log('Verified SQLite ' + result.version + ' JSON support without FTS, R-Tree or extension loading on ' + host.target)
 }

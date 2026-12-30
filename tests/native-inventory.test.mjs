@@ -107,26 +107,38 @@ test('missing, incomplete or unsupported upstream records cannot produce a clean
   }
 })
 
-test('FTS5 decision requires the exact advisory, tag and every reviewed binary', async () => {
-  assert.equal((await query(sqlite))[0].decision, 'requires-fts5-capability-checks')
-  assert.equal((await query(sqlite, report.hosts, 'TEST-2'))[0].decision, 'block')
-  assert.equal((await query(curl))[0].decision, 'block')
-  assert.equal((await query({ ...sqlite, version: 'version-3.55.1' }))[0].decision, 'block')
-  for (const target of Object.keys(report.hosts)) {
-    const hosts = structuredClone(report.hosts)
-    hosts[target].sha256 = '0'.repeat(64)
-    assert.equal((await query(sqlite, hosts))[0].decision, 'block')
-    delete hosts[target]
-    assert.equal((await query(sqlite, hosts))[0].decision, 'block')
+test('SQLite decisions require the exact advisory, upstream tag, patched source and all three reviewed binaries', async () => {
+  const reviewed = [
+    [known, 'requires-fts5-capability-checks'],
+    ['CVE-2026-162305', 'requires-rtree-capability-checks'],
+    ['CVE-2026-162306', 'requires-fts5-capability-checks'],
+    ['CVE-2026-162307', 'requires-fts3-fts4-capability-checks'],
+    ['CVE-2026-162312', 'backported-json-fix']
+  ]
+  for (const [id, decision] of reviewed) {
+    const result = async (hosts, entry = sqlite) => (await query(entry, hosts, id))[0].decision
+    assert.equal(await result(report.hosts), decision)
+    assert.equal(await result(report.hosts, curl), 'block')
+    assert.equal(await result(report.hosts, { ...sqlite, version: 'version-3.55.1' }), 'block')
+    for (const target of Object.keys(report.hosts)) {
+      for (const field of ['sha256', 'sqliteSource', 'sqlite', 'version']) {
+        const hosts = structuredClone(report.hosts)
+        hosts[target][field] = '0'.repeat(64)
+        assert.equal(await result(hosts), 'block', id + ' ' + target + ' ' + field)
+      }
+      const hosts = structuredClone(report.hosts)
+      delete hosts[target]
+      assert.equal(await result(hosts), 'block')
+    }
   }
 })
 
-test('an unreviewed SQLite advisory still blocks alongside reviewed FTS5 matches', async () => {
-  const ids = ['CVE-2026-161338', 'TEST-UNREVIEWED', 'CVE-2026-161339']
+test('an unreviewed SQLite advisory still blocks alongside capability checks and a backport', async () => {
+  const ids = ['CVE-2026-161338', 'TEST-UNREVIEWED', 'CVE-2026-161339', 'CVE-2026-162312']
   const matches = await audit({ hosts: report.hosts, queries: [sqlite] },
     success([{ vulns: ids.map(id => ({ id })) }]))
   assert.deepEqual(matches.map(match => match.decision), [
-    'requires-fts5-capability-checks', 'block', 'requires-fts5-capability-checks'
+    'requires-fts5-capability-checks', 'block', 'requires-fts5-capability-checks', 'backported-json-fix'
   ])
 })
 

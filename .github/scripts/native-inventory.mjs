@@ -13,21 +13,35 @@ const sqlite = 'https://github.com/sqlite/sqlite'
 const bloodRepo = 'https://github.com/anomalyco/blood'
 const production = join(root, 'standalone/production')
 
-// These records specifically concern optional FTS5 in SQLite through 3.55.0.
-// https://www.sqlite.org/fts5.html#compiling_and_using_fts5
-// https://www.sqlite.org/compile.html#omit_load_extension
-// standalone/engine/deps.sh builds without FTS5 and omits extension loading.
-// Only these exact hosts qualify. The publish job also requires a runtime
-// capability check in tests/npm-install.mjs on every target before release.
+// Continue querying the full upstream tag. The three V8 builds apply
+// https://github.com/sqlite/sqlite/commit/7d7f091ddeed8278646a999fd3c3e97cd189031a
+// in standalone/lab/hosts/sqlite.sh and record the patched amalgamation hash.
+// The packed tests also verify JSON, disabled optional modules and omitted
+// extension loading in each executable before publication.
+const patchedSQLite = 'e701c9c33d6e2edae0aef8cc7e2130ac306fdd2acc35ae03a517f41926a3cae7'
 const reviewedHosts = {
-  'darwin-arm64': 'b7adc1e07f91dd97b1500047cc03d1d264da7fbc50ebb7f3f79f80fcd6a87d97',
-  'linux-arm64': '759f1b62855a36d8bed523f581e545440ff3368931c593770c0a22c83d43a959',
-  'linux-x64': 'f64f04c1cdbda12a57ae640dabdf9ccc8bd1193d9e73b1c11ce9b7e3bd28d787'
+  'darwin-arm64': '06660296b5a3b095bf4721ee901c38b6e180e3d62206d0a722f2dd28ed001e49',
+  'linux-arm64': 'c7ce5bd6e47bbc0f0888a3bcd4dcd8d22bca39c544323477ef4f852fa9bf2243',
+  'linux-x64': '68c2b61731e02a90fbaadc22be4396e708402af094b02ee12a55b6cf6f0f955f'
 }
 const fts5 = new Set([
   'CVE-2026-152923', 'CVE-2026-154739', 'CVE-2026-154740', 'CVE-2026-154741',
-  'CVE-2026-154742', 'CVE-2026-161338', 'CVE-2026-161339'
+  'CVE-2026-154742', 'CVE-2026-161338', 'CVE-2026-161339', 'CVE-2026-162306'
 ])
+
+function sqliteDecision(query, hosts, id) {
+  if (query.package?.ecosystem !== 'GIT' || query.package.name !== sqlite ||
+      query.version !== 'version-3.55.0' || Object.keys(hosts).length !== targets.length) return 'block'
+  for (const target of targets) {
+    const host = hosts[target]
+    if (host?.target !== target || host.version !== '0.2.0-alpha.5' || host.sqlite !== '3.55.0' ||
+        host.sqliteSource !== patchedSQLite || host.sha256 !== reviewedHosts[target]) return 'block'
+  }
+  if (id === 'CVE-2026-162312') return 'backported-json-fix'
+  if (id === 'CVE-2026-162305') return 'requires-rtree-capability-checks'
+  if (id === 'CVE-2026-162307') return 'requires-fts3-fts4-capability-checks'
+  return fts5.has(id) ? 'requires-fts5-capability-checks' : 'block'
+}
 
 export function inventory() {
   const release = json(join(production, 'release.json'))
@@ -64,10 +78,13 @@ export function inventory() {
     assert.match(source[compiler], /^[a-f0-9]{64}$/)
     assert.equal(source[compiler], listener.source[compiler])
     assert.equal(source['standalone/vessel/notice-lock.json'], digest(lock))
+    assert.equal(source['standalone/lab/hosts/sqlite.sh'], digest(join(root, 'standalone/lab/hosts/sqlite.sh')))
+    assert.match(info.sqliteSource, /^[a-f0-9]{64}$/)
+    assert.equal(info.sqliteSource, build.build.sqliteSource)
     assert.deepEqual(hosts[target], info)
     assert.equal(info.target, target)
     assert.deepEqual(info.components, { staticEngine: 'rusty_v8 ' + v8, temporal, rust })
-    for (const field of ['js','blood','sqlite','curl','mbedtls']) {
+    for (const field of ['js','blood','sqlite','sqliteSource','curl','mbedtls']) {
       assert.equal(info[field], hosts[targets[0]][field], 'Review mixed native component versions')
     }
   }
@@ -184,12 +201,8 @@ export async function audit({ hosts, queries }, request = fetch) {
     if (query.package?.name === bloodRepo) matches.push(...await bloodAdvisories(query, request))
     for (const { id, modified } of row.vulns ?? []) {
       assert.match(id, /^[A-Za-z0-9_.:-]+$/)
-      const conditional = query.package?.ecosystem === 'GIT' && query.package.name === sqlite &&
-        query.version === 'version-3.55.0' && fts5.has(id) &&
-        Object.keys(hosts).length === targets.length &&
-        targets.every(t => hosts[t]?.sqlite === '3.55.0' && hosts[t].sha256 === reviewedHosts[t])
       matches.push({ id, modified, query, url: 'https://osv.dev/vulnerability/' + id,
-        decision: conditional ? 'requires-fts5-capability-checks' : 'block' })
+        decision: sqliteDecision(query, hosts, id) })
     }
   }
   return matches
@@ -206,7 +219,7 @@ if (process.argv[1] === import.meta.filename) {
       if (m.decision === 'block') process.exitCode = 1
     }
     if (report.matches.some(m => m.decision !== 'block')) {
-      console.error('Publication requires proof on all three native targets that FTS5 and extension loading are unavailable.')
+      console.error('Publication requires JSON support and proof that FTS3/4/5, R-Tree and extension loading are unavailable on all three targets.')
     }
   } else assert.equal(process.argv.length, 2, 'Expected --audit or no arguments')
   console.error(report.limits)

@@ -1,21 +1,22 @@
 {
-  "run": "blood-26",
-  "version": "0.2.0-alpha.4",
+  "run": "sqlite-json",
+  "version": "0.2.0-alpha.5",
   "blood": "0.0.26",
   "base": "51047c11fbd0bc7ceb0ab135856501e2342454768950b669b4dfd919ac019151",
-  "patch": "03c13a8a89b3eb7cde8eb99769ef265b2a5b081ffaf5c8c1d563f4e331debe68",
+  "patch": "453dec091843456e0d4c8046611b2ce7522c5f62bd48acb64b2400ca05c00a1a",
   "hosts": {
     "darwin-arm64": {
       "target": "darwin-arm64",
-      "sha256": "b7adc1e07f91dd97b1500047cc03d1d264da7fbc50ebb7f3f79f80fcd6a87d97",
+      "sha256": "06660296b5a3b095bf4721ee901c38b6e180e3d62206d0a722f2dd28ed001e49",
       "blood": "0.0.26",
       "js": "V8 15.8.62.23-rusty",
       "sqlite": "3.55.0",
+      "sqliteSource": "e701c9c33d6e2edae0aef8cc7e2130ac306fdd2acc35ae03a517f41926a3cae7",
       "curl": "8.24.0",
       "mbedtls": "4.1.2",
       "framework": "Vessel",
-      "version": "0.2.0-alpha.4",
-      "locator": 31320528,
+      "version": "0.2.0-alpha.5",
+      "locator": 31320464,
       "components": {
         "staticEngine": "rusty_v8 158.1.0",
         "temporal": "0.2.3",
@@ -29,18 +30,19 @@
         "/System/Library/Frameworks/SystemConfiguration.framework/Versions/A/SystemConfiguration (compatibility version 1.0.0, current version 1385.0.7)",
         "/System/Library/Frameworks/Security.framework/Versions/A/Security (compatibility version 1.0.0, current version 61901.0.87)"
       ],
-      "licenseSha256": "36b7e14605843410e27e758eb47bc56b758a421a1765d7edf4523a4d98f41d05"
+      "licenseSha256": "b0a1d4b06e61b8193868e54029b1fac0669f6602567e8b113028e41e60d28261"
     },
     "linux-arm64": {
       "target": "linux-arm64",
-      "sha256": "759f1b62855a36d8bed523f581e545440ff3368931c593770c0a22c83d43a959",
+      "sha256": "c7ce5bd6e47bbc0f0888a3bcd4dcd8d22bca39c544323477ef4f852fa9bf2243",
       "blood": "0.0.26",
       "js": "V8 15.8.62.23-rusty",
       "sqlite": "3.55.0",
+      "sqliteSource": "e701c9c33d6e2edae0aef8cc7e2130ac306fdd2acc35ae03a517f41926a3cae7",
       "curl": "8.24.0",
       "mbedtls": "4.1.2",
       "framework": "Vessel",
-      "version": "0.2.0-alpha.4",
+      "version": "0.2.0-alpha.5",
       "locator": 1990772,
       "components": {
         "staticEngine": "rusty_v8 158.1.0",
@@ -55,18 +57,19 @@
         "libc.so.6",
         "ld-linux-aarch64.so.1"
       ],
-      "licenseSha256": "36b7e14605843410e27e758eb47bc56b758a421a1765d7edf4523a4d98f41d05"
+      "licenseSha256": "b0a1d4b06e61b8193868e54029b1fac0669f6602567e8b113028e41e60d28261"
     },
     "linux-x64": {
       "target": "linux-x64",
-      "sha256": "f64f04c1cdbda12a57ae640dabdf9ccc8bd1193d9e73b1c11ce9b7e3bd28d787",
+      "sha256": "68c2b61731e02a90fbaadc22be4396e708402af094b02ee12a55b6cf6f0f955f",
       "blood": "0.0.26",
       "js": "V8 15.8.62.23-rusty",
       "sqlite": "3.55.0",
+      "sqliteSource": "e701c9c33d6e2edae0aef8cc7e2130ac306fdd2acc35ae03a517f41926a3cae7",
       "curl": "8.24.0",
       "mbedtls": "4.1.2",
       "framework": "Vessel",
-      "version": "0.2.0-alpha.4",
+      "version": "0.2.0-alpha.5",
       "locator": 2073792,
       "components": {
         "staticEngine": "rusty_v8 158.1.0",
@@ -81,7 +84,7 @@
         "libc.so.6",
         "ld-linux-x86-64.so.2"
       ],
-      "licenseSha256": "36b7e14605843410e27e758eb47bc56b758a421a1765d7edf4523a4d98f41d05"
+      "licenseSha256": "b0a1d4b06e61b8193868e54029b1fac0669f6602567e8b113028e41e60d28261"
     }
   },
   "listeners": {
@@ -90,7 +93,7 @@
     "linux-x64": "df234b7228b3db6b6e2482f61aeae604b68b4ee46a55e7e6aa64d7816b6bba73"
   },
   "listenerBuild": {
-    "run": "trace-reads",
+    "run": "sqlite-json",
     "archives": {
       "darwin-arm64": "6daef48337b44d1184abdf63a1a8012d0e118c1c4092a623f10200e55239d90f",
       "linux-arm64": "1bfeaa87666a43982acfa49159c5b590dc59d2d8be52e011a118179b53273a91",

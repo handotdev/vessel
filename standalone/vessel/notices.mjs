@@ -42,6 +42,7 @@ export function notices(){
   body.push('Vessel standalone • Blood '+bloodVersion+' • V8 15.8.62.23-rusty',
     'Third-party notices. This inventory includes optional components of the engine and the complete Rust standard library notice.',
     core,
+    'SQLite 3.55.0 includes the upstream JSON cursor fix from https://github.com/sqlite/sqlite/commit/7d7f091ddeed8278646a999fd3c3e97cd189031a',
     'V8 and its build inputs • rusty_v8 v'+lock.v8,
     'The Chromium Authors’ license also covers Chromium PartitionAlloc code in the engine sources.')
   for(const {name,url,sha256} of lock.pinned){
