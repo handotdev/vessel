@@ -55,9 +55,11 @@ function mac({study,lib,cmd,record,defines}){
     const f='lib'+name+'.a'
     copy(record(join(work,'network/lib',f)),join(lib,f))
   }
-  // The compact VM archive also contains SQLite. Select the SQLite object
-  // alone. No QuickJS object participates in a Vessel V8 link.
-  cmd('ar','rcs','lib/libvm.a',record(join(work,'lib/sqlite3.o')))
+  // Build from the pinned source on every link, never a cached compact VM object.
+  record(join(work,'download/sqlite-amalgamation-3550000/sqlite3.c'))
+  const sqliteSource=cmd('env','CC=clang','sh',record(join(lab,'sqlite.sh')),work,'sqlite')
+  assert.equal(sqliteSource,digest(join(study,'sqlite/sqlite3.c')))
+  cmd('ar','rcs','lib/libvm.a','sqlite/sqlite3.o')
   const flags=['-std=c11','-fvisibility=hidden','-fPIC','-D_GNU_SOURCE','-O3','-Wall','-Wextra','-Werror',
     '-isystem',join(work,'network/include'),'-isystem',join(work,'download/sqlite-amalgamation-3550000')]
   const objects=readdirSync(study).filter(n=>n.endsWith('.c')).sort().map(f=>{
@@ -81,7 +83,7 @@ function mac({study,lib,cmd,record,defines}){
   assert(libs.every(s=>!/node|quickjs|deno|bun\.dylib|JavaScriptCore/i.test(s)))
   const scrub=f=>f.replace(root,'.')
   return {compiler:cmd('clang','--version').split('\n')[0],system:cmd('sw_vers','-productVersion'),
-    uuid,libs,linkInputs:readdirSync(lib).sort().map(f=>file(join(lib,f))),
+    uuid,libs,sqliteSource,linkInputs:readdirSync(lib).sort().map(f=>file(join(lib,f))),
     flags:flags.map(scrub),cpp:cpp.map(scrub),minOS:cmd('vtool','-show-build','bless').match(/minos ([\d.]+)/)?.[1]}
 }
 
@@ -148,7 +150,7 @@ export function buildHost(run,target,variant){
   const notice=save(join(output,'licenses.txt'),notices())
   const locator=bytes.indexOf('BLESS-SINGLE-EXECUTABLE!')
   assert(locator>0&&locator===bytes.lastIndexOf('BLESS-SINGLE-EXECUTABLE!'))
-  const info={target,sha256:hash(bytes),blood:bloodVersion,js:engine,sqlite,curl,mbedtls,framework:'Vessel',version,locator,
+  const info={target,sha256:hash(bytes),blood:bloodVersion,js:engine,sqlite,sqliteSource:build.sqliteSource,curl,mbedtls,framework:'Vessel',version,locator,
     components:{staticEngine:'rusty_v8 158.1.0',temporal:'0.2.3',rust:'1.99.0'},
     shared:build.libs,licenseSha256:digest(notice)}
   save(join(output,'host.json'),print(info))

@@ -34,7 +34,7 @@ export function link({study,target,blood,record,recordLab,cmd,dir,defines,v8}){
   writeFileSync(join(ir,'SHA256SUMS'),lines)
   cpSync(ir,join(probe,'ir'),{recursive:true})
   for(const file of readdirSync(study).filter(f=>/\.(h|c|cc)$/.test(f)))copy(join(study,file),join(probe,file))
-  for(const f of ['link-linux.sh','pilot.cc'])copy(recordLab(f),join(probe,f))
+  for(const f of ['link-linux.sh','sqlite.sh','pilot.cc'])copy(recordLab(f),join(probe,f))
   cpSync(join(v8,'v8-158.1.0/v8/include'),join(probe,'include'),{recursive:true})
   for(const file of ['libv8.a','libtemporal.a'])copy(record(join(v8,target,file)),join(probe,file))
   for(const file of ['qjs-0.18.0.tar.gz','sqlite-3550000.zip','curl-8.24.0.tar.gz','mbedtls-4.1.2.tar.bz2']){
@@ -66,7 +66,7 @@ export function link({study,target,blood,record,recordLab,cmd,dir,defines,v8}){
   assert(libs.every(l=>/^(lib[cmz]|libstdc\+\+|libgcc_s|ld-linux-[a-z0-9_-]+)\.so\.\d+$/.test(l)),libs.join(' '))
   copy(join(out,'bless'),join(study,'bless'))
   return {ir:hash(lines),triple,platform,system:text('system'),compiler:text('compiler').split('\n')[0],
-    defines,recipe:hash(recipe),libs,linkInputs:text('links').split('\n'),test:text('pilot'),image}
+    defines,recipe:hash(recipe),libs,sqliteSource:text('sqlite'),linkInputs:text('links').split('\n'),test:text('pilot'),image}
 }
 
 // The file inspection uses a development container. A separate test checks
