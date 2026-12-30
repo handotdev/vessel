@@ -15,9 +15,7 @@ export default function Blog() {
           <article key={post.path}>
             <PostDate published={post.published} />
             <div>
-              <h2>
-                <Link href={post.path}>{post.headline} <span aria-hidden="true">→</span></Link>
-              </h2>
+              <h2><Link href={post.path}>{post.headline}</Link></h2>
               <p>{post.description}</p>
               <Byline author={post.author} />
             </div>

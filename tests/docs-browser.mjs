@@ -446,6 +446,9 @@ export async function checkBrowser(origin, paths, boot) {
       const article = posts.find(post => post.path === path)
       assert.equal(await page.locator('head meta[property="og:type"]').getAttribute('content'), article ? 'article' : 'website')
       assert.equal(await page.locator('script[type="application/ld+json"]').count(), article ? 1 : 0)
+      if (path === blog.path) {
+        assert.deepEqual(await page.locator('main article h2 a').allTextContents(), posts.map(post => post.headline))
+      }
       if (path === blog.path || article) {
         const expected = article ? [article] : posts
         const authors = await page.locator('main a[rel="author"]').evaluateAll(links =>
@@ -593,12 +596,11 @@ export async function checkBrowser(origin, paths, boot) {
     await page.keyboard.press('Escape')
     const token = await page.evaluate(() => window.guideSession = Math.random())
     for (const [selector, path, heading] of [
-      ['.readDocs[href="/start"]', '/start', 'Quick start'],
+      ['.readDocs', '/start', 'Quick start'],
       ['#part-1 a[href="/migration"]', '/migration', 'Migration'],
       ['a.next', '/routing', 'Routing'],
       ['a.next', '/data', 'Data & forms'],
       ['#topbar .brand', '/', 'The fastest React framework'],
-      ['#home .readDocs[href="/blog/what-is-vessel"]', '/blog/what-is-vessel', 'What is Vessel?'],
       ['#topbar a[href="/blog"]', '/blog', 'Blog'],
       ['main a[href="/blog/what-is-vessel"]', '/blog/what-is-vessel', 'What is Vessel?'],
       ['#topbar a[href="/changelog"]', '/changelog', 'Changelog']

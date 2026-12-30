@@ -6,7 +6,7 @@ import { Site, Header, Starter, FooterLinks } from "./site"
 import { Metadata } from "./metadata"
 import { landingAnalytics } from "../lib/analytics.server"
 import { startLandingAnalytics } from "../lib/analytics"
-import { headline, whatIsVessel } from "../lib/contents"
+import { headline } from "../lib/contents"
 import { FieldGuide } from "./features"
 import { Artwork } from "./artwork"
 import { heroScript } from "../lib/river"
@@ -55,9 +55,6 @@ export default function Home({ data }: PageProps<typeof load>) {
             <Starter id="heroStart" mode={mode} select={select} />
             <Link className="readDocs" href="/start">
               Read the docs
-            </Link>
-            <Link className="readDocs" href={whatIsVessel.path}>
-              {whatIsVessel.headline}
             </Link>
           </div>
           <script id="hero-frame">{heroScript}</script>

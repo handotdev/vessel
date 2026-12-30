@@ -163,9 +163,6 @@
   display: inline-block;
   margin-top: 22px;
 }
-.river #home a.readDocs + a.readDocs {
-  margin-inline-start: 24px;
-}
 .river .drawing,
 .trials .lead .drawing {
   display: block;
