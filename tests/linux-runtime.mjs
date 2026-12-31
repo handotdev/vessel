@@ -132,9 +132,9 @@ function check(target) {
     const executable = execFileSync('tar',['--format=ustar','-cf','-','package.json','node_modules','.vessel/build','dist'],
       {cwd:app,maxBuffer:128*1024*1024,env:{...process.env,COPYFILE_DISABLE:'1'}})
     checkEntrypoint(target,platform,executable,probeExecutable)
-    const readme = text(join(app,'node_modules/vessel-react/README.md'))
+    const guide = text(join(root,'tools/npm/framework.md'))
     for (const [route, heading] of [['upload','Read a file in a page action'],['stream','Stream slower data with Suspense']]) {
-      const source = readme.split('## ' + heading)[1].split('```tsx\n')[1].split('```')[0]
+      const source = guide.split('## ' + heading)[1].split('```tsx\n')[1].split('```')[0]
       mkdirSync(join(app,'app',route))
       writeFileSync(join(app,'app',route,'page.tsx'),source)
     }

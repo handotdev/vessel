@@ -36,6 +36,13 @@ test('every published pair has notes and the site uses its most recent SDK', () 
   assert.equal(pin.resolved, current.framework.url)
 })
 
+test('copyable release commands use the project CLI in a fresh shell', () => {
+  for (const { framework } of releases) {
+    const { notes } = releaseNotes[framework.version]
+    for (const line of notes) assert.doesNotMatch(line, /\brun\s+`vessel\s/i, framework.version)
+  }
+})
+
 test('new versions need human notes and two complete publications from the same source', () => {
   const next = latest.replace(/\d+$/, n => String(Number(n) + 1))
   const sdk = registry('framework'), cli = registry('generator')

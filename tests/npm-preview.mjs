@@ -142,11 +142,11 @@ async function checkProject(cwd,env) {
   console.log('Verified the editable Side A project, all delivery modes and zero-byte budget rollback')
 }
 
-// Compile the published examples as a reader would, against the installed
+// Compile the SDK guide examples as a reader would, against the installed
 // TypeScript version. Adding a working action must prevent a static export
 // without destroying the last good public site.
 function checkGuide(app,env,bin) {
-  const guide=text(join(app,'node_modules/vessel-react/README.md'))
+  const guide=text(join(root,'tools/npm/framework.md'))
   const sample=(title,language='tsx',index=1)=>{
     const section=guide.split('## '+title+'\n')[1]?.split('\n## ')[0]
     const block=section?.split('```'+language+'\n')[index]?.split('```')[0]

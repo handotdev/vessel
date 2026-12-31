@@ -20,7 +20,7 @@ function prepare() {
   copyFileSync(join(root,'tests/fixture/tsconfig.json'),join(app,'tsconfig.json'))
   const put = (file, source) => writeFileSync(join(app, 'app',file),source)
   mkdirSync(join(app,'app/list'))
-  const guide = text(join(app,'node_modules/vessel-react/README.md'))
+  const guide = text(join(root,'tools/npm/framework.md'))
   put('list/page.tsx',guide.split('## Stream slower data with Suspense')[1].split('```tsx\n')[1].split('```')[0])
   put('layout.tsx',`
     import type {ReactNode} from 'react'
