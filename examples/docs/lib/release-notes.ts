@@ -3,8 +3,22 @@
 export const releaseNotes: Record<string, {
   title: string
   notes: string[]
+  guide?: { label: string; href: string }
   benchmark?: { label: string; href: string }
 }> = {
+  "0.2.0-alpha.33": {
+    title: "Hydrate just the controls in a shared layout",
+    notes: [
+      "Keep a cart button’s hooks inside the button and put it in `app/layout.tsx`. Pages can share its script while the rest of the layout stays HTML. Hooks in the layout itself still require full hydration.",
+      "With the same shared cart button, our catalog sent 5.3% less JavaScript than alpha.32, down from 75,408 to 71,403 bytes with gzip enabled. Hydration data fell from 1,600 to 16 bytes. The plain cart form still works with JavaScript disabled.",
+      "For plain HTML and isolated controls, Vessel can skip converting unused loader data to JSON. Shared reads and client navigation keep their existing data format.",
+      "When an API stream times out, the regular server and Node adapter now cancel the producer even if a read or write finishes just before the socket closes. In a test that forced this sequence, cleanup ran 48 out of 48 times, up from 0 on alpha.32.",
+      "The npm quickstart matches GitHub. Build and start messages use project scripts that work without a global install.",
+      "This release includes Blood 0.0.28 and SQLite fixes for generated column depth and defensive mode. Upgrade your local `vessel-react` package and run `npx vessel build --standalone` again to update the executable.",
+    ],
+    guide: { label: "Share a control across pages", href: "/rendering#layout-controls" },
+    benchmark: { label: "Compare the cart button results", href: "/benchmarks#layout-33" },
+  },
   "0.2.0-alpha.32": {
     title: "Updated SQLite for standalone apps",
     notes: [

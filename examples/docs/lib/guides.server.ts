@@ -179,7 +179,7 @@ const pages: Record<string,Section[]> = {
     ], examples:[code(samples.vote,"app/about/page.tsx")],
       after:"Keep the control as the only child of a stable element such as `aside`. Pass simple values from a loader or literal props. Independent controls can’t share React context." },
     { id:"layout-controls", title:"Share a control across pages", text:[
-      "In the next release, you can put a cart button in `app/layout.tsx`. Make it the only child of its own container, for example `<aside><CartButton /></aside>`. Keep its hooks inside `CartButton`. Render `{children}` once outside any condition or loop.",
+      "Put a cart button in `app/layout.tsx`. Make it the only child of its own container, for example `<aside><CartButton /></aside>`. Keep its hooks inside `CartButton`. Render `{children}` once outside any condition or loop.",
       "Pages can share the same script for that button. A direct visit sends just the control props for hydration. Run `npx vessel explain /` after building to see which controls hydrate. Hooks in the layout itself still require full hydration."
     ] },
     { id:"full", title:"Share state across the page", text:[

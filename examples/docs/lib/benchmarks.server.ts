@@ -2,6 +2,7 @@ import { recent, latestCharts, latestFrameworks, latestHeadline, linuxSection, d
 import { connectionSection, stressSection } from "./stress.server.ts"
 import { followupSection, previousSection, latestSection, type FollowupViews } from "./followup.server.ts"
 import catalog from "../public/benchmarks.json" with { type: "json" }
+import layoutStudy from "../public/benchmarks-layout-33.json" with { type: "json" }
 import { benchmarkPage } from "./contents.ts"
 import { describeMetric } from "./benchmark-copy.ts"
 import { release } from "./delivery.server.ts"
@@ -92,6 +93,30 @@ function details(id: string): BenchmarkSection {
   return { ...result(id), collapsed: true }
 }
 
+const scriptBytes = (scripts: { bytes: number }[]) => scripts.reduce((sum, file) => sum + file.bytes, 0)
+const shared = layoutStudy.layouts.find(row => row.placement === "layout")!
+const before = scriptBytes(shared.before.scripts)
+const after = scriptBytes(shared.after.scripts)
+const layoutSection: BenchmarkSection = {
+  id: "layout-33", title: "Shared cart button in alpha.33", collapsed: true,
+  text: [
+    `On the first catalog page, alpha.33 sent ${(100 * (1 - after / before)).toFixed(1)}% less JavaScript than alpha.32 with the same cart button in the shared layout. Inline hydration data fell from ${shared.before.inlineBytes.toLocaleString("en-US")} to ${shared.after.inlineBytes} bytes. A button inside the page saw no change.`,
+    "We opened a 20-item page in a 2,000-product store on macOS ARM64. Chrome, Firefox and WebKit requested the same scripts on Blood + Node and Blood + V8. We fetched those scripts with gzip enabled and counted the response bodies. The table excludes HTML and headers.",
+  ],
+  comparison: {
+    label: "Initial JavaScript by cart button placement",
+    headings: ["Cart counter", "Alpha.32 (bytes)", "Alpha.33 (bytes)"],
+    short: ["Alpha.32", "Alpha.33"],
+    rows: layoutStudy.layouts.map(row => [
+      row.placement === "layout" ? "Shared layout" : row.placement === "page" ? "Inside page" : "No counter",
+      scriptBytes(row.before.scripts).toLocaleString("en-US"),
+      scriptBytes(row.after.scripts).toLocaleString("en-US"),
+    ]),
+  },
+  after: "The cart form still worked with JavaScript disabled. [Share a control across pages](/rendering#layout-controls).",
+  download: { path: "/benchmarks-layout-33.json", label: "Download the script sizes and test setup (JSON)" },
+}
+
 const groups: Group[] = [
   {
     id: "current", title: "Vessel alpha.18", caption: "Server performance on Linux and macOS",
@@ -104,7 +129,7 @@ const groups: Group[] = [
     ],
   },
   {
-    id: "browser", title: "In the browser", caption: "Alpha.18 · A first visit in Chrome on macOS",
+    id: "browser", title: "In the browser", caption: "First visits on macOS · Alpha.18 charts, alpha.15 forms and alpha.33 layouts",
     sections: [
       { id: "catalog-browser", latest: recent("js", "click") },
       { id: "page-timing", title: "Opening a page on a running server", collapsed: true,
@@ -114,6 +139,7 @@ const groups: Group[] = [
         "In a separate test on alpha.15, we built a page with a Save button, then added a React counter.",
       ], charts: release.initial, after: "These charts count the script bytes that Chrome received. [Try the HTML form](/data#forms) or [add one interactive component](/rendering#islands)." },
       details("browser-bytes"),
+      layoutSection,
     ],
   },
   {

@@ -583,7 +583,7 @@ We repeated the connection check in 16 pairs of fresh Vessel launches on the sam
 
 ## In the browser
 
-Alpha.18 · A first visit in Chrome on macOS
+First visits on macOS · Alpha.18 charts, alpha.15 forms and alpha.33 layouts
 
 ### Initial JavaScript
 
@@ -685,6 +685,22 @@ Both apps read a cookie, query SQLite and handle a native POST to the same endpo
 External scripts use compressed response sizes. Uncompressed HTML includes the inline bytes.
 
 We made 48 visits in fresh Chrome 159 contexts across two runs. Each page and server had six visits with scripting enabled and six with it disabled. All forms worked in both cases. [Try an HTML-only form](https://vesseljs.com/data#forms) or [hydrate a single control](https://vesseljs.com/rendering#islands).
+
+### Shared cart button in alpha.33
+
+On the first catalog page, alpha.33 sent 5.3% less JavaScript than alpha.32 with the same cart button in the shared layout. Inline hydration data fell from 1,600 to 16 bytes. A button inside the page saw no change.
+
+We opened a 20-item page in a 2,000-product store on macOS ARM64. Chrome, Firefox and WebKit requested the same scripts on Blood + Node and Blood + V8. We fetched those scripts with gzip enabled and counted the response bodies. The table excludes HTML and headers.
+
+[Download the script sizes and test setup (JSON)](https://vesseljs.com/benchmarks-layout-33.json)
+
+| Cart counter | Alpha.32 (bytes) | Alpha.33 (bytes) |
+| --- | --- | --- |
+| Shared layout | 75,408 | 71,403 |
+| Inside page | 71,527 | 71,527 |
+| No counter | 0 | 0 |
+
+The cart form still worked with JavaScript disabled. [Share a control across pages](https://vesseljs.com/rendering#layout-controls).
 
 ## Development and builds
 
@@ -880,14 +896,15 @@ Each row shows the median throughput and median p95 across 20 timed rounds. The 
 
 [All attempts by phase](https://github.com/handotdev/vessel/blob/main/native/experiments/phase1/burst/RELEASE.md) · [Replay the measurements](https://github.com/handotdev/vessel/blob/main/native/experiments/phase1/burst/README.md#replay)
 
-### npm downloads through alpha.32
+### npm downloads through alpha.33
 
-Compared with 0.2.0-alpha.31, the `vessel-react` archive for 0.2.0-alpha.32 is 22 bytes larger. The `create-vessel-app` generator is 1 byte smaller.
+Compared with 0.2.0-alpha.32, the `vessel-react` archive for 0.2.0-alpha.33 is 6,813 bytes smaller. The `create-vessel-app` generator is 1 byte smaller.
 
 These are compressed npm downloads before installing dependencies. Browser JavaScript is measured separately.
 
 | Release | SDK (bytes) | Generator (bytes) |
 | --- | --- | --- |
+| 0.2.0-alpha.33 | 905,816 | 77,893 |
 | 0.2.0-alpha.32 | 912,629 | 77,894 |
 | 0.2.0-alpha.31 | 912,607 | 77,895 |
 | 0.2.0-alpha.30 | 912,276 | 77,897 |

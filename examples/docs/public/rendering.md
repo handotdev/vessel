@@ -55,7 +55,7 @@ Keep the control as the only child of a stable element such as `aside`. Pass sim
 
 ## Share a control across pages
 
-In the next release, you can put a cart button in `app/layout.tsx`. Make it the only child of its own container, for example `<aside><CartButton /></aside>`. Keep its hooks inside `CartButton`. Render `{children}` once outside any condition or loop.
+Put a cart button in `app/layout.tsx`. Make it the only child of its own container, for example `<aside><CartButton /></aside>`. Keep its hooks inside `CartButton`. Render `{children}` once outside any condition or loop.
 
 Pages can share the same script for that button. A direct visit sends just the control props for hydration. Run `npx vessel explain /` after building to see which controls hydrate. Hooks in the layout itself still require full hydration.
 
