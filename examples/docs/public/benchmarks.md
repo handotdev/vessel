@@ -880,14 +880,25 @@ Each row shows the median throughput and median p95 across 20 timed rounds. The 
 
 [All attempts by phase](https://github.com/handotdev/vessel/blob/main/native/experiments/phase1/burst/RELEASE.md) · [Replay the measurements](https://github.com/handotdev/vessel/blob/main/native/experiments/phase1/burst/README.md#replay)
 
-### npm downloads through alpha.21
+### npm downloads through alpha.32
 
-Compared with 0.2.0-alpha.20, the `vessel-react` archive for 0.2.0-alpha.21 is 358 bytes larger. The `create-vessel-app` generator is 8 bytes smaller.
+Compared with 0.2.0-alpha.31, the `vessel-react` archive for 0.2.0-alpha.32 is 22 bytes larger. The `create-vessel-app` generator is 1 byte smaller.
 
 These are compressed npm downloads before installing dependencies. Browser JavaScript is measured separately.
 
 | Release | SDK (bytes) | Generator (bytes) |
 | --- | --- | --- |
+| 0.2.0-alpha.32 | 912,629 | 77,894 |
+| 0.2.0-alpha.31 | 912,607 | 77,895 |
+| 0.2.0-alpha.30 | 912,276 | 77,897 |
+| 0.2.0-alpha.29 | 912,147 | 77,898 |
+| 0.2.0-alpha.28 | 912,068 | 77,892 |
+| 0.2.0-alpha.27 | 921,825 | 77,897 |
+| 0.2.0-alpha.26 | 921,804 | 77,893 |
+| 0.2.0-alpha.25 | 921,760 | 77,896 |
+| 0.2.0-alpha.24 | 921,703 | 77,899 |
+| 0.2.0-alpha.23 | 921,505 | 77,897 |
+| 0.2.0-alpha.22 | 921,341 | 77,896 |
 | 0.2.0-alpha.21 | 921,354 | 77,891 |
 | 0.2.0-alpha.20 | 920,996 | 77,899 |
 | 0.2.0-alpha.19 | 920,977 | 77,894 |

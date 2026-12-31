@@ -641,6 +641,12 @@ try {
         assert.ok(entry.includes('href="https://www.npmjs.com/package/vessel-react/v/' + version + '"'), version)
         assert.ok(entry.includes('dateTime="' + published + '"'), version)
         assert.equal(entry.includes('>Latest<'), i === 0)
+        if (version === '0.2.0-alpha.32') {
+          assert.ok(entry.includes('SQLite') && entry.includes('vessel build --standalone'))
+        }
+        if (version === '0.2.0-alpha.31') {
+          assert.ok(entry.includes('traceparent') && entry.includes('X-Cloud-Trace-Context'))
+        }
         if (version === '0.2.0-alpha.21') {
           assert.ok(entry.includes('scroll position') && entry.includes('session storage'))
           assert.equal(guide?.href, '/routing#part-3')
@@ -812,9 +818,13 @@ try {
       assert.equal(downloads.title, 'npm downloads through ' + recent[0].split('-')[1])
       assert.ok(downloads.text[0].includes(recent[0]))
       const pin = json(join(site, 'package-lock.json')).packages['node_modules/vessel-react']
-      for (const [index, edition] of [21, 20, 19].entries()) {
-        const { framework, generator } = json(join(site, 'lib/npm-alpha-' + edition + '.json'))
-        assert.equal(framework.version, '0.2.0-alpha.' + edition)
+      const receipts = [
+        ...json(join(site, 'lib/npm-releases.json')),
+        ...[21, 20, 19].map(edition => json(join(site, 'lib/npm-alpha-' + edition + '.json'))),
+      ]
+      for (const [index, { framework, generator }] of receipts.entries()) {
+        assert.equal(framework.name, 'vessel-react')
+        assert.equal(generator.name, 'create-vessel-app')
         assert.equal(generator.version, framework.version)
         assert.equal(releases[index].version, framework.version)
         assert.equal(releases[index].published, framework.published)
@@ -830,8 +840,12 @@ try {
           assert.equal(framework.url, pin.resolved)
         }
       }
-      assert.ok(downloads.text[0].includes('358 bytes larger'))
-      assert.ok(downloads.text[0].includes('8 bytes smaller'))
+      for (const name of ['framework', 'generator']) {
+        const delta = receipts[0][name].size - receipts[1][name].size
+        const unit = Math.abs(delta) === 1 ? 'byte' : 'bytes'
+        const change = delta ? display(Math.abs(delta)) + ' ' + unit + (delta > 0 ? ' larger' : ' smaller') : 'the same size'
+        assert.ok(downloads.text[0].includes(change), 'Missing download comparison for ' + name)
+      }
       assert.deepEqual(downloads.comparison.rows.find(row => row[0] === '0.2.0-alpha.18'),
         ['0.2.0-alpha.18', '837,453', '80,292'])
       for (const [edition, summary] of [['17', checked.previousSummary], ['18', checked.current]]) {
