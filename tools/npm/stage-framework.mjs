@@ -55,10 +55,15 @@ export function stageFramework(sdk) {
       const release = readFileSync(dest, 'utf8')
       if (!entry.test(code) || !entry.test(release)) throw Error('Review the standalone entry point.')
       if (!hint.test(code) || !hint.test(release)) throw Error('Review the standalone build hint.')
-      // The package CLI can override an executable pin for a Node build.
+      // Only the registry CLI supports --runtime. The checkout wraps a
+      // frozen file dependency. Check its original hint before replacing it.
+      const checkout = name === 'vesseljs'
       const fallback = code.match(hint)[0].replace('bless build and bless start',
-        'npx vessel build --runtime node and npm start')
-      if (fallback !== release.match(hint)[0]) throw Error('Review the packaged Node recovery command.')
+        checkout ? 'npm run build and npm start' : 'npx vessel build --runtime node and npm start')
+      const expected = checkout
+        ? "const fallback = 'For Node-only dependencies use vessel build and vessel start --engine node.'"
+        : fallback
+      if (expected !== release.match(hint)[0]) throw Error('Review the packaged Node recovery command.')
       const bootstrap = code.match(entry)[0]
       const define = `'process.env.NODE_ENV':'"production"'`
       if (!release.includes(define)) throw Error('Review standalone build mode defines.')
