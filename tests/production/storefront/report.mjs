@@ -158,6 +158,35 @@ export function schedule(config) {
   return plan
 }
 
+export function checkWrites(writes,config) {
+  let posts=0,extraGets=0,previous
+  assert.equal(writes.windows.length,3)
+  for(const [i,w] of [writes.warmup,...writes.windows].entries()){
+    assert.equal(w.rows.length,i?config.posts:config.warmPosts)
+    let spent=0
+    for(const [j,[value,status,stored,elapsed]] of w.rows.entries()){
+      assert.equal(value,['7','0','3','abc'][j%4])
+      assert.equal(status,j%2?422:303)
+      assert.equal(stored,j%4<2?7:3)
+      assert(Number.isFinite(elapsed)&&elapsed>0)
+      spent+=elapsed
+      posts++
+      if(status===303)extraGets++
+    }
+    interval(w)
+    // Durations are rounded per request to the nearest microsecond.
+    assert(spent<=w.elapsedMs+(1+w.rows.length)/1000,'Truncated form window')
+    if(previous)assert(w.begin>=previous.end&&Date.parse(w.start)>=Date.parse(previous.finish),'Overlapping forms')
+    previous=w
+    for(const [name,status] of [['valid',303],['invalid',422]]){
+      const times=w.rows.filter(r=>r[1]===status).map(r=>r[3])
+      assert.deepEqual(w[name],{count:times.length,p50:percentile(times,50),p95:percentile(times,95),p99:percentile(times,99)})
+    }
+    assert.equal(w.requests,w.rows.length*1.5)
+  }
+  return {posts,extraGets}
+}
+
 // Keep measured, warm, live-check and browser counts separate. Only use the
 // exact full plan for a comparison. Never pool percentiles across clients.
 export function summarize(report) {
@@ -216,24 +245,9 @@ export function summarize(report) {
         assert(v.js<=prior.js && v.inline<=prior.inline,'Initial payload increased on '+route)
       }
     }
-    assert.equal(writes.windows.length,3)
-    for(const [i,w] of [writes.warmup,...writes.windows].entries()){
-      assert.equal(w.rows.length,i?config.posts:config.warmPosts)
-      for(const [j,[value,status,stored,elapsed]] of w.rows.entries()){
-        assert.equal(value,['7','0','3','abc'][j%4])
-        assert.equal(status,j%2?422:303)
-        assert.equal(stored,j%4<2?7:3)
-        assert(elapsed>0)
-        posts++
-        if(status===303)extraGets++
-      }
-      interval(w)
-      for(const [name,status] of [['valid',303],['invalid',422]]){
-        const times=w.rows.filter(r=>r[1]===status).map(r=>r[3])
-        assert.deepEqual(w[name],{count:times.length,p50:percentile(times,50),p95:percentile(times,95),p99:percentile(times,99)})
-      }
-      assert.equal(w.requests,w.rows.length*1.5)
-    }
+    const result=checkWrites(writes,config)
+    posts+=result.posts
+    extraGets+=result.extraGets
   }
   for(const [i,row] of report.reads.entries()){
     assert.deepEqual(row.case,plan[i])

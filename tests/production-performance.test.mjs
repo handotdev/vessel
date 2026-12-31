@@ -50,6 +50,31 @@ test('Local evidence cannot grant a beta or transfer a win between modes',()=>{
   assert.deepEqual(first.default,{beta:'unverified',blocked:[],watch:[]})
 })
 
+test('include the paired cart only for the matching runtime and release',()=>{
+  const f=fixture()
+  const {commit,receipt,previous,sdk}=f.proof
+  f.forms={pins:{commit,receipt,previous,sdk},pilot:false,machine:structuredClone(f.storefront.machine),
+    summary:{alerts:[{engine:'standalone',key:'layout/valid/p95'}],watch:[{engine:'blood',key:'page/cpuUs'}]}}
+  assert.throws(()=>decisions(f))
+  f.proof.forms='f'.repeat(64)
+  const result=decisions(f)
+  assert.deepEqual(result.default,{beta:'unverified',blocked:[],watch:['forms/page/cpuUs']})
+  assert.deepEqual(result.standaloneLive,{beta:'blocked',blocked:['forms/layout/valid/p95'],watch:[]})
+  assert.deepEqual(result.standalone,result.standaloneLive)
+  for(const corrupt of [
+    f=>delete f.forms,
+    f=>f.forms.pilot=true,
+    f=>f.forms.pins.receipt='other',
+    f=>f.forms.pins.sdk='old',
+    f=>f.forms.pins.previous='mixed',
+    f=>f.forms.machine.arch='other',
+  ]){
+    const altered=structuredClone(f)
+    corrupt(altered)
+    assert.throws(()=>decisions(altered))
+  }
+})
+
 test('Reject mixed releases, partial runs, missing performance failures and changed inputs',()=>{
   for(const corrupt of [
     f=>f.proof.receipt='other',f=>f.proof.sdk='A',f=>f.proof.full='other',f=>f.proof.comparison='other',

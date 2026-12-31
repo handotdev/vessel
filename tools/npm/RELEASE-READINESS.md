@@ -39,6 +39,8 @@ node tests/production/performance.mjs --checkout "$candidate" \
   --output "$candidate/.work/performance.json"
 ```
 
+For [paired form timing](../../tests/production/storefront/README.md#check-cart-latency-in-both-launch-orders), run the full cart comparison separately. Add `--forms "$forms"` to include its report on both the initial review and replay. The form check compares successful saves and validation errors separately. It also checks startup and shutdown in both launch orders. A review without this extra input covers form behavior and mixed workloads only.
+
 Pass directories for the rollout, live series with `--soak` and storefront budget. Pass files from the full PostgreSQL `--compare` and `--retention` runs. Keep the original packages, offline caches and build tools available. Replace `--output` with `--check` to run the underlying verifiers again and compare with the saved decision.
 
 An exit of 2 means incomplete or invalid evidence. An exit of 1 with a verified report means at least one mode has a blocking finding. A zero exit leaves the beta unverified pending external checks. Review the watch list even then. The default server carries the PostgreSQL and Blood + Node storefront findings. Both standalone modes carry the standalone storefront findings. The live decision still requires its own comparison and both hour-long transitions. Keep private results outside Git.

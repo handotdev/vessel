@@ -42,6 +42,23 @@ The first command runs the layout and page comparisons, then two equal-work memo
 
 Read `budget.json` for browser bytes, the two runtimes' individual results and the exact metrics to investigate. A nonzero exit with a complete and verified budget means at least one metric exceeded the limits below. A missing or invalid budget cannot pass. Keep the printed digest alongside the release evidence. This check covers the storefront. Run the fixed-rate rollout and recovery tests separately.
 
+## Check cart latency in both launch orders
+
+The read test submits forms once per build for correctness. Use this separate comparison to tell whether saves got slower. Run from a trusted checkout of these tools. Set `candidate` to the clean checkout holding the packed release. Keep the original receipt digest and public SDK archive.
+
+```sh
+node tests/production/storefront/forms.mjs --checkout "$candidate" \
+  --receipt "$RECEIPT_DIGEST" --from "$previous" --output .work/forms.json
+node tests/production/storefront/forms.mjs --checkout "$candidate" \
+  --receipt "$RECEIPT_DIGEST" --from "$previous" --check .work/forms.json
+```
+
+- Compare the page and shared layout on each engine. Each uses 16 fresh process pairs, eight in each order. Each process warms up with 100 submissions and runs three windows of 400. Altogether the full run checks 153,600 timed submissions, 12,800 warmups and 83,200 redirect GETs.
+- A single client alternates valid and invalid changes. Success timing includes the 303 and the following GET. A rejected form measures its 422 reply. After each response, verify the quantity in SQLite and in the page. Keep validation time separate from the HTTP latency.
+- Take the median of the three window percentiles for each process. Check p50, p95 and p99 separately for success and validation. Report worker readiness, shutdown and server CPU per timed submission including redirects. If any measured process uses fewer than ten Linux scheduler ticks, flag CPU resolution and skip the CPU ratio for that group.
+- A cost increase above 5% in at least 12 of 16 pairs that also exceeds 5% in both launch-order medians blocks that runtime. Review other median increases above 5% on the watch list. A finding returns 1 with a complete report. Invalid evidence returns 2.
+- Add `--pilot` to both commands for a short check. Use another filename. The [performance review](../../../tools/npm/RELEASE-READINESS.md#check-all-performance-findings-against-one-release) accepts only a full comparison and verifies it against the same checkout, machine and receipt.
+
 ## Check memory after equal work
 
 A faster runtime completes more reads in a timed test. Use this separate diagnostic to compare the same number of reads, keeping the process alive for 16 seconds after closing every client. It records resident memory and open descriptors at startup, after each wave and five times during the idle period. It does not force garbage collection.

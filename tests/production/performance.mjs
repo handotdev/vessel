@@ -10,7 +10,7 @@ import { digest, json } from '../support.mjs'
 const modes=['default','standalone','standaloneLive']
 const prefix=(name,keys)=>keys.map(k=>name+'/'+k)
 
-export function decisions({proof,rollout,mixed,live,storefront,postgres,retention}){
+export function decisions({proof,rollout,mixed,live,storefront,postgres,retention,forms}){
   const {commit,receipt,previous,comparison,full,sdk}=proof
   assert.equal(rollout.commit,commit)
   assert.equal(rollout.receipt,receipt)
@@ -25,6 +25,14 @@ export function decisions({proof,rollout,mixed,live,storefront,postgres,retentio
     assert.equal(storefront.inputs[key],value,'Changed storefront input '+key)
   }
   assert.deepEqual(storefront.machine,{...mixed.machine,commit})
+  assert.equal(!!forms,!!proof.forms)
+  if(forms){
+    assert.equal(forms.pilot,false)
+    assert.deepEqual(forms.machine,storefront.machine)
+    for(const [key,value] of Object.entries({commit,receipt,previous,sdk})){
+      assert.equal(forms.pins[key],value,'Changed form input '+key)
+    }
+  }
   assert.deepEqual(postgres.pins,retention.pins)
   assert.deepEqual(postgres.machine,retention.machine)
   assert.equal(postgres.machine.commit,commit)
@@ -45,6 +53,12 @@ export function decisions({proof,rollout,mixed,live,storefront,postgres,retentio
     const shop=storefront.byEngine[ordinary?'blood':'standalone']
     const blocked=[...prior.blocked,...prefix('storefront',shop.investigate)]
     const watch=[...prior.watch]
+    if(forms){
+      const engine=ordinary?'blood':'standalone'
+      const selected=rows=>prefix('forms',rows.filter(r=>r.engine===engine).map(r=>r.key))
+      blocked.push(...selected(forms.summary.alerts))
+      watch.push(...selected(forms.summary.watch))
+    }
     if(ordinary){
       blocked.push(...prefix('postgres',postgres.blocked))
       watch.push(...prefix('postgres',pgWatch))
@@ -66,7 +80,7 @@ export function verifyExit(cwd,args,env,expected,log='inherit'){
 
 function run(){
   const inputs=['checkout','from','receipt','rollout','live','storefront','postgres','retention']
-  const options=Object.fromEntries([...inputs,'output','check'].map(k=>[k,{type:'string'}]))
+  const options=Object.fromEntries([...inputs,'forms','output','check'].map(k=>[k,{type:'string'}]))
   const {values:v}=parseArgs({options})
   assert(inputs.every(k=>v[k])&&!!v.output!==!!v.check,
     'Use --checkout --from --receipt --rollout --live --storefront --postgres --retention and --output or --check')
@@ -78,6 +92,7 @@ function run(){
     rollout:join(folder,'verdict.json'),live:resolve(v.live,'index.json'),
     storefront:resolve(v.storefront,'budget.json'),postgres:resolve(v.postgres),retention:resolve(v.retention)
   }
+  if(v.forms)files.forms=resolve(v.forms)
   const hashes=()=>Object.fromEntries(Object.entries(files).map(([k,file])=>{
     assert(lstatSync(file).isFile(),'Expected a file for '+k)
     return [k,digest(file)]
@@ -92,7 +107,8 @@ function run(){
   const rollout=json(files.rollout),live=json(files.live),mixed=json(files.full)
   const storefront=json(files.storefront)
   const postgres=json(files.postgres).comparison,retention=json(files.retention).load
-  const result=decisions({proof,rollout,live,mixed,storefront,postgres,retention})
+  const forms=v.forms?json(files.forms):undefined
+  const result=decisions({proof,rollout,live,mixed,storefront,postgres,retention,forms})
   const runCheck=(script,args,blocked=false)=>{
     console.log('Checking',script,...args)
     verifyExit(dir,['tests/production/'+script+'.mjs','--from',from,...args],env,Number(blocked))
@@ -101,6 +117,11 @@ function run(){
   runCheck('live-series',['--comparison',files.comparison,'--soak','--check',resolve(v.live)])
   runCheck('storefront/budget',['--check',resolve(v.storefront)],
     Object.values(storefront.byEngine).some(e=>e.investigate.length))
+  if(forms){
+    const args=[join(import.meta.dirname,'storefront/forms.mjs'),'--checkout',dir,'--receipt',v.receipt,
+      '--from',from,'--check',files.forms]
+    verifyExit(dir,args,env,Number(forms.summary.alerts.length>0))
+  }
   runCheck('postgres',['--compare','--check',files.postgres],postgres.blocked.length>0)
   runCheck('postgres',['--retention','--check',files.retention])
   verify()

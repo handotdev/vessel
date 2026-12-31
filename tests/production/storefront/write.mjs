@@ -6,7 +6,7 @@ import { percentile, round } from '../measure.mjs'
 
 // The timer includes the success redirect. Validate the rendered result
 // and committed row independently, after stopping the timer for each write.
-export async function writes(server,path,{posts,warmPosts}) {
+export async function writes(server,path,{posts,warmPosts},sample) {
   const agent=new Agent({keepAlive:true,maxSockets:1})
   const url=new URL('/cart',server.url)
   assert.equal(url.hostname,'127.0.0.1')
@@ -70,9 +70,9 @@ export async function writes(server,path,{posts,warmPosts}) {
   }
   try{
     const warmup=await run(warmPosts)
-    const windows=[]
+    const windows=[],before=sample?.()
     for(let i=0;i<3;i++)windows.push(await run(posts))
-    return {warmup,windows}
+    return {warmup,windows,...(sample?{before,after:sample()}:{})}
   }finally{
     agent.destroy()
     reset.run()
