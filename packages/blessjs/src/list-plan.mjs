@@ -91,23 +91,33 @@ export function listPlan(ast, source) {
     }
     if (node !== root) html += '>'
     const children = node.children.filter(c=>c.type!=='JSXText'||!/^[\t \r\n]*[\r\n][\t \r\n]*$/.test(source.slice(c.start,c.end)))
-    let text = false, expression = false
+    let text = false, previous
+    function separator() {
+      if (!text) return
+      // React inserts a separator only between nonempty text children.
+      // Mark both sides so an empty expression falls back to React.
+      if (previous) previous.neighbor = true
+      html += '<!-- -->'
+    }
     for (const child of children) {
       if (child.type === 'JSXElement') {
         if (!element(child)) return false
-        text = expression = false
+        text = false
+        previous = undefined
       } else if (child.type === 'JSXText') {
-        if (text || !simpleText.test(child.value) || child.value!==source.slice(child.start,child.end)) return false
+        if (!simpleText.test(child.value) || child.value!==source.slice(child.start,child.end)) return false
+        if (text && !previous) return false
+        separator()
         html += child.value
         text = true
+        previous = undefined
       } else if (child.type === 'JSXExpressionContainer') {
         if (!row) {
           if (children.length!==1 || child.expression.type !== 'CallExpression' || !repeat(child.expression)) return false
         } else {
-          if (expression) return false
-          if (text) html += '<!-- -->'
+          separator()
           if (!insert(child.expression,text)) return false
-          expression = true
+          previous = plan.fields.at(-1)
           text = true
         }
       } else return false

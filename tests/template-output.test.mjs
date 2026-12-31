@@ -39,9 +39,9 @@ test('a fixed row shape never extends the set of allowed JSX expressions',()=>{
     ['<time>{row.year}</time>','<a href={row.name}>{row.year}</a>'],
     ['<time>{row.year}</time>','<img src={row.name} />'],
     ['<time>{row.year}</time>','<title>{row.name}</title>'],
-    ['<time>{row.year}</time>','<em>{row.name}{row.year}</em>'],
+    ['<time>{row.year}</time>','<em>{row.name}{row.year.toString()}</em>'],
     ['<time>{row.year}</time>','<input defaultValue={row.name}/>'],
-    ['<time>{row.year}</time>','<span>{row.name} suffix</span>'],
+    ['<time>{row.year}</time>','<span>{row.name} suffix &lt;</span>'],
     ['<time>{row.year}</time>','<span>{row.constructor}</span>'],
     ['<time>{row.year}</time>','<span>{row["year"]}</span>'],
     ['<time>{row.year}</time>','<span>{row.value.year}</span>'],
@@ -83,6 +83,29 @@ test('empty, short or unexpected row values return control to the same page',()=
   assert.equal(renderListPlan(plan,{entries:[...data.entries,{...row('test'),rate:null}]}),undefined)
 })
 
+const mixed=page.replace('<time>{row.year}</time>',
+  '<time>{row.year} · {row.name}</time><em>{row.name}{row.year}</em><span>{row.name} suffix</span>')
+
+test('a missing text neighbor leaves the placement of separators to React',()=>{
+  const forms=[
+    ['{row.name}{row.year}', ['name','year']],
+    ['{row.name} suffix', ['name']],
+    ['prefix {row.year}', ['year']],
+    ['{row.year} · {row.name}', ['year','name']],
+    ['{row.year}{row.name}{row.id}', ['year','name','id']]
+  ]
+  for(const [markup,names] of forms){
+    const plan=compileView(page.replace('{row.year}',markup))
+    assert(plan,markup)
+    const entries=[...data.entries,{...row('book',5),year:0}]
+    assert(renderListPlan(plan,{entries}),markup)
+    for(const key of names){
+      const last={...entries.at(-1),[key]:''}
+      assert.equal(renderListPlan(plan,{entries:[...data.entries,last]}),undefined,markup+' '+key)
+    }
+  }
+})
+
 test('the packed shape matches real compiled JSX on both React server builds',async t=>{
   mkdirSync(join(root,'.work'),{recursive:true})
   const dir=mkdtempSync(join(root,'.work/list-plan-'))
@@ -94,6 +117,7 @@ test('the packed shape matches real compiled JSX on both React server builds',as
     writeFileSync(path,source)
   }
   put('page.tsx',head+page)
+  put('mixed/page.tsx',head+mixed)
   const counter="import {useState} from 'react'\nfunction Counter(){const [n]=useState(0);return <button>{n}</button>}\n"
   put('shared/layout.tsx',counter+'export default function Layout({children}){return <main><aside><Counter/></aside>{children}</main>}')
   put('shared/page.tsx',head+page)
@@ -109,7 +133,7 @@ test('the packed shape matches real compiled JSX on both React server builds',as
     try {
       const {routes}=await build.run()
       const selected=routes.filter(route=>route.listPlan)
-      assert.deepEqual(selected.map(route=>route.pattern).sort(),dev?[]:['/','/shared'])
+      assert.deepEqual(selected.map(route=>route.pattern).sort(),dev?[]:['/','/mixed','/shared'])
       for (const route of routes)assert(!Object.hasOwn(route.browser,'listPlan'))
       if(dev)continue
       const values=[-1,0,1e-7,0.1234,1e25,'','\r\n\u0000','🍋','\udfff','\ud800','&lt;','a "quote"',
@@ -120,8 +144,14 @@ test('the packed shape matches real compiled JSX on both React server builds',as
         for (const renderString of [render,edge])for(const a of values)for(const b of values){
           const data={entries:[row(a,1),row(b,2),{...row(a),id:b,rate:-0.25},{...row(b),id:a,rate:1.5e24}]}
           const view=renderListPlan(plan,data)
+          if(route.pattern==='/mixed'&&(a===''||b==='')){
+            assert.equal(view,undefined)
+            const original=modules[0].default({data})
+            assert.equal(renderString(compactLists(original)),renderString(original))
+            continue
+          }
           assert(view)
-          if (route.pattern==='/') {
+          if (route.pattern!=='/shared') {
             const html=renderString(view)
             assert.equal(html,renderString(h(modules[0].default,{data})))
             assert(!html.includes('<script>'))
