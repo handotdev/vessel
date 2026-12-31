@@ -132,7 +132,7 @@ async function build(values) {
   if (values.engine !== undefined || values.host !== undefined || values.port !== undefined)
     throw Error(values.standalone
       ? 'A standalone build embeds its own server. Set --host and --port when running the executable.'
-      : 'Both HTTP listeners use the same build. Set --engine, --host or --port with vessel start.')
+      : 'Both HTTP listeners use the same build. Set --engine, --host or --port with npx vessel start.')
   header(values.standalone ? 'Standalone build' : labels.build)
   if (values.standalone) {
     const { buildStandalone } = await import('../src/standalone/package.mjs')
@@ -155,7 +155,7 @@ async function build(values) {
   const pages = manifest.prerendered?.length
   if (pages) out.write('  Prerendered ' + pages + ' public ' + (pages === 1 ? 'path' : 'paths'))
   if (!out.interactive) {
-    console.log(`✦ Vessel · ${count} · ${totalMs} ms\n  Bundle ${bundleMs} ms and type check ${typeMs} ms ran in parallel.\n  Ready in .vessel/build · vessel start`)
+    console.log(`✦ Vessel · ${count} · ${totalMs} ms\n  Bundle ${bundleMs} ms and type check ${typeMs} ms ran in parallel.\n  Ready in .vessel/build · npm start`)
     return
   }
   out.success('Built ' + count, totalMs)
@@ -193,11 +193,11 @@ async function main() {
   } })
   if (values.version) return console.log(version)
   if (!command || command === 'help') return help()
-  if (!Object.hasOwn(commands, command)) throw Error(`Unknown command "${command}". Run vessel --help.`)
+  if (!Object.hasOwn(commands, command)) throw Error(`Unknown command "${command}". Run npx vessel --help.`)
   if (values.help) return help(command)
   if (command === 'runtime') {
     if (args.length || Object.keys(values).some(key => !['target','offline'].includes(key)))
-      throw Error('Use vessel runtime [--target PLATFORM] [--offline].')
+      throw Error('Use npx vessel runtime [--target PLATFORM] [--offline].')
     header(labels.runtime)
     const { runtime } = await import('../src/standalone/runtime.mjs')
     const { descriptor } = await runtime(root, values.target, { offline: values.offline })
@@ -207,15 +207,15 @@ async function main() {
     return
   }
   if ((values.standalone && command !== 'build') || ((values.target !== undefined || values.offline) && !values.standalone))
-    throw Error('Use vessel build --standalone [--target PLATFORM].')
+    throw Error('Use npx vessel build --standalone [--target PLATFORM].')
   if (values['no-open'] && command !== 'dev') throw Error('Use --no-open with vessel dev.')
   if (values.concurrency !== undefined && command !== 'export') throw Error('Use --concurrency with vessel export.')
   if (values.debug && command !== 'dev') throw Error('Use --debug only with vessel dev.')
   if (command === 'explain') {
-    if (args.length !== 1) throw Error('Provide a path. For example, vessel explain /records/blue-hour')
+    if (args.length !== 1) throw Error('Provide a path. For example, npx vessel explain /')
     return inspect(args[0], values.json)
   }
-  if (args.length || values.json) throw Error(`Unexpected argument for vessel ${command}. Run vessel --help.`)
+  if (args.length || values.json) throw Error(`Unexpected argument for vessel ${command}. Run npx vessel --help.`)
   process.env.NODE_ENV = command === 'dev' ? 'development' : 'production'
   if (command === 'build') return build(values)
   if (command === 'export') {

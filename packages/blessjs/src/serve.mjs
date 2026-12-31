@@ -103,7 +103,7 @@ export async function serve({ root, dev, engine, port: requestedPort, host, debu
       if (stopping) return
       const now = Date.now()
       restarts = restarts.filter(t => now - t < 30000)
-      if (restarts.length >= 3) return fail(new Error('React renderer exited repeatedly. Inspect the app and run bless start again.'))
+      if (restarts.length >= 3) return fail(new Error('React renderer exited repeatedly. Inspect the app and try npm start again.'))
       restarts.push(now)
       console.error('Bless · React renderer exited. Restarting on the same private socket.')
       startWorker().catch(fail)

@@ -82,6 +82,16 @@ try {
   assert.equal(text(join(app, 'AGENTS.md')), text(join(root, 'tools/npm/app-agents.md')))
   const bin = join(app, 'node_modules/.bin/vessel')
   assert.equal(realpathSync(bin), join(app, 'node_modules', framework.name, 'bin/vessel.mjs'))
+  // A new shell has no global Vessel CLI. Verify the real recovery path
+  // and the command printed after a non-interactive production build.
+  assert.equal(pkg.scripts.build, 'vessel build')
+  assert.equal(pkg.scripts.start, 'vessel start')
+  await assert.rejects(run('npm', ['start', '--', '--port', '0'], app), error => {
+    assert.equal(error.code, 1)
+    assert.match(error.stderr, /No production build here\..*npm run build/)
+    assert.doesNotMatch(error.stderr, /Run vessel build/)
+    return true
+  })
   // Static export remains available but must not override Vercel's Container preset.
   assert.ok(!existsSync(join(app, 'vercel.json')))
   for (const file of ['Dockerfile.vercel', '.dockerignore', '.vercelignore']) {
@@ -109,6 +119,14 @@ try {
   const exportSite = () => run('npm', ['run', 'export'], app)
   await exportSite()
   checkExport('Hello')
+  // Copy the suggested command as a user would, outside an npm script.
+  await assert.rejects(run('npx', ['vessel', 'explain'], app), error => {
+    assert.equal(error.code, 1)
+    assert.match(error.stderr, /For example, npx vessel explain \/\s*$/)
+    return true
+  })
+  const inspected = await run('npx', ['vessel', 'explain', '/'], app)
+  assert.match(inspected.stdout, /app\/page\.tsx/)
   const nested = join(app, 'app/docs/about')
   mkdirSync(nested, { recursive: true })
   writeFileSync(join(nested, 'page.tsx'), 'export default function About() { return <h1>About Vessel</h1> }')
@@ -331,7 +349,11 @@ try {
     if (mode === 'start' && engine === 'blood') {
       addProfile(app, framework.name)
       writeFileSync(catalog,Buffer.alloc(catalogBytes,97))
+      const plain = await run('npm', ['run', 'build'], app)
+      assert.match(plain.stdout, /Ready in \.vessel\/build · npm start/)
+      assert.doesNotMatch(plain.stdout, /Ready in .*· vessel start/)
       const build = await invoke('build')
+      assert.match(build.stdout, /npm start/)
       assert.match(build.stdout, /Built 8 routes/)
       assert.match(build.stdout, /JS \(gzip\)/)
       assert.match(build.stdout, /\/hello\/\[name\]/)
@@ -456,7 +478,7 @@ try {
   await assert.rejects(invoke('build', '--standalone', '--offline'), error => {
     assert.match(error.stderr, /@fixture\/context\/index\.js/)
     assert.match(error.stderr, /Unsupported Node import "node:async_hooks"/)
-    assert.match(error.stderr, /vessel build and vessel start\. Both HTTP listeners run app code in Node\.js\./)
+    assert.match(error.stderr, /npm run build and npm start\. Both HTTP listeners run app code in Node\.js\./)
     assert.doesNotMatch(error.stderr, /--engine node/)
     return true
   })
