@@ -44,7 +44,7 @@ export const guideGroups = [
   {
     title: "Get started",
     pages: [
-      { path: "/start", title: "Quick start", hint: "Create a React app, edit the home page and add a route." },
+      { path: "/start", title: "Quickstart", hint: "Create a React app, edit the home page and add a route." },
       { path: "/migration", title: "Migration", hint: "Move one route to Vessel and compare it with the original before moving the rest." }
     ]
   },
