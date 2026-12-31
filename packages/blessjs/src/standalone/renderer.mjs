@@ -297,6 +297,7 @@ export function install(manifest, modules, {runAction,renderWidgets} = {}) {
     }
     if (call.navigation && needsDocument(manifest, call.build, request.headers.get('sec-fetch-dest')))
       return call.send(submission?.feedback ? 422 : 200, JSON.stringify(documentFallback(submission?.actionData)), headers, json)
+    const needsSnapshot = call.navigation || !!(route.js.length && !route.browser.islands)
     if (route.loader) {
       const before = native.now()
       call.phase = 'load'
@@ -308,7 +309,7 @@ export function install(manifest, modules, {runAction,renderWidgets} = {}) {
         native.executing?.(call.id)
         call.phase = 'serialization'
         // A coalesced read must give every observer its own object graph.
-        const encoded = encodeLoader(data, !shared && !call.navigation)
+        const encoded = encodeLoader(data, !shared && !call.navigation, undefined, needsSnapshot)
         ownData = encoded.data
         return { json:encoded.json, headers }
       }
@@ -334,7 +335,7 @@ export function install(manifest, modules, {runAction,renderWidgets} = {}) {
     }
     const feedback = submission?.feedback
     const status = feedback ? 422 : 200
-    const snapshot = (call.navigation || (route.js.length && !route.browser.islands)) &&
+    const snapshot = needsSnapshot &&
       template.prefix + dataJSON + (feedback ? ',"actionData":' + feedback + '}' : '}')
     if (call.navigation) return call.send(status, snapshot, headers, json)
     const before = native.now()

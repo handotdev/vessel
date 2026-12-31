@@ -513,6 +513,7 @@ async function handle(req, res, current, engine, signal, changes, observation, d
       return json(req, res, status, documentFallback(submission?.actionData))
     }
     const nonce = route.stream && !route.seconds && !wantsJSON ? randomBytes(18).toString('base64') : undefined
+    const needsSnapshot = wantsJSON || !!(route.js?.length && !route.browser?.islands)
     let dataJSON = 'null', ownData, entry, deferred
     if (route.loader) {
       phase = 'load()'
@@ -534,7 +535,7 @@ async function handle(req, res, current, engine, signal, changes, observation, d
           }
         }
         // A coalesced read must give every observer its own object graph.
-        const encoded = encodeLoader(data, !shared && !wantsJSON, isProxy)
+        const encoded = encodeLoader(data, !shared && !wantsJSON, isProxy, needsSnapshot || !!route.stream)
         ownData = encoded.data
         return { json:encoded.json, headers }
       }
@@ -551,7 +552,7 @@ async function handle(req, res, current, engine, signal, changes, observation, d
     // Browser history may remember scroll. A shared proxy must never remember
     // arbitrary page snapshots. Even an opted-in policy stores loader data only.
     res.setHeader('Cache-Control', 'private, no-store')
-    let dataBytes = route.loader ? entry?.bytes ?? Buffer.byteLength(dataJSON) : 0
+    let dataBytes = route.loader && (needsSnapshot || route.stream) ? entry?.bytes ?? Buffer.byteLength(dataJSON) : 0
     const feedback = submission?.feedback
     // Only immutable build metadata and asset tags are reusable. In dev
     // the edit id can change independently of the current route.
@@ -566,7 +567,7 @@ async function handle(req, res, current, engine, signal, changes, observation, d
       const json = await deferred.ready
       dataBytes = Buffer.byteLength(json)
       return template.prefix + json + suffix
-    } : (wantsJSON || (route.js.length && !route.browser.islands)) && template.prefix + dataJSON + suffix
+    } : needsSnapshot && template.prefix + dataJSON + suffix
     let text = snapshot
     if (!wantsJSON) {
       phase = 'render'
@@ -591,6 +592,7 @@ async function handle(req, res, current, engine, signal, changes, observation, d
       }
       const view = route.browser.islands && renderWidgets(components,data,actionData,route.browser.islands,renderToString,route.widgetLayers)
       const markup = view ? view.markup : renderToString(pageTree(components,data,actionData))
+      if (view) dataBytes = Buffer.byteLength(view.state)
       text = template.document(markup, view ? view.state : snapshot)
       renderMs = performance.now() - before
     }
