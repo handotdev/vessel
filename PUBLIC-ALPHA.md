@@ -2,7 +2,7 @@
 
 > **Archived starter · 0.1.0-alpha.1**
 >
-> For a new app, run `npx create-vessel-app@latest my-app` and follow the [Vessel quick start](README.md#create-an-app). The steps below reproduce the earlier release that used the Bless package names.
+> For a new app, run `npx create-vessel-app@latest my-app` and follow the [Vessel Quickstart](README.md#create-an-app). The steps below reproduce the earlier release that used the Bless package names.
 
 **Vessel is a full-stack React framework.** Query SQLite in a server loader and use React hooks in the same file. The browser receives the data you return. The SQL stays on the server.
 
