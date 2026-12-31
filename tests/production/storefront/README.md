@@ -4,6 +4,8 @@ This local diagnostic follows the [Field Supply workload](https://github.com/Ath
 
 Use the [release preparation steps](../../../native/experiments/phase2/README.md#prepare-a-checkout) and put the prior SDK and runtime archive next to one another. Both SHA-512 pins are checked before use. Start with a short pilot. Use a new output path each time.
 
+The comparison checks the compiled controls before launching the browser or sending load. If it reports that a layout must isolate Counter, include the [shared layout change](https://github.com/handotdev/vessel/pull/57) in the candidate and rebuild. The page pilot alone cannot qualify the layout. The full run still verifies the scripts and inline state delivered to the browser.
+
 ```sh
 sdk=$(node -p 'require("./examples/docs/package-lock.json").packages["node_modules/vessel-react"].version')
 previous=".work/phase2/baseline/vessel-react-$sdk.tgz"
