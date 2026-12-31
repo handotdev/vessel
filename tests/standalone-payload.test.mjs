@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import test from 'node:test'
 import {crc32,gzipSync} from 'node:zlib'
-import {payload,ranges,textItem} from '../tools/npm/sdk/src/standalone/payload.mjs'
+import {asset,payload,ranges,textItem} from '../tools/npm/sdk/src/standalone/payload.mjs'
 import {embeddedRoutes} from '../packages/blessjs/src/standalone/manifest.mjs'
 import {assemble,checkDestination,prepareHost} from '../tools/npm/sdk/src/standalone/executable.mjs'
 
@@ -202,5 +202,28 @@ test('a changed source or output stops the final comparison',t=>{
     const errors={input:/Asset changed/,output:/Packaging changed/,truncated:/Truncated executable/}
     assert.throws(()=>assemble(tmp,plan,false,descriptor,ready),errors[target])
     assert.equal(calls,2)
+  }
+})
+
+test('public validators cover the bytes copied into the image, even across packing windows',t=>{
+  const dir=fixture(t)
+  for(const [name,gzip,bytes] of [
+    ['empty',false,Buffer.alloc(0)],
+    ['clip',false,Buffer.alloc(65537,87)],
+    ['copy',true,gzipSync(Buffer.alloc(25291,77))]
+  ]){
+    const file=join(dir,name),digest=sha256(bytes)
+    writeFileSync(file,bytes)
+    const pack=hash=>flatten(payload([...prefix,asset(file,bytes.length,'/'+name,gzip,hash)],73))
+    const normalized=Buffer.from(bytes)
+    if(gzip)normalized[9]=255
+    assert.ok(pack(digest).equals(encode([...prefix,normalized])))
+    assert.throws(()=>pack('invalid'),/Asset changed/)
+    assert.throws(()=>pack('0'.repeat(64)),/Asset changed/)
+    if(bytes.length){
+      bytes[bytes.length-1]^=1
+      writeFileSync(file,bytes)
+      assert.throws(()=>pack(digest),/Asset changed/)
+    }
   }
 })

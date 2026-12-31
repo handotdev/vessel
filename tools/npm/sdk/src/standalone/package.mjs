@@ -23,12 +23,20 @@ function contents(dir, manifest, app, info, nativeLicenses) {
   for (const file of manifest.assets) {
     const {kind,path,type,cache} = file
     const row = [assetId(kind,path),kind,path,items.length,type,cache]
+    const pinned=kind==='public'
+    if(pinned&&(!file.digest||(file.compressed&&!file.gzipDigest)))throw Error('Missing public file digest at '+path)
     assets += file.bytes
-    items.push(asset(join(dir,file.file),file.bytes,path))
+    items.push(asset(join(dir,file.file),file.bytes,path,false,pinned?file.digest:undefined))
     if (file.compressed) {
       row.push(items.length)
       compressed += file.gzip
-      items.push(asset(join(dir,file.compressed),file.gzip,path,true))
+      items.push(asset(join(dir,file.compressed),file.gzip,path,true,pinned?file.gzipDigest:undefined))
+    }
+    if(pinned){
+      // Field 6 is the optional gzip item number. The raw content digest
+      // identifies the bytes in this image across hosts and rebuilds.
+      if(!file.compressed)row.push(0)
+      row.push(Buffer.from(file.digest,'hex').toString('base64url'))
     }
     lines.push(row)
   }

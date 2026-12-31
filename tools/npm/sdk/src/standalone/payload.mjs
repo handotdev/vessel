@@ -1,6 +1,7 @@
 // Each item is a small buffer or a range of a private build file. Keep
 // one archive open across adjacent page entries. One SDK build owns these
 // objects through writing and the independent post-signing comparison.
+import {createHash} from 'node:crypto'
 import {closeSync,constants,fstatSync,openSync,readSync} from 'node:fs'
 
 const limit=1024**3
@@ -16,8 +17,13 @@ export function ranges(file,size,name){
   return (offset,length,gzip=false)=>({source,offset,length,gzip})
 }
 
-export function asset(file,size,name,gzip=false){
-  return ranges(file,size,name)(0,size,gzip)
+export function asset(file,size,name,gzip=false,digest){
+  const item=ranges(file,size,name)(0,size,gzip)
+  if(digest!==undefined){
+    if(typeof digest!=='string'||!/^[a-f0-9]{64}$/.test(digest))throw Error(item.source.changed)
+    item.digest=digest
+  }
+  return item
 }
 
 function invalidGzip(source){
@@ -73,6 +79,9 @@ export function payload(items,capacity=inlineBytes){
     try{
       for(const item of items){
         const {source,gzip}=item
+        // Check the bytes as they pass through the existing packing window.
+        // A same-size edit cannot inherit another file's validator.
+        const check=item.digest?createHash('sha256'):null
         if(source&&current!==source){
           close()
           fd=open(source)
@@ -108,6 +117,7 @@ export function payload(items,capacity=inlineBytes){
               if(!got)throw Error(source.changed)
               read+=got
             }
+            if(check)check.update(bytes.subarray(used,used+n))
             if(gzip&&at===0){
               if(bytes.readUInt32LE(used)!==0x00088b1f)invalidGzip(source)
               bytes[used+9]=255
@@ -117,6 +127,7 @@ export function payload(items,capacity=inlineBytes){
           at+=n
         }
         if(used===bytes.length)flush()
+        if(check&&check.digest('hex')!==item.digest)throw Error(source.changed)
         bytes[used++]=0
       }
       flush()

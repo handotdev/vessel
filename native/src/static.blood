@@ -163,33 +163,6 @@ priv fn preload_pages(mut routes: Routes, table: str, budget: u64) needs { std.s
     }
 }
 
-// A comma inside a quoted opaque tag is data. Validate the whole list even
-// after a match. A malformed value must not turn a fresh 200 into a 304.
-priv fn tag_matches(value: [u8], tag: str, allow_weak: bool) -> bool {
-    if std.bytes.eq(value, "*") || std.bytes.eq(value, tag) { return true }
-    let i: u64 = 0
-    let hit = false
-    while i < value.len {
-        let b = value[i]
-        if b == ' ' || b == '\t' || b == ',' { i += 1; continue }
-        let weak = i + 1 < value.len && b == 'W' && value[i + 1] == '/'
-        if weak { i += 2 }
-        if i >= value.len || value[i] != '"' { return false }
-        let start = i
-        i += 1
-        while i < value.len && value[i] != '"' {
-            if value[i] < 33 || value[i] == 127 { return false }
-            i += 1
-        }
-        if i == value.len { return false }
-        i += 1
-        if (allow_weak || !weak) && std.bytes.eq(value[start..i], tag) { hit = true }
-        while i < value.len && (value[i] == ' ' || value[i] == '\t') { i += 1 }
-        if i < value.len && value[i] != ',' { return false }
-    }
-    hit
-}
-
 // Check the opened file before any headers, even for HEAD or 304. Never
 // reopen after validation. Each connection owns at most one descriptor.
 priv fn open_asset(rep: Representation, mut c: Connection) -> bool needs { std.sys.Fs } {
@@ -255,51 +228,6 @@ pub fn pump_asset(mut c: Connection) -> bool needs { std.sys.Fs, std.sys.Net, st
     } catch { err => transient(err) }
 }
 
-priv struct Conditions {
-    match_seen: bool = false,
-    if_match: std.bytes.Bytes = std.bytes.Bytes.new(),
-    none_seen: bool = false,
-    if_none_match: std.bytes.Bytes = std.bytes.Bytes.new(),
-    range: ByteRange = ByteRange {},
-    range_seen: bool = false,
-    if_range_seen: bool = false,
-    ignore_range: bool = false,
-}
-
-// Only inspect these fields for a pinned file. request_head has already
-// validated and bounded this complete header, including duplicate lines.
-priv fn conditions(bytes: [u8], tag: str, total: u64) -> Conditions {
-    let result = Conditions {}
-    let at = std.bytes.find(bytes, 0, bytes.len, "\r\n") + 2
-    while at < bytes.len {
-        let stop = std.bytes.find(bytes, at, bytes.len, "\r\n")
-        if stop == at { break }
-        let colon = std.bytes.find_byte(bytes, at, stop, ':')
-        let name = bytes[at..colon]
-        if equal(name, "if-none-match") {
-            if result.none_seen { result.if_none_match.push_byte(',') }
-            result.none_seen = true
-            result.if_none_match.push_bytes(trim_field(bytes[colon + 1..stop]))
-        } else if equal(name, "if-match") {
-            if result.match_seen { result.if_match.push_byte(',') }
-            result.match_seen = true
-            result.if_match.push_bytes(trim_field(bytes[colon + 1..stop]))
-        } else if total > 0 && equal(name, "range") {
-            if result.range_seen { result.ignore_range = true }
-            result.range_seen = true
-            result.range = byte_range(trim_field(bytes[colon + 1..stop]), total)
-        } else if total > 0 && equal(name, "if-range") {
-            // No Last-Modified date. Only a single exact strong tag works.
-            if result.if_range_seen || !std.bytes.eq(trim_field(bytes[colon + 1..stop]), tag) {
-                result.ignore_range = true
-            }
-            result.if_range_seen = true
-        }
-        at = stop + 2
-    }
-    result
-}
-
 pub fn direct(routes: Routes, mut c: Connection, end: u64) -> bool needs { std.sys.Fs } {
     if !c.request.read || c.request.chunked || c.request.body_len != 0 { return false }
     let .Some(file) = routes.files.get_view_str(c.request.path) else { return false }
@@ -330,15 +258,16 @@ priv fn serve_file(file: StaticFile, mut c: Connection, end: u64, json: bool) ->
     }
     let total = if disk { c.file_end - c.file_at } else if compressed { file.zipped.data.len() } else { file.raw.data.len() }
     let strong = !file.tag.is_empty() && !file.vary
-    let cond = if file.tag.is_empty() { Conditions {} } else {
-        conditions(c.inbuf.view_range(0, end), file.tag, if strong && !c.request.head_only { total } else { 0 })
+    let result = if file.tag.is_empty() || !c.request.conditional { PublicReply {} } else {
+        public_reply(c.inbuf.view_range(0, end), file.tag, PublicRepresentation {
+            strong: strong, head: c.request.head_only, total: total,
+        })
     }
-    let failed = cond.match_seen && !std.bytes.eq(cond.if_match, "*") &&
-        (!strong || !tag_matches(cond.if_match, file.tag, false))
-    let cached = !failed && cond.none_seen && tag_matches(cond.if_none_match, file.tag, true)
-    let partial = !failed && !cached && cond.range.present && !cond.ignore_range
-    let outside = partial && cond.range.end == 0
-    let size = if partial { cond.range.end - cond.range.first } else { total }
+    let failed = result.status == 412
+    let cached = result.status == 304
+    let outside = result.status == 416
+    let partial = result.status == 206 || outside
+    let size = if partial { result.end - result.first } else { total }
     c.to_client.push_str(if failed { "HTTP/1.1 412 Precondition Failed" }
         else if cached { "HTTP/1.1 304 Not Modified" }
         else if outside { "HTTP/1.1 416 Range Not Satisfiable" }
@@ -362,11 +291,11 @@ priv fn serve_file(file: StaticFile, mut c: Connection, end: u64, json: bool) ->
         c.to_client.push_str("Content-Range: bytes ")
         if outside { c.to_client.push_str("*") }
         else {
-            c.to_client.push_u64(cond.range.first)
+            c.to_client.push_u64(result.first)
             c.to_client.push_str("-")
-            c.to_client.push_u64(cond.range.end - 1)
+            c.to_client.push_u64(result.end - 1)
             if disk {
-                c.file_at += cond.range.first
+                c.file_at += result.first
                 c.file_end = c.file_at + size
             }
         }
@@ -385,25 +314,14 @@ priv fn serve_file(file: StaticFile, mut c: Connection, end: u64, json: bool) ->
     c.to_client.push_str("\r\n\r\n")
     if !disk && !c.request.head_only {
         if size > SLAB {
-            c.file_at = if partial { cond.range.first } else { 0 }
+            c.file_at = if partial { result.first } else { 0 }
             c.file_end = c.file_at + size
             c.file_json = json
         } else if partial {
-            c.to_client.push_bytes(file.raw.data.view_range(cond.range.first, cond.range.end))
+            c.to_client.push_bytes(file.raw.data.view_range(result.first, result.end))
         } else if compressed { c.to_client.push_bytes(file.zipped.data) } else { c.to_client.push_bytes(file.raw.data) }
     }
     true
-}
-
-test "conditional public reads require one complete list" {
-    for value in ["*", "\"abc\"", "W/\"abc\"", "\"a,b\", W/\"abc\", \"c\"", ",,\"abc\","] {
-        assert tag_matches(value, "\"abc\"", true)
-    }
-    for value in ["", "\"ABC\"", "w/\"abc\"", "\"abc\" junk", "\"abc\",*", "\"a,\"abc\"", "bad,\"abc\""] {
-        assert !tag_matches(value, "\"abc\"", true)
-    }
-    assert !tag_matches("W/\"abc\"", "\"abc\"", false)
-    assert tag_matches("W/\"abc\", \"abc\"", "\"abc\"", false)
 }
 
 test "gzip agreement" {

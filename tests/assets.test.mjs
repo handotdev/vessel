@@ -50,6 +50,7 @@ test('production public digests include the exact stored bytes of compressed tex
     const meta = inventory('/file.'+ext,'public',file,root,false)
     assert.equal(meta.digest,digest(join(root,file)))
     assert.equal(!!meta.compressed,ext==='txt')
+    assert.equal(meta.gzipDigest,meta.compressed ? digest(join(root,meta.compressed)) : undefined)
   }
 })
 
@@ -220,6 +221,8 @@ test('public revalidation handles lists, weak comparison, coding and strong prec
     }
     const failed = await readAsset(entry,{'if-match':strong,'if-none-match':tag})
     assert.equal(failed.status,412)
+    assert.equal(failed.fields.get('content-length'),'0')
+    assert.equal(failed.body.length,0)
     assert.equal(failed.fields.get('cache-control'),'no-store')
     assert.equal((await readAsset(entry,{'if-match':'*','if-none-match':tag})).status,304)
   }
@@ -257,14 +260,15 @@ test('a pinned single representation supports resumable reads with strong valida
       assert.equal(part.fields.get('content-range'),'bytes '+first+'-'+(end-1)+'/'+bytes.length)
       assert.ok(part.body.equals(bytes.subarray(first,end)))
     }
-    for (const range of ['bytes=-0','bytes=100003-','bytes='+huge+'-']) {
+    for (const range of ['bytes=-0','bytes=100003-','bytes='+huge+'-','bytes=0100003-100003','bytes=100003-00100004']) {
       const outside = await get(range)
       assert.equal(outside.status,416,range)
       assert.equal(outside.body.length,0)
       assert.equal(outside.fields.get('cache-control'),'no-store')
       assert.equal(outside.fields.get('content-range'),'bytes */100003')
     }
-    for (const range of ['units=1-10','bytes=-','bytes=4-3','bytes=1-2,4-6','bytes=1-2x','bytes=0-'+huge+'x']) {
+    for (const range of ['units=1-10','bytes=-','bytes=4-3','bytes=00100005-100004',
+      'bytes='+huge+'-'+huge.slice(1),'bytes=1-2,4-6','bytes=1-2x','bytes=0-'+huge+'x']) {
       const whole = await get(range)
       assert.equal(whole.status,200,range)
       assert.equal(whole.fields.get('content-range'),null)

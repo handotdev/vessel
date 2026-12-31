@@ -77,6 +77,8 @@ node tests/shutdown.mjs --packed
 node tests/native-supervisor.mjs --packed
 node tests/prerender.mjs --packed --browser
 node tests/prerender-archive.mjs --packed
+node tests/standalone-routing.mjs --browser
+node tests/standalone-routing.mjs --linux
 node tests/prerender-docs.mjs --browser
 node tests/delivery-demo.mjs --packed
 node tests/uploads.mjs --browser

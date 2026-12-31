@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { command, digest, explain, json, root, serve, text, watchErrors } from './support.mjs'
 import { addDatabaseCheck, checkDatabase } from './packed-privacy.mjs'
+import { checkRanges, checkReplacement, downloadFiles } from './public-downloads.mjs'
 import { testSDK } from './test-sdk.mjs'
 import { testBrowser } from './release-browser.mjs'
 import { launch } from '../standalone/tests/service.mjs'
@@ -85,6 +86,9 @@ function writeFixture(policy){
   ]}))
   put('public/logo.txt','old logo')
   put('public/readme.txt','original text')
+  put('public/zero.bin','')
+  put('public/sample.bin',policy[0].repeat(8192))
+  if(policy==='ignore')for(const [name,bytes] of downloadFiles())put('public/'+name,bytes)
   put('public/icon','no extension')
   put('public/bulk.txt','vessel-public-'.repeat(16384))
 }
@@ -264,7 +268,52 @@ async function exercise(server,engine,policy,build){
   assert.equal((await read('/logo.txt?ignored=%250a',200)).result,'old logo')
   await read('/logo.txt?ignored=%250a',200,{method:'HEAD'})
   await read('/logo.txt?ignored=%250a',405,{method:'POST'})
-  assert.equal((await read('/readme.txt',200)).result,'original text')
+  // The user-visible asset contract must survive a runtime change.
+  const full=await read('/readme.txt',200)
+  assert.equal(full.result,'original text')
+  assert.equal(full.headers.get('accept-ranges'),'bytes',engine+' public downloads')
+  const tag=full.headers.get('etag')
+  assert.match(tag,/^"[A-Za-z0-9_-]{43}"$/)
+  const slice=await read('/readme.txt',206,{headers:{range:'bytes=0-7','if-range':tag}})
+  assert.equal(slice.result,'original')
+  assert.equal(slice.headers.get('content-range'),'bytes 0-7/13')
+  assert.equal((await read('/readme.txt',206,{headers:{range:'bytes=-4'}})).result,'text')
+  for(const value of ['"different"','W/'+tag]){
+    const fallback=await read('/readme.txt',200,{headers:{range:'bytes=1-2','if-range':value}})
+    assert.equal(fallback.result,full.result)
+    assert.equal(fallback.headers.get('content-range'),null)
+  }
+  const invalid=await read('/readme.txt',416,{headers:{range:'bytes=13-'}})
+  assert.equal(invalid.headers.get('content-range'),'bytes */13')
+  assert.equal(invalid.result,'')
+  const blocked=await read('/readme.txt',412,{headers:{'if-match':'W/'+tag,'if-none-match':'*'}})
+  assert.equal(blocked.result,'')
+  for(const item of [invalid,blocked])assert.equal(item.headers.get('cache-control'),'no-store')
+  for(const method of ['GET','HEAD']){
+    const cached=await read('/readme.txt',304,{method,headers:{'if-none-match':'"x,y", W/'+tag,range:'bytes=99-'}})
+    assert.equal(cached.headers.get('etag'),tag)
+    assert.equal(cached.result,'')
+  }
+  // A redirect decision takes priority. An ineligible redirect returns
+  // this exact file, with the conditions captured before the V8 round trip.
+  await read('/logo.txt',307,{location:'/docs/new'+end,headers:{range:'bytes=-4','if-none-match':'*'}})
+  assert.equal((await read('/logo.txt?ignored=%250a',206,{headers:{range:'bytes=-4'}})).result,'logo')
+  await read('/logo.txt?ignored=%250a',304,{headers:{'if-none-match':'*'}})
+  const weak=(await read('/bulk.txt',200,{headers:{'accept-encoding':'identity'}})).headers.get('etag')
+  assert.match(weak,/^W\/"[A-Za-z0-9_-]{43}"$/)
+  for(const encoding of ['identity','gzip']){
+    const headers={'accept-encoding':encoding,range:'bytes=12-34'}
+    const reply=await read('/bulk.txt',200,{headers})
+    assert.equal(reply.result,'vessel-public-'.repeat(16384))
+    assert.equal(reply.headers.get('etag'),weak)
+    assert.equal(reply.headers.get('content-encoding'),encoding==='identity'?null:'gzip')
+    assert.equal(reply.headers.get('accept-ranges'),null)
+    assert.match(reply.headers.get('vary'),/accept-encoding/i)
+    await read('/bulk.txt',304,{headers:{...headers,'if-none-match':weak}})
+    await read('/bulk.txt',412,{headers:{...headers,'if-match':weak.slice(2)}})
+  }
+  assert.equal((await read('/zero.bin',200,{headers:{range:'bytes=0-'}})).result,'')
+  if(policy==='ignore')await checkRanges(server.url,downloadFiles(),engine)
   assert.equal((await read('/icon'+end,200)).result,'no extension')
   if(policy!=='ignore'){
     await redirect('/readme.txt/',308,'/readme.txt')
@@ -324,11 +373,13 @@ function runLinux(target,report,policy){
   const platform=target==='linux-arm64'?'linux/arm64':'linux/amd64'
   const image=text(join(root,'tools/npm/template/Dockerfile.vercel')).match(/^FROM (\S+) AS base$/m)[1]
   copyFileSync(join(root,'standalone/tests/service.mjs'),join(cwd,'service.mjs'))
+  copyFileSync(join(root,'tests/public-downloads.mjs'),join(cwd,'public-downloads.mjs'))
   writeFileSync(join(cwd,'check.mjs'),`
     import assert from 'node:assert/strict'
     import { createHash } from 'node:crypto'
     import { readFileSync, mkdirSync } from 'node:fs'
     import { launch } from './service.mjs'
+    import { checkRanges, downloadFiles } from './public-downloads.mjs'
     assert.equal(process.arch,${JSON.stringify(target.slice(6))})
     assert.equal(createHash('sha256').update(readFileSync('parity')).digest('hex'),${JSON.stringify(report.sha256)})
     const accepts=${JSON.stringify(accepts)}, nav=${JSON.stringify(nav)}, browser=null
@@ -341,7 +392,7 @@ function runLinux(target,report,policy){
       if(${policy==='ignore'})await checkDatabase(server,${JSON.stringify(host)})
     }finally{await server.stop()}
   `)
-  const input=execFileSync('tar',['--format=ustar','-cf','-','parity','service.mjs','check.mjs'],
+  const input=execFileSync('tar',['--format=ustar','-cf','-','parity','service.mjs','check.mjs','public-downloads.mjs'],
     {cwd,maxBuffer:80<<20,env:{...process.env,COPYFILE_DISABLE:'1'}})
   console.log('Cross-target',target,report.sha256)
   execFileSync('docker',['run','--rm','--network=none','--pull=never','--platform',platform,'--read-only',
@@ -358,6 +409,7 @@ try{
   mkdirSync(cwd)
   if(withBrowser)browser=await testBrowser()
   const record={node:process.version,browser:browser?.version(),policies:[],rejections:[]}
+  let priorTags=new Map(),transitions=0
   for(const policy of ['always','never','ignore']){
     writeFixture(policy)
     function compile(target){
@@ -386,19 +438,26 @@ try{
     assert.deepEqual(detail.executable.prerender,report.prerender)
     assert.ok(report.prerender.bytes>370000)
     assert.equal(explain(app,'/read/one?preview',env,bin).build.prerender.eligible,false)
+    const tags=new Map()
     for(const engine of ['standalone','blood','node']){
       const server=engine==='standalone'?await launch(exe,{cwd,env:{SITE_PHASE:'live'}})
         :await serve(app,{env:{...env,SITE_PHASE:'live'},bin,engine})
       try{
         const result=await exercise(server,engine,policy,report.build)
         if(row.servers.length)assert.deepEqual(result.replies,row.servers[0].replies)
+        tags.set(engine,await checkReplacement(server,engine,policy[0],priorTags))
+        transitions+=priorTags.size
         row.servers.push(result)
         if(engine==='standalone' && policy==='ignore')
           await checkDatabase(server,json(join(root,'native/prebuilt/manifest.json')).hosts[report.target])
       } finally{await server.stop()}
     }
+    assert.equal(tags.size,3)
+    priorTags=tags
   }
   if(!linux){
+    assert.equal(transitions,18)
+    console.log('Verified',transitions,'public download transitions between builds')
     const path=join(app,'dist/parity')
     const previous=digest(path)
     const file='app/read/[...pieces]/page.tsx'

@@ -17,6 +17,7 @@ pub struct RequestHead {
     path: str = "",
     read: bool = false,
     gzip: bool = false,
+    conditional: bool = false,
 }
 
 // Return the position just past the last LF, or zero if incomplete.
@@ -236,6 +237,10 @@ pub fn request_head(bytes: [u8], routes: Routes, mut send: std.bytes.Bytes) -> R
                   equal(name, "x-real-ip") || equal(name, "x-vessel-request-id") || equal(name, "proxy-authorization") ||
                   equal(name, "keep-alive") || equal(name, "proxy-connection") || equal(name, "te") {
             copy = false
+        } else if equal(name, "range") || (name.len >= 3 && equal(name[0..3], "if-")) {
+            // Most files need no second pass over the request. Keep these
+            // fields in the forwarded request for live handlers.
+            req.conditional = true
         }
         if copy { send.push_bytes(bytes[at..stop + 2]) }
         at = stop + 2
@@ -277,5 +282,16 @@ test "framing and spoofed forwarding headers" {
         let raw = "GET / HTTP/1.1\r\nHost: host\r\n$suffix\r\n\r\n"
         let rejected = try { let _ = request_head(raw, routes, mut out)?; false } catch { Refusal { .. } => true }
         assert rejected
+    }
+}
+
+test "conditional fields are case insensitive and still forwarded" {
+    let .Some(routes) = parse_routes("r0\tpage\t/\n") else { assert false; return }
+    for field in ["RaNgE: bytes=2-7", "IF-MaTch: *", "if-NONE-match: *", "If-Range: \"v1\"", "Other: none"] {
+        let out = std.bytes.Bytes.new()
+        let r = request_head("GET / HTTP/1.1\r\nHost: local\r\n$field\r\n\r\n", routes, mut out)?
+        assert r.conditional == (field != "Other: none")
+        let text = out.to_str()?
+        assert text.contains(field)
     }
 }

@@ -1,0 +1,123 @@
+namespace bless
+
+// One item number identifies an immutable slice of the verified executable.
+// Keep complete 200 headers ready for the common case. Only public files
+// have validators. Chunks and prerendered pages keep their existing policy.
+pub struct StaticFile {
+    raw: u64,
+    zipped: u64,
+    identity: str,
+    encoded: str,
+    tag: str,
+    media: str,
+    cache: str,
+}
+
+pub fn load_routes() -> Routes needs { Embedded } fails { std.sys.IoError } {
+    let n = Embedded.size(0)
+    let raw = std.bytes.Bytes.zeroed(n)
+    if Embedded.copy(0, 0, mut raw.slice_mut(0, n)) != 0 { fail std.sys.io(.Invalid, "missing routes") }
+    let text = raw.to_str() ?? ""
+    let .Some(routes) = parse_routes(text) else { fail std.sys.io(.Invalid, "invalid routes") }
+    for line in text.lines() {
+        let fields = line.split("\t")
+        if fields.len() < 2 { continue }
+        if fields[1] == "snapshot" { add_snapshot(mut routes, fields)?; continue }
+        let unversioned = fields[1] == "public"
+        if !unversioned && fields[1] != "asset" { continue }
+        if (unversioned && fields.len() != 8) ||
+            (!unversioned && fields.len() != 6 && fields.len() != 7) {
+            fail std.sys.io(.Invalid, "invalid asset metadata")
+        }
+        let id = std.num.parse_u64(fields[3]) ?? 0
+        let zipped = if fields.len() >= 7 { std.num.parse_u64(fields[6]) ?? 1 } else { 0 }
+        if id < 4 || (zipped != 0 && zipped < 4) || fields[4].contains("\r") || fields[5].contains("\r") {
+            fail std.sys.io(.Invalid, "invalid asset")
+        }
+        let tag = ""
+        if unversioned {
+            if fields[7].len() != 43 || !valid_id(fields[7]) { fail std.sys.io(.Invalid, "invalid public validator") }
+            tag = "\"${fields[7]}\""
+        }
+        let suffix = if !unversioned { "" } else if zipped > 0 { "ETag: W/$tag\r\n" }
+            else { "Accept-Ranges: bytes\r\nETag: $tag\r\n" }
+        let raw_header = asset_header(fields[4], fields[5], id, zipped > 0, false)
+        let encoded = if zipped > 0 {
+            let header = asset_header(fields[4], fields[5], zipped, true, true)
+            "$header$suffix"
+        } else { "" }
+        routes.files.insert_str_view(fields[2], StaticFile {
+            raw: id, zipped: zipped, tag: move tag,
+            identity: "$raw_header$suffix", encoded: move encoded,
+            media: fields[4].clone(), cache: fields[5].clone(),
+        })
+    }
+    routes
+}
+
+// Consult the original header before consuming it. When a redirect rule
+// shadows the path, V8 can still return a redirect. Apply the decision
+// only if that worker explicitly asks Blood to serve this public file.
+pub fn select_download(routes: Routes, mut c: Connection, end: u64) needs { Embedded } {
+    if !c.request.read || !c.request.conditional { return }
+    let .Some(file) = routes.files.get_view_str(c.request.path) else { return }
+    if file.tag.is_empty() { return }
+    c.download = public_reply(c.inbuf.view_range(0, end), file.tag, PublicRepresentation {
+        strong: file.zipped == 0, head: c.request.head_only, total: Embedded.size(file.raw),
+    })
+}
+
+priv fn conditional_headers(file: StaticFile, mut c: Connection) needs { Embedded } {
+    let status = c.download.status
+    c.to_client.push_str(if status == 304 { "HTTP/1.1 304 Not Modified" }
+        else if status == 412 { "HTTP/1.1 412 Precondition Failed" }
+        else if status == 416 { "HTTP/1.1 416 Range Not Satisfiable" }
+        else { "HTTP/1.1 206 Partial Content" })
+    c.to_client.push_str("\r\nX-Bless-Engine: standalone\r\nX-Content-Type-Options: nosniff\r\nCache-Control: ")
+    c.to_client.push_str(if status == 412 || status == 416 { "no-store" } else { file.cache })
+    c.to_client.push_str("\r\n")
+    if file.zipped > 0 { c.to_client.push_str("Vary: Accept-Encoding\r\n") }
+    if status == 304 { return }
+    if status == 206 || status == 416 {
+        let total = Embedded.size(file.raw)
+        c.to_client.push_str("Content-Range: bytes ")
+        if status == 416 { c.to_client.push_str("*") }
+        else {
+            c.to_client.push_u64(c.download.first)
+            c.to_client.push_str("-")
+            c.to_client.push_u64(c.download.end - 1)
+        }
+        c.to_client.push_str("/$total\r\n")
+    }
+    if status == 206 {
+        c.to_client.push_str("Content-Type: ")
+        c.to_client.push_str(file.media)
+        c.to_client.push_str("\r\nContent-Length: ")
+        c.to_client.push_u64(c.download.end - c.download.first)
+        c.to_client.push_str("\r\n")
+    } else { c.to_client.push_str("Content-Length: 0\r\n") }
+}
+
+pub fn direct(routes: Routes, mut c: Connection) -> bool needs { Embedded } {
+    if !c.request.read || c.request.chunked || c.request.body_len != 0 { return false }
+    let .Some(file) = routes.files.get_view_str(c.request.path) else { return false }
+    c.status = c.download.status
+    let compressed = file.zipped > 0 && c.request.gzip
+    if c.status != 200 {
+        conditional_headers(file, mut c)
+        c.to_client.push_str(if file.zipped > 0 { "ETag: W/" } else { "Accept-Ranges: bytes\r\nETag: " })
+        c.to_client.push_str(file.tag)
+        c.to_client.push_str("\r\n")
+    } else if compressed { c.to_client.push_str(file.encoded) }
+    else { c.to_client.push_str(file.identity) }
+    c.to_client.push_str("X-Vessel-Request-Id: ${c.request_id}\r\n")
+    if c.request.close { c.to_client.push_str("Connection: close\r\n") }
+    c.to_client.push_str("\r\n")
+    if !c.request.head_only && (c.status == 200 || c.status == 206) {
+        c.asset = if compressed { file.zipped } else { file.raw }
+        c.offset = c.download.first
+    }
+    c.outbound.clear()
+    c.phase = COMPLETE
+    true
+}

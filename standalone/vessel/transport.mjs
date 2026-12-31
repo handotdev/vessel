@@ -18,10 +18,13 @@ export function transport(variant,code,bridge,read,recipe){
     routes=replace(routes,'            if kind == "dev" {',
       '            if kind == "snapshot" { continue }\n            if kind == "dev" {')
     code['routes.blood']=routes
-    const fields='        let fields = line.split("\\t")'
-    asset=replace(asset,fields,fields+'\n        if fields.len() >= 2 && fields[1] == "snapshot" { add_snapshot(mut routes, fields)? }')
+    server=replace(server,'    asset: u64 = 0,','    download: PublicReply = PublicReply {},\n    asset: u64 = 0,')
+    server=replace(server,'    c.asset = 0\n    c.offset = 0','    c.download = PublicReply {}\n    c.asset = 0\n    c.offset = 0')
+    server=replace(server,'direct(runtime.routes, mut c) { c.status = 200; return }',
+      'direct(runtime.routes, mut c) { return }')
     server=replace(server,'    c.route_ns = std.sys.Clock.now() - before',
       '    if serve_snapshot(runtime.routes, mut c, end) { c.inbuf.consume(end); return }\n'+
+      '    select_download(runtime.routes, mut c, end)\n'+
       '    c.route_ns = std.sys.Clock.now() - before')
   }
   if(has('file')||has('reply')){
@@ -33,8 +36,18 @@ export function transport(variant,code,bridge,read,recipe){
       '    fn release()')
   }
   if(has('file')){
-    asset=replace(asset,/pub fn next_block\([^]*?(?=\/\/ Both kinds of reply)/,read('file.blood')+'\n')
-    asset=replace(asset,'        if !next_block(mut c) { return false }\n','')
+    const writer=read('file.blood')
+    if(variant==='wired'){
+      // The mapped writer uses an exclusive end. Continue to give it the
+      // full size for snapshots and for each unmodified 200 response.
+      const slice=replace(writer,'let total = Embedded.size(c.asset)',
+        'let total = if c.download.status == 206 { c.download.end } else { Embedded.size(c.asset) }')
+      asset=replace(asset,/^[^]*?(?=test "gzip agreement")/,
+        read('downloads.blood')+'\n'+read('prefix.blood')+'\n'+slice+'\n')
+    }else{
+      asset=replace(asset,/pub fn next_block\([^]*?(?=\/\/ Both kinds of reply)/,writer+'\n')
+      asset=replace(asset,'        if !next_block(mut c) { return false }\n','')
+    }
     server=replace(server,'c.phase != WAIT && c.to_client.len() > 0','c.phase != WAIT && (c.to_client.len() > 0 || c.asset != 0)')
     server=replace(server,/        if c.asset != 0 \{\n            if !next_block[^]*?            continue\n        \}\n/,'')
     server=replace(server,'        if c.to_client.len() > 0 {\n            if !send(',
@@ -64,7 +77,7 @@ export function transport(variant,code,bridge,read,recipe){
     http=replace(http,'    if req.close { send.push_str','    if !forward { return req }\n    if req.close { send.push_str')
     code['http.blood']=http
   }
-  if(has('head')){
+  if(has('head')&&variant!=='wired'){
     asset=replace(asset,'    media: str,\n    cache: str,','    identity: str,\n    encoded: str,')
     asset=replace(asset,'pub fn load_routes()',read('prefix.blood')+'\npub fn load_routes()')
     asset=replace(asset,'                media: fields[4].clone(), cache: fields[5].clone(), raw: id, zipped: zipped,',
