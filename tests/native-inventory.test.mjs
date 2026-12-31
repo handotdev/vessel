@@ -72,6 +72,15 @@ test('a published Blood advisory blocks an affected pin even when OSV returns no
   assert.equal((await checkBlood('0.0.26', () => Response.json([multiple]))).length, 1)
 })
 
+test('pins a compiler outside all three December 30 Blood advisory ranges', async () => {
+  const entries = ['GHSA-cjp6-mwgm-9966','GHSA-xh9g-vrx9-f333','GHSA-vxf9-xjvc-7xfx']
+  const records = () => Response.json(entries.map(id => advisory('<= 0.0.26', id)))
+  const blocked = await checkBlood('0.0.26', records)
+  assert.deepEqual(blocked.map(m => m.id), entries)
+  assert(blocked.every(m => m.decision === 'block'))
+  assert.deepEqual(await checkBlood(bloodVersion, records), [])
+})
+
 test('Blood ranges compare numeric versions, skip withdrawals and include later pages', async () => {
   const earlier = advisory('>= 0.0.16, <= 0.0.22')
   const withdrawn = { ...advisory('>= 0.0.1', 'GHSA-g3q9-9p8c-499c'), state:'withdrawn', withdrawn_at:'2026-12-29T00:00:00Z' }
@@ -113,7 +122,9 @@ test('SQLite decisions require the exact advisory, upstream tag, patched source 
     ['CVE-2026-162305', 'requires-rtree-capability-checks'],
     ['CVE-2026-162306', 'requires-fts5-capability-checks'],
     ['CVE-2026-162307', 'requires-fts3-fts4-capability-checks'],
-    ['CVE-2026-162312', 'backported-json-fix']
+    ['CVE-2026-162312', 'backported-json-fix'],
+    ['CVE-2026-162442', 'backported-expression-depth-fix'],
+    ['CVE-2026-162672', 'backported-shadow-table-fix']
   ]
   for (const [id, decision] of reviewed) {
     const result = async (hosts, entry = sqlite) => (await query(entry, hosts, id))[0].decision
@@ -121,7 +132,7 @@ test('SQLite decisions require the exact advisory, upstream tag, patched source 
     assert.equal(await result(report.hosts, curl), 'block')
     assert.equal(await result(report.hosts, { ...sqlite, version: 'version-3.55.1' }), 'block')
     for (const target of Object.keys(report.hosts)) {
-      for (const field of ['sha256', 'sqliteSource', 'sqlite', 'version']) {
+      for (const field of ['sha256', 'sqliteSource', 'sqlite', 'version', 'blood']) {
         const hosts = structuredClone(report.hosts)
         hosts[target][field] = '0'.repeat(64)
         assert.equal(await result(hosts), 'block', id + ' ' + target + ' ' + field)
