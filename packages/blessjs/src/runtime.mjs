@@ -589,7 +589,7 @@ async function handle(req, res, current, engine, signal, changes, observation, d
           app.log.complete(traced, { bodyBytes, decodedBytes:bodyBytes, encoding:'identity', dataBytes, streamed:true })
         return
       }
-      const view = route.browser.islands && renderWidgets(components,data,actionData,route.browser.islands,renderToString)
+      const view = route.browser.islands && renderWidgets(components,data,actionData,route.browser.islands,renderToString,route.widgetLayers)
       const markup = view ? view.markup : renderToString(pageTree(components,data,actionData))
       text = template.document(markup, view ? view.state : snapshot)
       renderMs = performance.now() - before

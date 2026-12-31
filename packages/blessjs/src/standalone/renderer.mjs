@@ -341,7 +341,7 @@ export function install(manifest, modules, {runAction,renderWidgets} = {}) {
     call.phase = 'render'
     native.executing?.(call.id)
     const data = ownData === undefined ? JSON.parse(dataJSON) : ownData, actionData = submission?.actionData
-    const view = route.browser.islands && renderWidgets(components,data,actionData,route.browser.islands,renderToString)
+    const view = route.browser.islands && renderWidgets(components,data,actionData,route.browser.islands,renderToString,route.widgetLayers)
     const markup = view ? view.markup : renderToString(pageTree(components,data,actionData))
     const output = template.document(markup, view ? view.state : snapshot)
     call.time('render', before)

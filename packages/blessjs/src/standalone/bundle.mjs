@@ -18,8 +18,8 @@ const entry = 'bless-bootstrap.mjs'
 // but only evaluate an application's modules once a request selects them.
 function bootstrap(root, manifest) {
   const {id, index, boot} = manifest
-  const routes = manifest.routes.map(({id,kind,pattern,loader,seconds,js,browser})=>
-    ({id,kind,pattern,loader,seconds,js,browser}))
+  const routes = manifest.routes.map(({id,kind,pattern,loader,seconds,js,browser,widgetLayers})=>
+    ({id,kind,pattern,loader,seconds,js,browser,widgetLayers}))
   const modules = manifest.routes.map(route => {
     const imports = [...route.layouts,route.file].map(file => `import(${JSON.stringify(join(root,file))})`)
     return `${JSON.stringify(route.id)}: () => Promise.all([${imports.join(',')}])`

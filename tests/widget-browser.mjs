@@ -51,10 +51,29 @@ export function addWidgets(app, sdk) {
     }`)
 }
 
-export function checkWidgetGraph(work,manifest,mixed) {
+export function addLayoutControls(app) {
+  writeFileSync(join(app,'app/story/layout.tsx'),`import type {ReactNode} from 'react'
+    import {useId,useState} from 'react'
+    import './style.css'
+    function Counter({label}:{label:string}) {
+      const [n,set] = useState(0)
+      return <button id={useId()} onClick={()=>set(n+1)}>{label} {n}</button>
+    }
+    export default function Frame({children}:{children:ReactNode}) {
+      return <main><h1>Reading room</h1>
+        <header><Counter label="Cart" /></header>
+        {children}
+        <footer><Counter label="Notes" /></footer>
+      </main>
+    }`)
+}
+
+export function checkWidgetGraph(work,manifest,mixed,shared) {
   const route = manifest.routes.find(r=>r.pattern==='/story')
-  assert.deepEqual(route.widgets,['Counter','SaveStory','Counter'])
-  assert.equal(route.browser.islands,3)
+  const names=['Counter','SaveStory','Counter']
+  assert.deepEqual(route.widgets,shared ? ['Counter',...names,'Counter'] : names)
+  assert.equal(route.browser.islands,shared ? 5 : 3)
+  if (shared) assert.deepEqual(route.widgetLayers,[0,1])
   assert(route.browser.action)
   assert.equal(!!manifest.boot,mixed)
   assert.equal(!!manifest.index,mixed)
@@ -82,11 +101,18 @@ export async function checkWidgets(server,route,chrome,mixed) {
   assert.equal(wire,route.wire,'vessel explain did not match JS response sizes')
   const body=await (await server.get('/story')).text()
   assert.match(body,/<title>Article<\/title>.*<\/head>/)
-  assert.match(body,/<main><h1>Reading room<\/h1><article><h2>ARTICLE_SHELL/)
+  const shared=!!route.widgetLayers
+  assert.match(body,/<main><h1>Reading room<\/h1>/)
+  assert.match(body,/<article><h2>ARTICLE_SHELL/)
+  if (shared) {
+    assert.match(body,/<header data-vessel-root="0"><button/)
+    assert.match(body,/<footer data-vessel-root="4"><button/)
+  }
   assert.match(body,/<p>ARTICLE_DATA<\/p>/)
   assert.doesNotMatch(body,/NOT_A_WIDGET_PROP|Rain <\/script>/)
   const state=JSON.parse(body.match(/id="__bless" type="application\/json">([^<]+)<\/script>/)[1])
-  assert.deepEqual(state,{islands:[[['start',3],['note']],[['title',title]],[['start',4]]]})
+  const page=[[['start',3],['note']],[['title',title]],[['start',4]]]
+  assert.deepEqual(state,{islands:shared ? [[['label','Cart']],...page,[['label','Notes']]] : page})
   const invalid=await server.get('/story',{method:'POST',body:new URLSearchParams({query:''}),headers:{origin:server.url}})
   assert.equal(invalid.status,422)
   assert.match(await invalid.text(),/<p role="alert">Enter a word.<\/p>/)
@@ -99,7 +125,7 @@ export async function checkWidgets(server,route,chrome,mixed) {
   try {
     await tab.route('**/*.js',async request=>{await promise;await request.continue()})
     await tab.goto(url,{waitUntil:'commit'})
-    const controls=tab.locator('[data-vessel-root] > button')
+    const controls=tab.locator('article [data-vessel-root] > button')
     await tab.locator('form').waitFor()
     const ids=await controls.evaluateAll(items=>{
       window.controls=items
@@ -113,6 +139,9 @@ export async function checkWidgets(server,route,chrome,mixed) {
     assert(await tab.locator('form button').isEnabled())
     assert.equal(await controls.nth(1).getAttribute('title'),title)
     assert.equal(await controls.nth(1).evaluate(b=>getComputedStyle(b).color),'rgb(27, 39, 61)')
+    const all=tab.locator('[data-vessel-root] > button')
+    const original=await all.evaluateAll(items=>items.map(b=>b.id))
+    assert.equal(new Set(original).size,shared ? 5 : 3)
     await controls.first().focus()
     resolve()
     await tab.locator('html[data-bless-ready="true"]').waitFor()
@@ -120,6 +149,16 @@ export async function checkWidgets(server,route,chrome,mixed) {
     await tab.locator('article > aside > button:enabled').waitFor()
     assert(await controls.first().evaluate(b=>b===document.activeElement))
     assert.deepEqual(scripts,new Set(route.js))
+    if (shared) {
+      assert.equal(await all.first().textContent(),'Cart 0')
+      assert.equal(await all.last().textContent(),'Notes 0')
+      await all.first().click()
+      await all.last().click()
+      await all.first().click()
+      assert.equal(await all.first().textContent(),'Cart 2')
+      assert.equal(await all.last().textContent(),'Notes 1')
+      assert.deepEqual(await all.evaluateAll(items=>items.map(b=>b.id)),original)
+    }
     for (const index of [0,2,1,0]) await controls.nth(index).click()
     assert.deepEqual(await controls.allTextContents(),['Likes 5','Saved','Likes 5'])
     assert.equal(await controls.first().getAttribute('data-note'),'set')
@@ -133,7 +172,11 @@ export async function checkWidgets(server,route,chrome,mixed) {
       await tab.getByText('Story').click()
       await tab.waitForURL(url)
       assert(await tab.evaluate(()=>window.incoming))
-      assert.equal(await controls.count(),0)
+      assert.equal(await all.count(),0)
+      if (shared) {
+        await tab.locator('header button').click()
+        assert.equal(await tab.locator('header button').innerText(),'Cart 1')
+      }
       assert(await tab.locator('article > aside > button').isEnabled())
       assert.equal(await tab.locator('article > section > button').getAttribute('data-ready'),'true')
       await tab.locator('article > section > button').click()
