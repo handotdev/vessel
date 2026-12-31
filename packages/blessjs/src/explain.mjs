@@ -24,7 +24,7 @@ function selectedDirectory(root) {
 
 export function describe(root, target) {
   const path = pathname(target)
-  if (!path) throw new Error('Pass a local absolute path such as /records/blue-hour. No request was made.')
+  if (!path) throw new Error('Pass a local absolute path such as /. No request was made.')
   const directory = selectedDirectory(root)
   const build = readBuild(directory)
   const executable = packaged(directory,build)
@@ -118,7 +118,7 @@ export function formatExplanation({ build: b, observed: t }) {
     'STATIC FILE  ·  No React loader or renderer trace. No request was sent.'
   ].join('\n')
   if (b.layouts.length) lines.push(`  Layouts  ${b.layouts.join(' → ')}`)
-  if (b.pending) return [...lines,'','UNCOMPILED  ·  Visit this route in dev or run bless build. No request was sent.'].join('\n')
+  if (b.pending) return [...lines,'','UNCOMPILED  ·  Visit this route in dev or use npm run build. No request was sent.'].join('\n')
   if (b.prerender) {
     const { target, eligible, html, json } = b.prerender
     lines.push(eligible ? `  Delivery Prerendered · ${bytes(html.bytes)} HTML · ${bytes(json.bytes)} navigation JSON` :

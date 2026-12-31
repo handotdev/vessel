@@ -119,6 +119,14 @@ try {
   const exportSite = () => run('npm', ['run', 'export'], app)
   await exportSite()
   checkExport('Hello')
+  // Copy the suggested command as a user would, outside an npm script.
+  await assert.rejects(run('npx', ['vessel', 'explain'], app), error => {
+    assert.equal(error.code, 1)
+    assert.match(error.stderr, /For example, npx vessel explain \/\s*$/)
+    return true
+  })
+  const inspected = await run('npx', ['vessel', 'explain', '/'], app)
+  assert.match(inspected.stdout, /app\/page\.tsx/)
   const nested = join(app, 'app/docs/about')
   mkdirSync(nested, { recursive: true })
   writeFileSync(join(nested, 'page.tsx'), 'export default function About() { return <h1>About Vessel</h1> }')
@@ -470,7 +478,7 @@ try {
   await assert.rejects(invoke('build', '--standalone', '--offline'), error => {
     assert.match(error.stderr, /@fixture\/context\/index\.js/)
     assert.match(error.stderr, /Unsupported Node import "node:async_hooks"/)
-    assert.match(error.stderr, /vessel build and vessel start\. Both HTTP listeners run app code in Node\.js\./)
+    assert.match(error.stderr, /npm run build and npm start\. Both HTTP listeners run app code in Node\.js\./)
     assert.doesNotMatch(error.stderr, /--engine node/)
     return true
   })

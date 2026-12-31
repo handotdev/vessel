@@ -212,7 +212,7 @@ async function main() {
   if (values.concurrency !== undefined && command !== 'export') throw Error('Use --concurrency with vessel export.')
   if (values.debug && command !== 'dev') throw Error('Use --debug only with vessel dev.')
   if (command === 'explain') {
-    if (args.length !== 1) throw Error('Provide a path. For example, npx vessel explain /records/blue-hour')
+    if (args.length !== 1) throw Error('Provide a path. For example, npx vessel explain /')
     return inspect(args[0], values.json)
   }
   if (args.length || values.json) throw Error(`Unexpected argument for vessel ${command}. Run npx vessel --help.`)

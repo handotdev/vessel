@@ -508,3 +508,10 @@ test('explain follows real imports and policy edits while a failed build retains
   assert.deepEqual(describe(dir,'/'),after)
   assert.deepEqual(readdirSync(join(dir,'.bless')),['build'])
 })
+
+test('uncompiled routes suggest a project command that works outside npm scripts', () => {
+  const build = {id:'dev', route:'/new', mode:'development', layouts:[], file:'app/new/page.tsx', pending:true}
+  const help = formatExplanation({build})
+  assert.match(help, /UNCOMPILED.*npm run build/)
+  assert.doesNotMatch(help, /run (?:bless|vessel) build/)
+})

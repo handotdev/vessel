@@ -55,7 +55,9 @@ export function stageFramework(sdk) {
       const release = readFileSync(dest, 'utf8')
       if (!entry.test(code) || !entry.test(release)) throw Error('Review the standalone entry point.')
       if (!hint.test(code) || !hint.test(release)) throw Error('Review the standalone build hint.')
-      const fallback = code.match(hint)[0].replaceAll('bless ', 'vessel ')
+      const original = code.match(hint)[0]
+      if (!original.includes('bless build and bless start')) throw Error('Review the standalone recovery commands.')
+      const fallback = original.replace('bless build and bless start', 'npm run build and npm start')
       const bootstrap = code.match(entry)[0]
       const define = `'process.env.NODE_ENV':'"production"'`
       if (!release.includes(define)) throw Error('Review standalone build mode defines.')
