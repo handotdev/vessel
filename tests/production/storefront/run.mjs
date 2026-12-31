@@ -55,6 +55,7 @@ async function main() {
     return display(saved)
   }
   assert.ok(from&&output&&!existsSync(output),'Use --from <pinned tarball> and --output <new path>')
+  assert(['layout','page'].includes(position),'Use payload.mjs for the plain HTML storefront')
   const start=stamp()
   const config=settings(pilot)
   const lab=prepareStore(from,position,config.engines)

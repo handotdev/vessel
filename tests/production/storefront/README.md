@@ -19,6 +19,12 @@ On each release candidate, rerun both placements against the current published p
 
 Look for `Route p95 ms` in the output. Each row compares the median of the three window p95s in both orders for one client count, server and kind of request. A slowdown over 5% in both orders also returns a nonzero exit when it affects just one kind of request. This can catch a slower signed-in page even if most traffic goes to a faster catalog. Inspect both orders, repeat unexpected changes and keep the original evidence. Do not combine percentiles across routes.
 
+## Check the browser cost on a change
+
+With the two packages prepared as above, run `node tests/production/storefront/payload.mjs --from "$previous"`. This skips load generation. It builds the same four routes with the counter in the layout, in each page and removed entirely. It checks a real click, the requested scripts, initial JS bytes with gzip accepted and inline data. A shared counter must use the same script set on all four routes. The plain variant must load zero scripts, including on a failed form submission. It exercises valid and invalid saves with scripting enabled and disabled.
+
+The check requires the shared layout optimization. It does not qualify timing, memory or the full rollout.
+
 ## Check the storefront before a release
 
 Use one clean, packed checkout with a verified release receipt, the previous release archives and support for both counter positions. Set `RECEIPT_DIGEST` to the SHA-256 saved when packing. Choose a fresh directory and keep the machine awake for about 45 minutes.

@@ -36,8 +36,8 @@ function seed(path) {
   } finally {db.close()}
 }
 
-// The two counter positions differ only in the React tree. First reproduce
-// the shared layout cost, then keep an already-optimized page as a control.
+// Use the same storefront with a counter in the layout, in the page,
+// or absent. The last variant checks the cost of plain HTML forms.
 function writeFixture(app,position) {
   const folder=join(import.meta.dirname,'fixture')
   const hash=createHash('sha256')
@@ -49,9 +49,9 @@ function writeFixture(app,position) {
     if(!/\.(?:tsx?|css)$/.test(file))continue
     const path=join(app,file)
     let input=text(path)
-    if(position==='page') {
+    if(position!=='layout') {
       if(file==='app/layout.tsx') input=input.replace("import { Counter } from './Counter'\n",'').replace(marker,'')
-      else if(basename(file)==='page.tsx'){
+      else if(position==='page'&&basename(file)==='page.tsx'){
         const prefix=file.includes('[page]')?'../../':'../'
         input="import { Counter } from '"+prefix+"Counter'\n"+input.replace('return <section>','return <section>'+marker)
       }
@@ -120,14 +120,14 @@ function compile(home,version,engine,position,sdk) {
     const started=performance.now()
     const server=standalone?await launch(exe,{cwd,env:vars}):
       await serve(app,{engine,bin,env:{...env,...vars}})
-    return {...server,engine,routes,readyMs:round(server.readyMs??performance.now()-started)}
+    return {...server,engine,routes,plain:position==='plain',readyMs:round(server.readyMs??performance.now()-started)}
   }
   console.log(version,engine,position,report.version,ms+' ms',routes['/catalog/[page]']?.js+' bytes')
   return {start,report}
 }
 
 export function prepareStore(from,position,engines) {
-  assert(['layout','page'].includes(position))
+  assert(['layout','page','plain'].includes(position))
   mkdirSync(join(root,'.work'),{recursive:true})
   checkTestSpace(join(root,'.work'),'preparing storefront comparison')
   const home=mkdtempSync(join(root,'.work/store-'))

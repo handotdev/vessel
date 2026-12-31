@@ -18,7 +18,7 @@ async function read(server,path,sid='') {
   assert.equal(r.headers.get('x-bless-engine'),server.engine)
   assert.match(html,/Vessel Outfitters/)
   assert.match(html,/<\/html>\s*$/)
-  assert.equal((html.match(/id="counter"/g)??[]).length,1)
+  assert.equal((html.match(/id="counter"/g)??[]).length,server.plain?0:1)
   return html
 }
 
@@ -83,10 +83,17 @@ export async function delivery(server,driver) {
     assert.equal(doc.headers.get('x-bless-engine'),server.engine)
     const html=await doc.text()
     const serialized=html.match(/<script[^>]*type="application\/json"[^>]*>(.*?)<\/script>/s)?.[1]
-    assert(serialized)
-    const state=JSON.parse(serialized)
-    if(expected.mode==='islands')assert.deepEqual(state,{islands:[[]]})
-    else assert(state.data)
+    if(server.plain){
+      assert.equal(expected.mode,'html')
+      assert.doesNotMatch(html,/<script\b|\bmodulepreload\b/i)
+      assert.deepEqual(expected.paths,[])
+    }else{
+      assert(serialized)
+      const state=JSON.parse(serialized)
+      if(expected.mode==='islands')assert.deepEqual(state,{islands:[[]]})
+      else assert(state.data)
+      assert.equal((html.match(/<script\b/gi)??[]).length,2)
+    }
     let js=0
     for(const path of expected.paths){
       const response=await server.get(path,{headers:{'Accept-Encoding':'gzip'}})
@@ -98,7 +105,7 @@ export async function delivery(server,driver) {
       assert.doesNotMatch(script,/FROM items|FROM sessions|Violet Finch|Fern Pine|STORE_DB/)
     }
     assert.equal(js,expected.js)
-    const result=reports[pattern]={js,html:Buffer.byteLength(html),inline:Buffer.byteLength(serialized)}
+    const result=reports[pattern]={js,html:Buffer.byteLength(html),inline:Buffer.byteLength(serialized??'')}
     if(!driver)continue
     const context=await driver.newContext()
     const seen=[]
@@ -112,12 +119,16 @@ export async function delivery(server,driver) {
         seen.push(target.origin===server.url?target.pathname:'external')
       })
       await page.goto(server.url+url)
-      await page.locator('html[data-bless-ready="true"]').waitFor()
-      await page.locator('#counter').click()
-      assert.equal(await page.locator('#counter').textContent(),'Cart 1')
+      if(server.plain){
+        assert.equal(await page.locator('script, #counter').count(),0)
+      }else{
+        await page.locator('html[data-bless-ready="true"]').waitFor()
+        await page.locator('#counter').click()
+        assert.equal(await page.locator('#counter').textContent(),'Cart 1')
+      }
       assert.deepEqual(seen.sort(),[...expected.paths].sort())
       assert.deepEqual(errors,[])
-      result.clicked=true
+      result.clicked=!server.plain
       result.scripts=seen.length
     }finally{await context.close()}
   }
@@ -135,11 +146,14 @@ export async function browserForms(server,path,driver) {
         const page=await context.newPage(),posts=[],errors=[]
         page.setDefaultTimeout(8000)
         page.on('pageerror',e=>errors.push(e.message))
-        page.on('request',r=>{if(r.method()==='POST')posts.push(new URL(r.url()).pathname)})
+        page.on('request',r=>{
+          if(r.method()==='POST')posts.push(new URL(r.url()).pathname)
+          if(server.plain&&r.resourceType()==='script')errors.push('Unexpected script in native form')
+        })
         await page.goto(server.url+'/cart')
         const n=javaScriptEnabled?'3':'7'
         for(const value of [n,'0','abc']){
-          if(javaScriptEnabled)await page.locator('html[data-bless-ready="true"]').waitFor()
+          if(javaScriptEnabled&&!server.plain)await page.locator('html[data-bless-ready="true"]').waitFor()
           await page.getByLabel('Quantity').fill(value)
           const [post]=await Promise.all([
             page.waitForResponse(r=>r.request().method()==='POST'),
@@ -152,6 +166,7 @@ export async function browserForms(server,path,driver) {
           if(!valid)await page.getByText('Enter one digit from 1 to 9').waitFor()
           await page.locator('#amount',{hasText:n}).waitFor()
           assert.equal(cartQty(db),Number(n))
+          if(server.plain)assert.equal(await page.locator('script').count(),0)
           // Reloading a native 422 document resubmits its POST. Revisit
           // through GET and require only one POST per user action.
           if(valid)await page.reload()
