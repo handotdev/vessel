@@ -8,6 +8,7 @@ import { testSDK, websiteSDK } from '../../test-sdk.mjs'
 import { launch } from '../../../standalone/tests/service.mjs'
 import { round } from '../measure.mjs'
 import { checkTestSpace } from '../space.mjs'
+import { checkPlacement } from './report.mjs'
 
 const target=process.platform+'-'+process.arch
 const stage=join(root,'.work/npm-release')
@@ -138,7 +139,9 @@ export function prepareStore(from,position,engines) {
     const builds={}
     const input={A:websiteSDK(resolve(from),{runtimeTarget:target}),B:{stage,manifest:json(join(stage,'manifest.json'))}}
     for(const engine of engines)for(const v of ['A','B']){
-      builds[v+'-'+engine]=compile(home,v,engine,position,input[v])
+      const build=compile(home,v,engine,position,input[v])
+      if(v==='B'&&position!=='plain')checkPlacement(position,builds['A-'+engine].report,build.report)
+      builds[v+'-'+engine]=build
     }
     const sources=new Set(Object.values(builds).map(b=>b.report.source))
     assert.equal(sources.size,1)

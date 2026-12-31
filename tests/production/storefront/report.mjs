@@ -34,6 +34,26 @@ export function checkMix(window,clients) {
   }
 }
 
+// Reject the wrong fixture before launching a browser or spending a full
+// run on a page with full hydration. Still measure the actual browser bytes.
+const expectedRoutes=['/account','/cart','/catalog/[page]','/search']
+export function checkPlacement(position,baseline,current) {
+  assert(['layout','page'].includes(position))
+  assert.equal(current.source,baseline.source,'The two builds use different storefront sources')
+  assert.equal(current.engine,baseline.engine)
+  assert.notEqual(current.sdk,baseline.sdk,'Expected two different storefront SDKs')
+  for(const build of [baseline,current])assert.deepEqual(Object.keys(build.routes).sort(),expectedRoutes)
+  for(const path of expectedRoutes){
+    const route=current.routes[path]
+    const where=current.engine+' '+position+' '+path
+    assert.equal(route.mode,'islands',where+' must isolate Counter before starting load')
+    assert.deepEqual(route.widgets,['Counter'],where+' needs exactly one Counter')
+    assert(route.js>0&&route.js<=baseline.routes[path].js,where+' changed the initial JavaScript budget')
+    if(position==='layout')assert.deepEqual(route.paths,current.routes['/catalog/[page]'].paths,
+      where+' must reuse the shared Counter bundle')
+  }
+}
+
 function checkEngine(build,version,engine) {
   assert.equal(build.engine,engine)
   assert(['A','B'].includes(version))
@@ -181,9 +201,8 @@ export function summarize(report) {
       assert.equal(form.status,i%3?422:
         i>=3&&build.routes['/cart'].mode==='full'?200:303)
     }
-    const expected=['/account','/cart','/catalog/[page]','/search']
-    assert.deepEqual(Object.keys(transfer).sort(),expected)
-    assert.deepEqual(Object.keys(build.routes).sort(),expected)
+    assert.deepEqual(Object.keys(transfer).sort(),expectedRoutes)
+    assert.deepEqual(Object.keys(build.routes).sort(),expectedRoutes)
     for(const [route,v] of Object.entries(transfer)){
       assert.equal(v.clicked,true)
       assert.equal(v.scripts,build.routes[route].files)

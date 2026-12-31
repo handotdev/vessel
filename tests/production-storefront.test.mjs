@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { aggregate, step } from './production/storefront/read.mjs'
-import { regression, schedule, settings, routeCosts, checkMix, matchBuild, checkTimeline } from './production/storefront/report.mjs'
+import { regression, schedule, settings, routeCosts, checkMix, matchBuild, checkTimeline, checkPlacement } from './production/storefront/report.mjs'
 
 test('the performance gate uses unrounded, paired changes in both orders',()=>{
   const a=[100,200]
@@ -126,6 +126,29 @@ test('the mix check accounts for incomplete cycles on every client',()=>{
   routes.anonymous.requests+=1000
   routes.signedIn.requests=0
   assert.throws(()=>checkMix({requests:10000,routes},48))
+})
+
+test('reject the wrong control placement before measuring the storefront',()=>{
+  const paths=['/account','/cart','/catalog/[page]','/search']
+  const previous={source:'shop',engine:'blood',sdk:'prior',routes:Object.fromEntries(
+    paths.map(path=>[path,{mode:'full',widgets:[],js:100,paths:['/all.js']}]))}
+  const current={...previous,sdk:'new',routes:Object.fromEntries(
+    paths.map(path=>[path,{mode:'islands',widgets:['Counter'],js:80,paths:['/counter.js']}]))}
+  checkPlacement('layout',previous,current)
+  for(const breakBuild of [
+    b=>b.source='changed',b=>b.engine='standalone',b=>b.sdk='prior',b=>delete b.routes['/cart'],
+    b=>b.routes['/account'].mode='full',b=>b.routes['/search'].widgets=[],
+    b=>b.routes['/cart'].js=101,b=>b.routes['/catalog/[page]'].widgets.push('Other')
+  ]){
+    const bad=structuredClone(current)
+    breakBuild(bad)
+    for(const position of ['page','layout'])assert.throws(()=>checkPlacement(position,previous,bad))
+  }
+  current.routes['/cart'].paths=['/other-counter.js']
+  checkPlacement('page',previous,current)
+  assert.throws(()=>checkPlacement('layout',previous,current),/reuse the shared Counter bundle/)
+  current.routes['/account'].mode='full'
+  assert.throws(()=>checkPlacement('layout',previous,current),/blood layout \/account must isolate Counter/)
 })
 
 test('a storefront comparison cannot substitute a different package, host or control position',()=>{
