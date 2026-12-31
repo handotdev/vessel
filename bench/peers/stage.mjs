@@ -5,12 +5,17 @@ import {execFileSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
 import {chmodSync,constants,copyFileSync,existsSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs'
 import {basename,dirname,join,resolve} from 'node:path'
+import {currentPackages,stagedTree} from './current.mjs'
 
 const root=resolve(import.meta.dirname,'../..')
-const [output,original,reference,lab,archives]=process.argv.slice(2)
+const live=process.argv[2]==='--candidate'
+const [releaseDir,digestPin]=live?process.argv.slice(3,5):[]
+const [output,original,reference,lab,archives]=process.argv.slice(live?5:2)
+if(live)assert(releaseDir && digestPin && output && original && reference,
+  'Use stage.mjs --candidate release-dir receipt-sha256 new-output launch-input public.tgz [framework-lab] [cache]')
 assert(output && original && reference,'Use stage.mjs new-output launch-input alpha18.tgz [framework-lab] [additional-tarballs]')
 const input=resolve(output)
-const release=join(root,'.work/npm-release')
+const release=live?resolve(releaseDir):join(root,'.work/npm-release')
 const sha=(file,alg='sha256',format='hex')=>createHash(alg).update(readFileSync(file)).digest(format)
 const json=file=>JSON.parse(readFileSync(file))
 const sri=file=>'sha512-'+sha(file,'sha512','base64')
@@ -50,35 +55,56 @@ const analyzer=copy(join(root,'bench/launch/analyze.mjs'),'bench/launch/analyze.
 assert.equal(sha(analyzer),'994e4b6cec8877941f0fa4cc6f92ecb07bcf5b707675e8a50b7dcdb105f5065e')
 const patch=join(import.meta.dirname,'launch.patch')
 execFileSync('patch',['-p1','-F0','-i',patch],{cwd:input,stdio:'inherit'})
-const runner=Object.fromEntries(['worker.mjs','analyze.mjs','build.sh'].map(file=>[file,sha(join(input,'bench/launch',file))]))
 for(const file of Object.keys(sources).filter(p=>p.startsWith('apps/vessel/')))
   copy(join(input,file),file.replace('apps/vessel/','apps/reference/'))
 
 const {framework,runtimes}=json(join(release,'manifest.json'))
 const runtime=runtimes['linux-arm64']
-// These internal builds share one preview version. Pin each exact archive.
-// Identify each independent measurement by its full archive hash.
-const accepted=[
-  'sha512-pLZJI2vgqFthrlrOB6R/HeT/moysgi5JP+aSQME5b3cCcEsksVt2DAJbOuvr1QV+obOTkZONnCr0UWcJDe8KgQ==',
-  'sha512-l0ney6lC3MAkPw/BwznJ21EL2S8t/aLuKjAqrAhyZFvC9/AWNXluLQXmQhkANG3i++1M8K3cvuAs615OCGoiGw==',
-  'sha512-Xebj1R/UnsqWNhYjUUUJ04LUov394qxBi7mVa+KoX7GAV4ZaaVMNiYAwj4Tqysz4+GIrKvhltCnoginaWU2x/w==',
-  'sha512-z3tB+3Cj0JNeHhNp1VLHyDJmVWbITNPWDuv5V4ba7/UMHfVYvwNwSIoOnYRiear6zpAK1x/f0bBvcpSxANv4FQ=='
-]
-assert.ok(accepted.includes(framework.integrity),'Use one of the measured preview archives')
-const expected={
-  reference:'sha512-yjtOs5KG0RaJD9UC8sRAQzlJKI2c2bruL+HicjRXe/eTNlvS2r/r0dukMENFihtfTBUiJ0Om/jX3JLVQtRs4mg==',
-  vessel:framework.integrity,
-  runtime:'sha512-mCHNuF8ovhH67n2vAlCZa9k9YWLFnl/N3gVRR/XXEnojxzLkYxT+lnlFe9xtee0HLF3J6QGyWyE4kMwtvOaHTg=='
+function historical(framework,runtime) {
+  // These internal builds share one preview version. Pin each exact archive.
+  // Identify each independent measurement by its full archive hash.
+  const accepted=[
+    'sha512-pLZJI2vgqFthrlrOB6R/HeT/moysgi5JP+aSQME5b3cCcEsksVt2DAJbOuvr1QV+obOTkZONnCr0UWcJDe8KgQ==',
+    'sha512-l0ney6lC3MAkPw/BwznJ21EL2S8t/aLuKjAqrAhyZFvC9/AWNXluLQXmQhkANG3i++1M8K3cvuAs615OCGoiGw==',
+    'sha512-Xebj1R/UnsqWNhYjUUUJ04LUov394qxBi7mVa+KoX7GAV4ZaaVMNiYAwj4Tqysz4+GIrKvhltCnoginaWU2x/w==',
+    'sha512-z3tB+3Cj0JNeHhNp1VLHyDJmVWbITNPWDuv5V4ba7/UMHfVYvwNwSIoOnYRiear6zpAK1x/f0bBvcpSxANv4FQ=='
+  ]
+  assert.ok(accepted.includes(framework.integrity),'Use one of the measured preview archives')
+  const expected={
+    reference:'sha512-yjtOs5KG0RaJD9UC8sRAQzlJKI2c2bruL+HicjRXe/eTNlvS2r/r0dukMENFihtfTBUiJ0Om/jX3JLVQtRs4mg==',
+    vessel:framework.integrity,
+    runtime:'sha512-mCHNuF8ovhH67n2vAlCZa9k9YWLFnl/N3gVRR/XXEnojxzLkYxT+lnlFe9xtee0HLF3J6QGyWyE4kMwtvOaHTg=='
+  }
+  assert.equal(framework.filename,'vessel-react-0.2.0-alpha.19.tgz')
+  assert.equal(runtime.filename,'vessel-react-runtime-linux-arm64-0.2.0-alpha.3.tgz')
+  return expected
 }
-assert.equal(framework.filename,'vessel-react-0.2.0-alpha.19.tgz')
-assert.equal(runtime.filename,'vessel-react-runtime-linux-arm64-0.2.0-alpha.3.tgz')
+
+const selected=live && currentPackages(release,digestPin,
+  json(join(root,'examples/docs/package-lock.json')).packages['node_modules/vessel-react'])
+const expected=live ? selected.archives : historical(framework,runtime)
+const current=selected?.current
+if (live) {
+  const next=join(import.meta.dirname,'current.patch')
+  execFileSync('patch',['-p1','-F0','-i',next],{cwd:input,stdio:'inherit'})
+  current.patch=sha(next)
+  current.loader=sources['bench/shared/catalog.server.ts']
+}
+const runner=Object.fromEntries(['worker.mjs','analyze.mjs','build.sh'].map(file=>[file,sha(join(input,'bench/launch',file))]))
 for(const [id,source,version] of [
-  ['vessel',join(release,framework.filename),'0.2.0-alpha.19'],
-  ['reference',reference,'0.2.0-alpha.18']
+  ['vessel',join(release,framework.filename),live?current.version:'0.2.0-alpha.19'],
+  ['reference',reference,live?current.control:'0.2.0-alpha.18']
 ]) {
   const dir=join(input,'apps',id)
   const sdk=copy(source,'apps/'+id+'/vendor/vessel-react.tgz')
   assert.equal(sri(sdk),expected[id])
+  if(live){
+    const listener=execFileSync('tar',['-xOf',sdk,'package/bin/vessel-linux-arm64'],{maxBuffer:16*1024*1024})
+    assert(listener.length>0)
+    const digest=createHash('sha256').update(listener).digest('hex')
+    if(id==='vessel')assert.equal(digest,current.listeners.vessel)
+    else current.listeners.reference=digest
+  }
   const meta=JSON.parse(execFileSync('tar',['-xOf',sdk,'package/package.json']))
   assert.equal(meta.name,'vessel-react')
   assert.equal(meta.version,version)
@@ -118,7 +144,7 @@ for(const id of ['vessel','reference','next','pages','router','start']) {
     const hash=Buffer.from(entry.integrity.slice(7),'base64').toString('hex')
     const location=join('_cacache/content-v2/sha512',hash.slice(0,2),hash.slice(2,4),hash.slice(4))
     const paths=caches.map(cache=>join(cache,location))
-    if(archives) paths.push(join(archives,basename(entry.resolved)))
+    if(archives) paths.push(join(archives,location),join(archives,basename(entry.resolved)))
     const source=paths.find(existsSync)
     assert(source,'Missing locked tarball for '+entry.resolved)
     const path=copy(source,join('cache',location))
@@ -126,7 +152,12 @@ for(const id of ['vessel','reference','next','pages','router','start']) {
     staged.add(entry.integrity)
   }
 }
-const details={original:digest,toolchain,files:Object.keys(sources).length,dependencies:staged.size,
+if(live){
+  assert.equal(staged.size,267)
+  current.tree=stagedTree(input)
+}
+const details={current,original:digest,toolchain,files:Object.keys(sources).length,dependencies:staged.size,
   archives:expected,runtime:sha(host),locks,runner,patch:sha(patch)}
 write(join(input,'peers.json'),details)
+if(live) console.log('Benchmark input SHA-256',sha(join(input,'peers.json')))
 console.log('Verified',details.files,'original source files and',staged.size,'locked packages')
