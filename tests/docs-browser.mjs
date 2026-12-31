@@ -596,7 +596,7 @@ export async function checkBrowser(origin, paths, boot) {
     await page.keyboard.press('Escape')
     const token = await page.evaluate(() => window.guideSession = Math.random())
     for (const [selector, path, heading] of [
-      ['.readDocs', '/start', 'Quick start'],
+      ['.readDocs', '/start', 'Quickstart'],
       ['#part-1 a[href="/migration"]', '/migration', 'Migration'],
       ['a.next', '/routing', 'Routing'],
       ['a.next', '/data', 'Data & forms'],

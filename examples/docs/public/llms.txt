@@ -8,7 +8,7 @@ Choose the guide for the task. For an existing Vessel app, check its installed v
 
 ## Get started
 
-- [Quick start](https://vesseljs.com/start.md) Create a React app, edit the home page and add a route.
+- [Quickstart](https://vesseljs.com/start.md) Create a React app, edit the home page and add a route.
 - [Migration](https://vesseljs.com/migration.md) Move one route to Vessel and compare it with the original before moving the rest.
 
 ## Build your app

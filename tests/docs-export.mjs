@@ -988,7 +988,7 @@ try {
     }
     if (path === '/start') {
       assert.match(document, /rel="alternate" type="text\/markdown" href="\/start\.md"/)
-      assert.ok(document.includes('aria-label="Read Quick start as Markdown"'))
+      assert.ok(document.includes('aria-label="Read Quickstart as Markdown"'))
       const markdownLink = document.match(/<a href="\/start\.md"[^>]*>(.*?)<\/a>/s)
       assert.equal(markdownLink?.[1].replace(/<[^>]+>/g, '').trim(), 'Markdown')
       assert.ok(document.includes('href="/data#load-and-action"'))
