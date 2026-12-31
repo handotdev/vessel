@@ -66,7 +66,7 @@ export function renderDocumentBody(components, data, render) {
 // Never interpret a value as a tag, attribute name or markup.
 const standardMap = Array.prototype.map
 const standardFixed = Number.prototype.toFixed
-export function renderListPlan(plan, data) {
+export function renderListPlan(plan, data, documentRoot = false) {
   if (!data || !Object.hasOwn(data,plan.source) ||
       Array.prototype.map !== standardMap || Number.prototype.toFixed !== standardFixed) return
   const items = data[plan.source]
@@ -98,6 +98,10 @@ export function renderListPlan(plan, data) {
       html += field.after
     }
   }
+  // A compiler-checked, attribute-free root can be the whole page.
+  // Keep React in charge of layout composition and interactive roots.
+  if (documentRoot)
+    return '<div id="bless"><' + plan.root + '>' + html + plan.after + '</' + plan.root + '></div>'
   return createElement(plan.root,{dangerouslySetInnerHTML:{__html:html+plan.after}})
 }
 

@@ -86,6 +86,22 @@ test('empty, short or unexpected row values return control to the same page',()=
 const mixed=page.replace('<time>{row.year}</time>',
   '<time>{row.year} · {row.name}</time><em>{row.name}{row.year}</em><span>{row.name} suffix</span>')
 
+test('a complete list document matches React through the last row and rejects late fallbacks',()=>{
+  const plan = compileView('export default function Page({data}) {return <ol>{data.entries.map(row=>' +
+    '<li key={row.id} title={row.name}>{row.id} · {row.name}</li>)}</ol>}')
+  assert(plan)
+  const entries=Array.from({length:1024},(_,i)=>({id:i+1,name:'Twin & "Night" '+i}))
+  entries.at(-1).name = '</li><script>bad()</script> 🌒'
+  const document = renderListPlan(plan,{entries},true)
+  assert.equal(typeof document,'string')
+  const tree = h('div',{id:'bless'},h('ol',null,entries.map(({id,name})=>
+    h('li',{key:id,title:name},id,' · ',name))))
+  for(const renderer of [render,edge])assert.equal(document,renderer(tree))
+  assert(!document.includes('<script>'))
+  entries.at(-1).name = ''
+  assert.equal(renderListPlan(plan,{entries},true),undefined)
+})
+
 test('a missing text neighbor leaves the placement of separators to React',()=>{
   const forms=[
     ['{row.name}{row.year}', ['name','year']],
@@ -146,6 +162,7 @@ test('the packed shape matches real compiled JSX on both React server builds',as
           const view=renderListPlan(plan,data)
           if(route.pattern==='/mixed'&&(a===''||b==='')){
             assert.equal(view,undefined)
+            assert.equal(renderListPlan(plan,data,true),undefined)
             const original=modules[0].default({data})
             assert.equal(renderString(compactLists(original)),renderString(original))
             continue
@@ -154,6 +171,8 @@ test('the packed shape matches real compiled JSX on both React server builds',as
           if (route.pattern!=='/shared') {
             const html=renderString(view)
             assert.equal(html,renderString(h(modules[0].default,{data})))
+            const expected=renderString(h('div',{id:'bless'},h(modules[0].default,{data})))
+            assert.equal(renderListPlan(plan,data,true),expected)
             assert(!html.includes('<script>'))
           } else {
             const run=prepared=>renderWidgets(modules,data,undefined,1,renderString,route.widgetLayers,compactLists,prepared)
