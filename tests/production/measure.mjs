@@ -216,12 +216,29 @@ export async function paced({rate,total,limit=64,send,tick,tails,reconcile,inspe
     }catch(error){fail(error)}
   })
   await settled
-  const end=stamp(),elapsedMs=end.at-start,wallMs=end.wall-wall
+  let end
+  try{end=stamp()}catch(error){
+    lastError??=error
+    end={at:now()}
+  }
+  const elapsedMs=end.at-start,wallMs=end.wall===undefined?undefined:end.wall-wall
   if(lastError)await clock.terminate()
   await stopped
   arrivalClock.lagMs=round(arrivalClock.lagMs)
   sessionWait.totalMs=round(sessionWait.totalMs)
   sessionWait.maxMs=round(sessionWait.maxMs)
+  // A rejected closing sample still needs the same accounting as an
+  // interrupted batch, even when every response was acknowledged.
+  let samplingMs
+  if(!lastError){
+    try{
+      assert.equal(issued,total)
+      assert.equal(completed,total)
+      samplingMs=[round(startSpan),round(end.span)]
+      checkElapsed(elapsedMs,wallMs,{start:new Date(wall).toISOString(),samplingMs,rate,total,issued,completed,statuses})
+      assert.ok(elapsedMs>=total*1000/rate-0.05)
+    }catch(error){lastError=error}
+  }
   if(lastError){
     // Reconcile the entire issued prefix, including any warmup. A delayed
     // response might have committed. Never replay to find out. A successful
@@ -238,6 +255,7 @@ export async function paced({rate,total,limit=64,send,tick,tails,reconcile,inspe
         const c=reconcile()
         assert.equal(c.verified+c.setup,c.proxy.completed)
         assert.equal(c.submitted,c.proxy.forwardedPosts)
+        assert.equal(c.submitted,c.executions??0)
         const invalid=c.statuses[422]??0
         assert.equal(c.journal+c.shopEffects+invalid,c.submitted)
         console.error('Reconciled partial workload',JSON.stringify({
@@ -262,11 +280,6 @@ export async function paced({rate,total,limit=64,send,tick,tails,reconcile,inspe
     }
     throw lastError
   }
-  assert.equal(issued,total)
-  assert.equal(completed,total)
-  const samplingMs=[round(startSpan),round(end.span)]
-  checkElapsed(elapsedMs,wallMs,{start:new Date(wall).toISOString(),samplingMs,rate,total,issued,completed,statuses})
-  assert.ok(elapsedMs>=total*1000/rate-0.05)
   return {start:new Date(wall).toISOString(),rate,total,limit,peak,queuePeak,arrivalClock,sessionWait,wallMs,samplingMs,elapsedMs:round(elapsedMs),
     rps:round(completed*1000/elapsedMs),statuses,scheduled:scheduled.read(),service:service.read(),delay:delay.read(),
     ...(tails&&{tails:tails.receipt}),byWork:Object.fromEntries([...groups].map(([key,row])=>[key,row.read()]))}

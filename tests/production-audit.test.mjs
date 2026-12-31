@@ -503,6 +503,53 @@ test('a partial batch reports verified timings and still fails with the original
   assert.equal(timing.tails.phases.original.count,1)
 })
 
+test('a rejected final clock reading reconciles the whole run without replay or restart',async t=>{
+  const logs=new Map(),wall=Date.now
+  t.mock.method(console,'error',(kind,detail)=>logs.set(kind,detail))
+  let jump=0,reads=0,audits=0
+  const failed=Error('Cannot take the closing sample')
+  // The worker has its own clock. Change only this test's final sample.
+  t.mock.method(Date,'now',()=>{
+    if(jump===failed)throw failed
+    return wall()+jump
+  })
+  for(const [offset,executions,expected] of [[250,1,'verified'],[-250,2,'failed'],[failed,1,'verified']]){
+    logs.clear()
+    const before=reads
+    await assert.rejects(paced({rate:100,total:1,limit:1,tails:tailTimings(),
+      async send(){
+        reads++
+        jump=offset
+        return {status:303,mode:'shopForm',instance:'A-blood'}
+      },
+      reconcile(){
+        audits++
+        // Two warm requests and one setup request precede the measured save.
+        return {verified:3,setup:1,proxy:{completed:4,forwardedPosts:1},submitted:1,executions,
+          journal:0,shopEffects:1,statuses:{200:2,303:1}}
+      }
+    }),error=>offset===failed?error===failed:/Wall and monotonic clock disagree/.test(error.message))
+    jump=0
+    assert.equal(reads,before+1,'Unexpected replay after the closing sample')
+    assert.equal(audits,reads,'Every rejected measurement needs one reconciliation')
+    const stopped=JSON.parse(logs.get('Stopped arrivals'))
+    assert.deepEqual([stopped.issued,stopped.completed,stopped.unverified],[1,1,0])
+    assert.equal(stopped.previousDue,undefined)
+    assert.equal(stopped.reconciliation,expected)
+    assert.equal(logs.has('Reconciled partial workload'),expected==='verified')
+    if(expected==='verified'){
+      assert.deepEqual(JSON.parse(logs.get('Reconciled partial workload')),{
+        verified:3,setup:1,proxy:4,submitted:1,forwarded:1,executions:1,shopEffects:1,journal:0,invalid:0
+      })
+    }
+    const timing=JSON.parse(logs.get('Partial durations'))
+    assert.equal(timing.scheduled.count,1)
+    assert.equal(timing.tails.longest.service.mode,'shopForm')
+    if(offset===failed)assert.equal(timing.wallMs,undefined)
+    else assert.ok(Math.abs(timing.wallMs-timing.elapsedMs-offset)<50)
+  }
+})
+
 test('a verified reply after a long session wait counts once and still fails the run',async t=>{
   const logs=new Map()
   t.mock.method(console,'error',(kind,detail)=>logs.set(kind,detail))

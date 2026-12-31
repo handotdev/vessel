@@ -82,10 +82,57 @@ async function test(tls,name,engine,sameVisitor){
   }
 }
 
+// Let the real server commit and acknowledge one save. Alter only the
+// driver's closing wall-clock sample, never the host or the server clock.
+async function testClock(tls,name,engine){
+  const store=storage(lab.home,1)
+  const front=await proxy(tls,lab.assets)
+  const wall=Date.now,log=console.error,records={}
+  let server
+  try{
+    server=await replica(lab.builds[name],engine,store,front.origin)
+    front.route(server)
+    const work=await workload(lab,front,store,1,8,1)
+    try{
+      console.error=(label,line,...rest)=>{
+        if(['Stopped arrivals','Partial durations','Reconciled partial workload'].includes(label))records[label]=JSON.parse(line)
+        else log(label,line,...rest)
+      }
+      await assert.rejects(paced({rate:8,total:1,limit:1,tails:tailTimings(),reconcile:work.verify,inspect:work.inspect,
+        async send(){
+          const result=await work.next()
+          assert.equal(result.status,303)
+          Date.now=()=>wall()+250
+          return result
+        }
+      }),/Wall and monotonic clock disagree/)
+    }finally{
+      Date.now=wall
+      console.error=log
+    }
+    assert.equal(work.verify().shopEffects,1)
+    assert.deepEqual(records['Reconciled partial workload'],{
+      verified:1,setup:1,proxy:2,submitted:1,forwarded:1,executions:1,shopEffects:1,journal:0,invalid:0
+    },'Missing independent accounting after the closing clock rejection')
+    const stopped=records['Stopped arrivals']
+    assert.equal(stopped.previousDue,undefined)
+    assert.equal(stopped.reconciliation,'verified')
+    assert.deepEqual(stopped.statuses,{303:1})
+    const timing=records['Partial durations']
+    assert.equal(timing.scheduled.count,1)
+    assert.equal(timing.tails.longest.service.instance,server.instance)
+    console.log(server.instance,'rejected clock',JSON.stringify(records))
+  }finally{
+    await front.close()
+    try{await server?.close()}finally{store.close()}
+  }
+}
+
 try{
   const tls=certificate(lab.home)
   for(const engine of ['blood','standalone']){
     for(const name of from?['A','B']:['B']){
+      await testClock(tls,name,engine)
       await test(tls,name,engine,false)
       await test(tls,name,engine,true)
     }
