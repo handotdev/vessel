@@ -111,24 +111,7 @@ Each request looked up a record in memory and rendered a new page. We ran 32 con
 
 [See the alpha.15 chart](https://github.com/handotdev/vessel/blob/d63293a6598c28c7c9102f0cb9875818e8c32e0d/BENCHMARKS.md#fresh-html-response-time) · [Verify offline](https://github.com/handotdev/vessel/blob/main/BENCHMARKS.md#verify-the-published-numbers)
 
-<details>
-<summary>npm download sizes through alpha.21</summary>
-
-Compared with alpha.20, the `vessel-react` SDK grew by **358 bytes** and the `create-vessel-app` starter shrank by **8 bytes**. Each size links to the compressed npm archive.
-
-| Release | SDK | Starter |
-| --- | ---: | ---: |
-| 0.2.0-alpha.21 | [921,354](https://registry.npmjs.org/vessel-react/-/vessel-react-0.2.0-alpha.21.tgz) | [77,891](https://registry.npmjs.org/create-vessel-app/-/create-vessel-app-0.2.0-alpha.21.tgz) |
-| 0.2.0-alpha.20 | [920,996](https://registry.npmjs.org/vessel-react/-/vessel-react-0.2.0-alpha.20.tgz) | [77,899](https://registry.npmjs.org/create-vessel-app/-/create-vessel-app-0.2.0-alpha.20.tgz) |
-| 0.2.0-alpha.19 | [920,977](https://registry.npmjs.org/vessel-react/-/vessel-react-0.2.0-alpha.19.tgz) | [77,894](https://registry.npmjs.org/create-vessel-app/-/create-vessel-app-0.2.0-alpha.19.tgz) |
-| 0.2.0-alpha.18 | [837,453](https://registry.npmjs.org/vessel-react/-/vessel-react-0.2.0-alpha.18.tgz) | [80,292](https://registry.npmjs.org/create-vessel-app/-/create-vessel-app-0.2.0-alpha.18.tgz) |
-| 0.2.0-alpha.17 | [882,674](https://registry.npmjs.org/vessel-react/-/vessel-react-0.2.0-alpha.17.tgz) | [80,089](https://registry.npmjs.org/create-vessel-app/-/create-vessel-app-0.2.0-alpha.17.tgz) |
-| 0.2.0-alpha.16 | [912,554](https://registry.npmjs.org/vessel-react/-/vessel-react-0.2.0-alpha.16.tgz) | [80,085](https://registry.npmjs.org/create-vessel-app/-/create-vessel-app-0.2.0-alpha.16.tgz) |
-| 0.2.0-alpha.15 | [912,391](https://registry.npmjs.org/vessel-react/-/vessel-react-0.2.0-alpha.15.tgz) | [80,085](https://registry.npmjs.org/create-vessel-app/-/create-vessel-app-0.2.0-alpha.15.tgz) |
-
-Sizes are in bytes before installing dependencies. We verified each file against npm’s SHA-512 integrity value. [Compare package sizes](https://vesseljs.com/benchmarks#package-versions).
-
-</details>
+Compare [SDK and starter download sizes by release](https://vesseljs.com/benchmarks#package-versions). The [archive for alpha.15 through alpha.21](https://github.com/handotdev/vessel/blob/6443ffb6c4adb2340bce36235519ca0f76817ff4/README.md#performance) includes direct links to the original packages.
 
 ## Contributing
 
