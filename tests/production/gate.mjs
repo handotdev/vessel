@@ -35,8 +35,8 @@ function browserReport(report,name){
   const totals=verifyBrowserCases(report,name)
   const {faultResults,concurrency}=verifyResilience(report)
   return {version:browser.version,cases:browser.cases.length,totals,switches:verifySwitches(browser.switches),
-    held:verifyHeld(report.held),contention:verifyContention(report.contention),
-    pressure:verifyPressure(report.pressure),
+    held:verifyHeld(report.held),contention:verifyContention(report.contention,report.builds.A),
+    pressure:verifyPressure(report.pressure,report.builds.A),
     tabs:verifyTabs(browser.tabs),
     first:verifyFirst(browser.first,report.shelves,true),
     submissions:browser.cases.reduce((n,c)=>n+c.proxy.posts,0),faultResults,concurrency}

@@ -1,8 +1,23 @@
-import type { DatabaseSync } from "node:sqlite"
+import { DatabaseSync } from "node:sqlite"
 
-// Give each connection short turns at the lock. If another process keeps
-// it, let readers through between turns. Only one waiter per connection
-// should enter SQLite at a time. No transaction may outlive a sync turn.
+// Node and current executables can give other requests a turn quickly.
+// Older executables have only the throwing exec API. Let SQLite handle
+// short bursts there before asking the worker to retry.
+const legacyHost = typeof process.versions === "undefined" && !("tryBeginImmediate" in DatabaseSync.prototype)
+export const writerWaitMs = legacyHost ? 450 : 5
+
+function begin(sql: DatabaseSync & { tryBeginImmediate?: () => boolean }) {
+  if (sql.tryBeginImmediate) return sql.tryBeginImmediate()
+  try {
+    sql.exec("BEGIN IMMEDIATE")
+    return true
+  } catch (error) {
+    if (!busy(sql, error)) throw error
+    return false
+  }
+}
+
+// Only one waiter per connection enters SQLite. A transaction never crosses an await.
 const waiting = new WeakMap<DatabaseSync, Promise<void>>()
 
 function unavailable() {
@@ -60,14 +75,9 @@ export async function write<T>(sql: DatabaseSync, signal: AbortSignal, apply: ()
         await earlier
         continue
       }
-      try {
-        sql.exec("BEGIN IMMEDIATE")
-        break
-      } catch (error) {
-        if (!busy(sql, error)) throw error
-        if (!release) waiting.set(sql, new Promise<void>(done => { release = done }))
-        await new Promise<void>(done => setTimeout(done, 12))
-      }
+      if (begin(sql)) break
+      if (!release) waiting.set(sql, new Promise<void>(done => { release = done }))
+      await new Promise<void>(done => setTimeout(done, 12))
     }
 
     // A failure here may have an uncertain outcome. Never call apply again.

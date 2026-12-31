@@ -64,7 +64,7 @@ export function createShop(dir,{sdk='blessjs',actions=true,reserve=actions}={}) 
     const boundary=original.indexOf('function picks(')
     if (boundary<0) throw Error('Review the shop session helpers.')
     update(catalog,[
-      ['import { randomBytes } from "node:crypto"','import { enableWal } from "./writer.server"'],
+      ['import { randomBytes } from "node:crypto"','import { enableWal, writerWaitMs } from "./writer.server"'],
       [original.slice(boundary),'export { db, lifetime, token }\n'],
       ['runoutDB?: DatabaseSync','runoutDB?: DatabaseSync, opening?: Promise<DatabaseSync>'],
       ['if (scope.runoutDB) return scope.runoutDB',`if (scope.runoutDB?.isOpen) return scope.runoutDB
@@ -86,7 +86,7 @@ async function open() {`],
         slug TEXT NOT NULL REFERENCES releases(slug)
       ) STRICT;
     \`)
-    sql.exec("PRAGMA busy_timeout = 500")
+    sql.exec("PRAGMA busy_timeout = " + writerWaitMs)
   } catch (error) {
     sql.close()`]
     ])

@@ -44,7 +44,14 @@ export function workerStats(server){
   if(!rows.length)return null
   const high=key=>Math.max(...rows.map(row=>row[key]))
   const last=rows.at(-1)
-  return {samples:rows.length,queuePeak:high('queuePeak'),activePeak:high('active'),heapPeak:high('heap'),
+  // Published hosts may predate the cooperative writer. Never invent a
+  // zero for a missing counter, or accept a partial sequence of samples.
+  const extra={}
+  if(rows.some(row=>Object.hasOwn(row,'dbWriteDeferrals'))){
+    for(const row of rows)assert.ok(Number.isSafeInteger(row.dbWriteDeferrals)&&row.dbWriteDeferrals>=0)
+    extra.dbWriteDeferrals=high('dbWriteDeferrals')
+  }
+  return {...extra,samples:rows.length,queuePeak:high('queuePeak'),activePeak:high('active'),heapPeak:high('heap'),
     final:{heap:last.heap,queued:last.queue,active:last.active,bytes:last.uploadBytes+last.inputBytes+last.responseBytes},
     errors:high('errors'),timeouts:high('timeouts'),faults:high('faults'),dbBusy:high('dbBusy'),refused:high('capacityRefusals')}
 }

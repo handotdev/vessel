@@ -59,12 +59,12 @@ export function verifyReturned({record,digest,archive},receipt,expect){
   }else{
     assert.ok(full||expect==='short')
     assert.equal(measurements,undefined)
-    note.pressure=verifyPressure(receipt.pressure)
+    note.pressure=verifyPressure(receipt.pressure,builds.previous)
     assert.equal(builds.stable.sdk,builds.new.sdk)
     assert.notEqual(builds.stable.id,builds.new.id)
     assert.deepEqual(upgrade.map(u=>u.engine),engines)
     verifyResilience({faults:upgrade.map(u=>u.failures),operator:upgrade.map(u=>u.backup),races:receipt.races})
-    note.contention=verifyContention(receipt.contention)
+    note.contention=verifyContention(receipt.contention,builds.previous)
     note.first=verifyFirst(receipt.first,receipt.shelves)
     assert.deepEqual(soaks.map(s=>s.config.engine),engines)
     note.verified=0

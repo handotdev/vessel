@@ -67,7 +67,7 @@ const tests=[
   'npm-install.mjs','server-limits.mjs','shutdown.mjs --packed','native-supervisor.mjs --packed',
   'prerender.mjs --packed','prerender-archive.mjs --packed','uploads.mjs','stream-pages.mjs',
   'forms.mjs --packed','shop-actions.mjs --packed','standalone-routing.mjs','standalone-compat.mjs',
-  'standalone-verify.mjs','standalone-delivery.mjs'
+  'standalone-admission.mjs','standalone-verify.mjs','standalone-delivery.mjs'
 ]
 const script=[
   'mkdir /tmp/home /tmp/repo','cd /tmp/repo','tar --warning=no-unknown-keyword -xf -',

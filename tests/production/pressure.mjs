@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as wait } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
 import { eventually } from '../support.mjs'
+import { liveOnlyBaseline } from './baseline.mjs'
 import { timings, verifyBatches, verifyWorker } from './audit.mjs'
 import { prepare, replica, storage } from './lab.mjs'
 import { now, paced, round, workerStats } from './measure.mjs'
@@ -105,7 +106,7 @@ function verifyOpening({engines,cold,warm,bursts,checks,stopped,readinessRequest
   return {instances,config}
 }
 
-export function verifyPressure(results){
+export function verifyPressure(results,previousBuild){
   assert.ok(Array.isArray(results),'Missing writer pressure results')
   assert.deepEqual(results.map(r=>r.engines),pairs,'Unexpected writer pressure pairs')
   let slowestP99=0,queuePeak=0
@@ -126,6 +127,18 @@ export function verifyPressure(results){
       queuePeak=Math.max(queuePeak,m.queuePeak)
       assert.deepEqual(m.statuses,{200:260,303:40,422:20})
     }
+    for(const [i,server] of row.stopped.entries()){
+      if(row.engines[i]!=='standalone')continue
+      const count=server.metrics.dbWriteDeferrals
+      if(i===0&&liveOnlyBaseline(previousBuild)){
+        assert.equal(count,undefined)
+        continue
+      }
+      // Two deliberate holds, one active waiter per WAL per worker.
+      // Even a zero-duration SQLite call must yield between attempts.
+      assert.ok(Number.isSafeInteger(count)&&count>0&&count<=100,
+        'Missing or excessive SQLite write deferrals on '+server.instance)
+    }
     const p=c.proxy
     assert.deepEqual([c.setup,c.verified,p.requests,p.completed],[160,800,960,960])
     assert.deepEqual([p.posts,p.forwardedPosts,c.submitted,c.executions],[200,200,200,200])
@@ -144,9 +157,10 @@ export async function pressure(lab,tls){
     console.log('Writer pressure',JSON.stringify({engines,cold:row.cold,requests:checks.proxy.completed,posts:checks.submitted,
       journal:checks.journal,shelf:checks.shopEffects,invalid:checks.statuses[422],
       holds:bursts.map(r=>[r.heldMs,r.sent.length,r.timing.scheduled.p99,r.timing.queuePeak]),
-      dbBusy:stopped.map(r=>r.metrics?.dbBusy??null)}))
+      dbBusy:stopped.map(r=>r.metrics?.dbBusy??null),
+      dbWriteDeferrals:stopped.map(r=>r.metrics?.dbWriteDeferrals??null)}))
   }
-  verifyPressure(results)
+  verifyPressure(results,lab.report.builds.A)
   return results
 }
 

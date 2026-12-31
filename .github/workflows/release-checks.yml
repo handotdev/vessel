@@ -95,6 +95,7 @@ jobs:
           node tests/runtime-selection.mjs
           node tests/runtime-ports.mjs
       - run: node tests/standalone-compat.mjs
+      - run: node tests/standalone-admission.mjs
       - run: npm run test:standalone:package
       - run: node tests/production/uncertain.mjs
       - run: node tests/standalone-routing.mjs --browser

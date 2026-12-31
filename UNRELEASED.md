@@ -22,6 +22,7 @@ Use the same `npm run build` and `npm start` commands for both results.
 - A shared layout can hydrate a small React control while the page and its loader data stay on the server. Plain HTML forms still work with scripting disabled.
 - Eligible server views skip redundant serialization, headers and React work. The compiler can render a simple list of escaped fields directly and falls back to React for unsupported data or markup.
 - Blood indexes large route tables. The embedded runtime uses local V8 handles for SQLite rows. A prepared query picks up new column names after a schema change.
+- Other shoppers can read while a save waits for SQLite. In a [local lock test](native/experiments/phase2/EVIDENCE.md#reading-while-a-save-waits), eight reads went from 444-497 ms to 1.1-6.7 ms. The example only retries admission before the transaction starts. Standalone exposes `tryBeginImmediate()` and reports `dbWriteDeferrals` separately from busy errors.
 - Standalone gains catch-all routes, redirects, trailing slash rules and custom error pages. Use the regular server for streaming React, multipart actions, shutdown callbacks and unsupported server packages.
 - The listener and standalone builds use Blood 0.0.28. The embedded SQLite includes upstream fixes for expression depth and defensive mode. Rebuild the executable to update its runtime.
 

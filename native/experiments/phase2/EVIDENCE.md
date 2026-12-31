@@ -65,7 +65,17 @@ With `d505805` the shop shares its opening connection and retries only the WAL s
 
 The corrected [pressure run](../../../tests/production/pressure.mjs) verified 3,840 requests on all four pairings with 800 real submissions, 600 effects, 200 planned 422s and no busy errors reported by standalone. See `pressure-final.log`.
 
-The application gives each SQLite lock attempt 500 ms instead of 100 within the same two-second write admission budget. Readers pay for this during a long hold. The 1.7 second trial recorded 419 to 448 ms for concurrent reads. The earlier 100 ms strategy allowed account reads in 14 to 27 ms but hit busy errors during the shorter bursts. These deliberate holds are separate from normal latency measurements.
+That build gave each SQLite lock attempt 500 ms instead of 100 within the same two-second write admission budget. Readers paid for this during a long hold. The 1.7 second trial recorded 419 to 448 ms for concurrent reads. The earlier 100 ms strategy allowed account reads in 14 to 27 ms but hit busy errors during the shorter bursts. These deliberate holds are separate from normal latency measurements.
+
+### Reading while a save waits
+
+The record shop can block a worker while it waits for a SQLite writer. A read on a different shelf once took 1,043 ms through the local TLS proxy. In a repeat with two copies of the prior candidate, the [1.7 second lock drill](../../../tests/production/contention.mjs) measured 444-497 ms across eight unrelated reads. Reducing the lock wait alone led to 33 thrown busy errors on a standalone worker during the shorter burst.
+
+The [shop writer](../../../examples/shop-actions/writer.server.ts) now waits up to 5 ms per attempt and yields for 12 ms if another process holds the lock. The new executable can decline a fixed `BEGIN IMMEDIATE` with no open transaction. It counts each deferral. The [executable test](../../../tests/standalone-admission.mjs) also forces an ordinary busy exception, a nested transaction and an abandoned write to verify error accounting and rollback. No application callback or commit repeats.
+
+In one local macOS ARM64 run of the same drill, the eight reads took 1.1-6.7 ms with both replicas on the new build. The release check requires each to finish in under 200 ms. During an upgrade, the older alpha.32 executable lacks the new operation. The same app uses a 450 ms lock wait there and the check requires a read in under 600 ms. Both limits tighten the original 1,000 ms check.
+
+The [pressure drill](../../../tests/production/pressure.mjs) ran all four engine pairings once with the new build on both replicas and once with alpha.32 on the first replica. All 7,680 requests matched the expected results. The 1,600 submissions produced 1,200 committed changes and 400 expected validation errors. New executables reported 36-41 deferrals per worker across two deliberate 420 ms holds. All standalone workers reported zero thrown busy errors. These figures describe forced lock contention on one machine. They do not estimate ordinary response latency.
 
 ### SQLite recovery during a mixed cold start
 

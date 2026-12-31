@@ -1,11 +1,11 @@
 // Only the production rehearsal installs these routes, with a disposable store.
 // No user identifier or operation ID is accepted as an authorization decision.
 import { DatabaseSync } from "node:sqlite"
-import { write } from "../../lib/writer.server"
+import { write, writerWaitMs } from "../../lib/writer.server"
 
 let primary: DatabaseSync
 function store() {
-  if (!primary?.isOpen) primary = new DatabaseSync(process.env.TRIAL_DB!, { timeout: 500 })
+  if (!primary?.isOpen) primary = new DatabaseSync(process.env.TRIAL_DB!, { timeout: writerWaitMs })
   return primary
 }
 

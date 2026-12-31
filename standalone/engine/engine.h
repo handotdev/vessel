@@ -76,7 +76,7 @@ struct engine {
     sqlite3_stmt *statements[MAX_STATEMENTS];
     unsigned next_statement;
     uint64_t db_prepares, db_reuses;
-    uint64_t db_busy, db_errors, db_retries, db_rollbacks;
+    uint64_t db_busy, db_errors, db_retries, db_rollbacks, db_write_deferrals;
     FILE *trace, *metrics;
     double sample_at;
     double last_fault;

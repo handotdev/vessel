@@ -123,6 +123,45 @@ for(const errcode of [5,261])test('busy '+errcode+' inside an action or at commi
   assert.equal(db.isTransaction,false)
 })
 
+test('a declined writer yields to another read without entering application code',async t=>{
+  const {db,other,values}=fixture(t)
+  const signal=new AbortController().signal
+  let calls=0,attempts=0
+  db.tryBeginImmediate=()=>{
+    if(++attempts===1)return false
+    db.exec('BEGIN IMMEDIATE')
+    return true
+  }
+  const pending=write(db,signal,()=>{
+    calls++
+    assert.equal(db.isTransaction,true)
+    db.exec('INSERT INTO changes VALUES (1)')
+  })
+  assert.equal(db.isTransaction,false)
+  assert.deepEqual([calls,attempts,values()],[0,1,[]])
+  assert.equal(other.isTransaction,false)
+  await pending
+  assert.deepEqual([calls,attempts,values()],[1,2,[1]])
+})
+
+test('only a declined admission can be retried, never a fault or an aborted request',async t=>{
+  const {db,values}=fixture(t)
+  const signal=new AbortController().signal
+  const fault=Object.assign(Error('I/O failure'),{code:'ERR_SQLITE_ERROR',errcode:10})
+  const unexpected=()=>assert.fail('entered writer after failed admission')
+  let attempts=0
+  db.tryBeginImmediate=()=>{attempts++;throw fault}
+  await assert.rejects(write(db,signal,unexpected),error=>error===fault)
+  assert.equal(attempts,1)
+  db.tryBeginImmediate=()=>{attempts++;return false}
+  const abort=new AbortController()
+  const pending=write(db,abort.signal,unexpected)
+  abort.abort()
+  await assert.rejects(pending,{name:'AbortError'})
+  assert.equal(attempts,2)
+  assert.deepEqual(values(),[])
+})
+
 test('an expired budget and a failed rollback leave no changes for another visitor',async t=>{
   const {db,values}=fixture(t)
   const signal=new AbortController().signal

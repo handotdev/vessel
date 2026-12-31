@@ -14,7 +14,7 @@ export const frameworkFiles = [
   'dev-outputs.mjs', 'dev-overlay.mjs', 'dev-overlay-styles.mjs', 'explain.mjs',
   'document.mjs', 'export.mjs', 'footprint.mjs', 'index.d.ts', 'index.mjs', 'origin.mjs', 'responses.mjs', 'server-limits.mjs',
   'renderer.mjs', 'server-node.mjs', 'server.d.ts', 'shutdown.mjs',
-  'serialize.mjs', 'standalone/bundle.mjs', 'standalone/diagnostics.mjs', 'standalone/inspect.mjs', 'standalone/manifest.mjs', 'standalone/renderer.mjs', 'standalone/shared-cache.mjs', 'standalone/web-http.mjs',
+  'serialize.mjs', 'standalone/bundle.mjs', 'standalone/diagnostics.mjs', 'standalone/inspect.mjs', 'standalone/manifest.mjs', 'standalone/renderer.mjs', 'standalone/shims/sqlite.mjs', 'standalone/shared-cache.mjs', 'standalone/web-http.mjs',
   'manifest.mjs', 'match.mjs', 'redirects.mjs', 'routes.mjs', 'routing-config.mjs', 'runtime.mjs', 'serve.mjs', 'split.mjs', 'trace.mjs'
 ]
 
@@ -76,7 +76,7 @@ export function stageFramework(sdk) {
     // The workspace renderer already uses the standalone request optimizations.
     if (['assets.mjs', 'manifest.mjs', 'origin.mjs', 'serve.mjs', 'explain.mjs', 'standalone/inspect.mjs'].includes(file))
       code = sourceFile('src/' + file, code)
-    if (file === 'runtime.mjs' || file === 'shutdown.mjs' || file === 'standalone/renderer.mjs') code = code.replaceAll('Bless ·', 'Vessel ·')
+    if (['runtime.mjs', 'shutdown.mjs', 'standalone/renderer.mjs', 'standalone/shims/sqlite.mjs'].includes(file)) code = code.replaceAll('Bless ·', 'Vessel ·')
     if (file === 'client.mjs') code = code.replace("'Bless'", "'Vessel'")
       .replace('application/vnd.bless+json', 'application/vnd.vessel+json')
     if (name === 'vessel-react' && file.endsWith('.mjs')) code = packagedSource(code)

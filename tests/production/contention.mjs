@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as wait } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
 import { eventually } from '../support.mjs'
+import { liveOnlyBaseline } from './baseline.mjs'
 import { cookie, nav, owner, prepare, replica, storage } from './lab.mjs'
 import { certificate, proxy } from './proxy.mjs'
 import { now, round } from './measure.mjs'
@@ -155,14 +156,20 @@ export async function contention(lab,tls){
     results.push(row)
     console.log('Ledger contention',JSON.stringify(row))
   }
-  verifyContention(results)
+  verifyContention(results,lab.report.builds.A)
   return results
 }
 
-export function verifyContention(results){
+// An unrelated WAL reader should get a turn well before a long writer
+// acquires the lock. Include the local TLS proxy and the worker in this budget.
+export function verifyContention(results,previous){
   assert.deepEqual(results.map(r=>r.instance),['B-standalone','B-blood','A-standalone','A-blood'])
   let longestRead=0
   for(const {instance,readinessRequests,slow,queued,during,refused,recovered,final,records,denied,heldMs,cold,shop,proxy:p} of results){
+    // The published executable lacks cooperative admission. It still has
+    // to complete in a single lock turn. Both candidate engines and the
+    // previous Node renderer must meet the tighter reader budget.
+    const readBudgetMs=instance==='A-standalone'&&liveOnlyBaseline(previous)?600:200
     assert.equal(readinessRequests,1)
     assert.deepEqual([p.requests,p.forwarded,p.completed,p.incomplete,p.posts,p.forwardedPosts,p.failed,p.wrongEngine,p.assets],
       [19,19,19,0,7,7,0,0,0])
@@ -177,7 +184,7 @@ export function verifyContention(results){
     assert.ok(shop.refusedMs>=1800&&shop.refusedMs<3000)
     assert.deepEqual([shop.save,shop.open],[303,200],instance+' must save and open another shelf during a long write')
     assert.deepEqual(shop.during.picked,[])
-    assert.ok(shop.during.ms<1000)
+    assert.ok(shop.during.ms<readBudgetMs,instance+' blocked another shelf for '+shop.during.ms+' ms')
     assert.deepEqual(shop.original.picked,['blue-hour'])
     assert.deepEqual([shop.refused,shop.retry],[503,'1'])
     assert.deepEqual(shop.retained.picked,['blue-hour'])
@@ -196,7 +203,7 @@ export function verifyContention(results){
       assert.ok(result.ms>=1400&&result.ms<2600)
     }
     assert.equal(during.revision,0)
-    assert.ok(during.ms<1000,'A writer blocked an unrelated read')
+    assert.ok(during.ms<readBudgetMs,instance+' blocked another account for '+during.ms+' ms')
     assert.equal(refused.status,503)
     assert.deepEqual(denied,['refused'])
     assert.equal(refused.retry,'1')
