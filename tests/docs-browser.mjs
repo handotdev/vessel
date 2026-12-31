@@ -523,9 +523,12 @@ export async function checkBrowser(origin, paths, boot) {
           for (const table of ['#stress-18', '#connections-19'])
             assert.deepEqual(await page.locator(table + ' th[scope="row"]').allTextContents(), ['32', '64', '128', '256'])
           assert.equal(await page.locator('#downloads a[href="/benchmarks-stress-18.json"][download]').count(), 1)
+          assert.equal(await page.locator('#downloads a[href="/benchmarks-layout-33.json"][download]').count(), 1)
+          assert.deepEqual(await page.locator('#browser #layout-33 th[scope="row"]').allTextContents(),
+            ['Shared layout', 'Inside page', 'No counter'])
         }
-        // SDK changes, static exports and package sizes also use non-framework row labels.
-        const labels = page.locator('.result[data-series], [data-engine], .facts th[scope="row"]:not(#release th, #static-export th, #package-versions th, #stress-18 th, #connections-19 th)')
+        // SDK changes, static exports, package sizes and button placements use non-framework row labels.
+        const labels = page.locator('.result[data-series], [data-engine], .facts th[scope="row"]:not(#release th, #static-export th, #package-versions th, #stress-18 th, #connections-19 th, #layout-33 th)')
         const marks = await labels.evaluateAll(rows => rows.map(row => {
           const logo = row.querySelector('.frameworkLogo[aria-hidden="true"]')
           if (!logo || !logo.offsetWidth || !logo.offsetHeight) return null
