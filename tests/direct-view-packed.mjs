@@ -49,7 +49,7 @@ function listFixture(kind){
     export function load({params}:LoadContext<'id'>){
       const entries=Array.from({length:params.id==='small'?3:20},(_,i)=>({
         id:i, label:${JSON.stringify(caption)}+params.id+i,
-        genre:params.id==='missing' && i===19?null:'Art & Music', cents:123+i
+        genre:i===19 && params.id==='missing'?null:i===19 && params.id==='empty'?'':'Art & Music', cents:123+i
       }))
       return {entries, unused:"NAVIGATION_ONLY"}
     }
@@ -58,6 +58,7 @@ function listFixture(kind){
         <h1>Library</h1>
         <ul className="list">{data.entries.map(row=><li key={row.id} data-id={row.id}>
           <strong title={row.label}>{row.label}</strong><span>{row.genre}</span><b>Cost {(row.cents/100).toFixed(2)}</b>
+          <small>{row.id} · {row.genre}</small><time>{row.genre}{row.label} today</time>
         </li>)}</ul>
       </section>
     }
@@ -67,7 +68,8 @@ function listFixture(kind){
 function expectedList(entries){
   return renderToString(h('section',null,h('h1',null,'Library'),
     h('ul',{className:'list'},entries.map(row=>h('li',{key:row.id,'data-id':row.id},
-      h('strong',{title:row.label},row.label),h('span',null,row.genre),h('b',null,'Cost ',(row.cents/100).toFixed(2)))))))
+      h('strong',{title:row.label},row.label),h('span',null,row.genre),h('b',null,'Cost ',(row.cents/100).toFixed(2)),
+      h('small',null,row.id,' · ',row.genre),h('time',null,row.genre,row.label,' today'))))))
 }
 
 async function check(server,engine,manifest){
@@ -112,7 +114,7 @@ async function check(server,engine,manifest){
       assert(!('listPlan' in route.browser))
       if(kind==='shared')assert.equal(route.browser.islands,1)
       else assert.deepEqual(route.js,[])
-      for(const id of ['café','small','missing','<&>']){
+      for(const id of ['café','small','missing','empty','<&>']){
         const path='/'+kind+'/'+encodeURIComponent(id)
         const html=await (await read(path)).text()
         assert.doesNotMatch(html,/NAVIGATION_ONLY|<script>literal/)
@@ -124,7 +126,7 @@ async function check(server,engine,manifest){
         assert(!('listPlan' in data.route))
         assert.equal(data.data.entries.length,id==='small'?3:20)
         assert.equal(data.data.entries[0].label,caption+id+'0')
-        assert.equal(data.data.entries.at(-1).genre,id==='missing'?null:'Art & Music')
+        assert.equal(data.data.entries.at(-1).genre,id==='missing'?null:id==='empty'?'':'Art & Music')
         assert(html.includes(expectedList(data.data.entries)),html)
         assert.deepEqual(await (await read(path,{...nav,'x-vessel-build':'old'})).json(),{reload:true})
       }
@@ -158,6 +160,6 @@ try {
   }
   assert.deepEqual(readdirSync(cwd),['library'])
   await check(await launch(exe,{cwd,env:{}}),'standalone',output)
-  assert.equal(count,180)
+  assert.equal(count,204)
   console.log('Verified',count,'packed HTML, HEAD, navigation, reload and error responses on three servers')
 } finally {rmSync(home,{recursive:true,force:true})}
