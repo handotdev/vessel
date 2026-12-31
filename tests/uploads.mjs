@@ -113,7 +113,7 @@ async function checkBrowser(server, javaScriptEnabled, limit) {
 try {
   mkdirSync(join(app,'app'), {recursive:true})
   const bin = testSDK(app)
-  const guide = text(join(app,'node_modules/vessel-react/README.md'))
+  const guide = text(join(root,'tools/npm/framework.md'))
   const sample = guide.split('## Read a file in a page action')[1].split('```tsx\n')[1].split('```')[0]
   copyFileSync(join(root,'tests/fixture/tsconfig.json'),join(app,'tsconfig.json'))
   writeFileSync(join(app,'app/page.tsx'),sample)

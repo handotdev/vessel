@@ -29,6 +29,17 @@ const source = `
       return new Response('late')
     }
     const encoder = new TextEncoder()
+    if (mode === 'last-read') {
+      // Wake the pending read in the same turn that the idle deadline destroys
+      // the response. The socket can emit close after that read has settled.
+      return new Response(new ReadableStream({
+        start(c) {
+          c.enqueue(encoder.encode('start'))
+          request.signal.addEventListener('abort', () => c.enqueue(new Uint8Array(0)), {once:true})
+        },
+        cancel() { cancelled++ }
+      }))
+    }
     let count = 0, alive = true
     return new Response(new ReadableStream({
       async pull(c) {
@@ -117,6 +128,16 @@ async function checkSmall(server, id, build, engine) {
   })
   assert.equal((await log(empty)).outcome,'timeout')
   assert.equal((await log(idle)).outcome,'timeout')
+  const last = await server.get('/feed?mode=last-read')
+  assert.equal(last.status, 200)
+  const pending = last.body.getReader()
+  assert.equal(Buffer.from((await pending.read()).value).toString(), 'start')
+  await assert.rejects(pending.read(), /terminated|aborted|network/i)
+  await eventually(async () => {
+    assert.deepEqual(await state(), {cancelled:3,aborted:3})
+    return true
+  })
+  assert.equal((await log(last)).outcome,'timeout')
   const interrupted = await server.get('/feed?mode=fail')
   assert.equal(interrupted.status,200)
   await assert.rejects(interrupted.text())

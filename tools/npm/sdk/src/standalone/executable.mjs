@@ -130,7 +130,7 @@ export function prepareHost(template,tmp,mac,descriptor){
   const fd=openSync(tmp,constants.O_RDONLY|constants.O_NOFOLLOW)
   try{
     if(checksum(fd,fstatSync(fd).size)!==descriptor.sha256)
-      throw Error('The native host checksum does not match its build metadata. Remove the damaged runtime cache entry and run vessel runtime again.')
+      throw Error('The native host checksum does not match its build metadata. Remove the damaged runtime cache entry and run npx vessel runtime again.')
   }finally{closeSync(fd)}
   if(mac)execFileSync('/usr/bin/codesign',['--remove-signature',tmp],{stdio:'pipe'})
   return identity(lstatSync(tmp,{bigint:true}))

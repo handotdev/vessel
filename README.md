@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://vesseljs.com/"><img src="docs/vessel-logo.svg" alt="Vessel" width="190"></a>
+  <a href="https://vesseljs.com/"><img src="https://raw.githubusercontent.com/handotdev/vessel/main/docs/vessel-logo.svg" alt="Vessel" width="190"></a>
 </p>
 
 <p align="center">
@@ -14,7 +14,7 @@
   <a href="https://vesseljs.com/changelog">Changelog</a>
 </p>
 
-Write a database query and a React hook in the same TypeScript file. Vessel runs the query on the server and gives your component typed data. Use [plain HTML forms](https://vesseljs.com/data#forms) or [hydrate a single control](docs/delivery.md).
+Write a database query and a React hook in the same TypeScript file. Vessel runs the query on the server and gives your component typed data. Use [plain HTML forms](https://vesseljs.com/data#forms) or [hydrate a single control](https://github.com/handotdev/vessel/blob/main/docs/delivery.md).
 
 Try the [record picker](https://vesseljs.com/example) or [browse the demos](https://handotdev.github.io/vessel-demos/). Each demo includes a code walkthrough and a ZIP you can run locally.
 
@@ -75,7 +75,7 @@ export default function Show({ data }: PageProps<typeof load>) {
 
 Open `/shows/Oslo`. The server runs `load` and renders **Live in Oslo** with a total of `$20`. Click **Add ticket** and React updates the total to `$40` without another request. Try the same pattern in the [ticket booth](https://handotdev.github.io/vessel-demos/examples/ticket-booth/).
 
-`PageProps<typeof load>` infers the type of `data`. The same pattern works with a [SQLite query](START-HERE.md#change-a-query-without-losing-your-search).
+`PageProps<typeof load>` infers the type of `data`. The same pattern works with a [SQLite query](https://github.com/handotdev/vessel/blob/main/START-HERE.md#change-a-query-without-losing-your-search).
 
 Every field you return from `load` can reach the browser. Keep credentials in server-only modules (`*.server.ts`).
 
@@ -97,11 +97,11 @@ npm run build
 npm start
 ```
 
-For full-stack apps, use the [regular build](tools/npm/RELEASE-READINESS.md#what-to-ship). Blood handles HTTP by default on supported platforms and Node.js runs your application code. The [experimental standalone build](https://vesseljs.com/deployment#part-4) supports a narrower set of server packages and features.
+For full-stack apps, use the [regular build](https://github.com/handotdev/vessel/blob/main/tools/npm/RELEASE-READINESS.md#what-to-ship). Blood handles HTTP by default on supported platforms and Node.js runs your application code. The [experimental standalone build](https://vesseljs.com/deployment#part-4) supports a narrower set of server packages and features.
 
-Since [alpha.19](https://vesseljs.com/changelog#v0.2.0-alpha.19), Blood can serve public pages and navigation data directly from the build. Add `export const prerender = true` to a public page and keep personalized pages live in the same app. [Try a mixed build](examples/docs/public/deployment.md#serve-public-pages-alongside-live-routes) · [Run Side A locally](examples/delivery/README.md) · [See what changed in the benchmarks](native/experiments/phase1/README.md)
+Since [alpha.19](https://vesseljs.com/changelog#v0.2.0-alpha.19), Blood can serve public pages and navigation data directly from the build. Add `export const prerender = true` to a public page and keep personalized pages live in the same app. [Try a mixed build](https://github.com/handotdev/vessel/blob/main/examples/docs/public/deployment.md#serve-public-pages-alongside-live-routes) · [Run Side A locally](https://github.com/handotdev/vessel/blob/main/examples/delivery/README.md) · [See what changed in the benchmarks](https://github.com/handotdev/vessel/blob/main/native/experiments/phase1/README.md)
 
-[Full walkthrough](START-HERE.md) · [Routing](https://vesseljs.com/routing) · [Deployment](https://vesseljs.com/deployment)
+[Full walkthrough](https://github.com/handotdev/vessel/blob/main/START-HERE.md) · [SDK guide](https://github.com/handotdev/vessel/blob/main/tools/npm/framework.md) · [Routing](https://vesseljs.com/routing) · [Deployment](https://vesseljs.com/deployment)
 
 ## Performance
 
@@ -109,35 +109,18 @@ In our 100-page catalog, **Vessel alpha.15** served fresh HTML in **1.11 ms** at
 
 Each request looked up a record in memory and rendered a new page. We ran 32 concurrent clients in a Linux ARM64 VM on an Apple M4 Pro and took the median of 12 rounds. Vessel used Blood for HTTP and Node.js for rendering.
 
-[See the alpha.15 chart](https://github.com/handotdev/vessel/blob/d63293a6598c28c7c9102f0cb9875818e8c32e0d/BENCHMARKS.md#fresh-html-response-time) · [Verify offline](BENCHMARKS.md#verify-the-published-numbers)
+[See the alpha.15 chart](https://github.com/handotdev/vessel/blob/d63293a6598c28c7c9102f0cb9875818e8c32e0d/BENCHMARKS.md#fresh-html-response-time) · [Verify offline](https://github.com/handotdev/vessel/blob/main/BENCHMARKS.md#verify-the-published-numbers)
 
-<details>
-<summary>npm download sizes through alpha.21</summary>
-
-Compared with alpha.20, the `vessel-react` SDK grew by **358 bytes** and the `create-vessel-app` starter shrank by **8 bytes**. Each size links to the compressed npm archive.
-
-| Release | SDK | Starter |
-| --- | ---: | ---: |
-| 0.2.0-alpha.21 | [921,354](https://registry.npmjs.org/vessel-react/-/vessel-react-0.2.0-alpha.21.tgz) | [77,891](https://registry.npmjs.org/create-vessel-app/-/create-vessel-app-0.2.0-alpha.21.tgz) |
-| 0.2.0-alpha.20 | [920,996](https://registry.npmjs.org/vessel-react/-/vessel-react-0.2.0-alpha.20.tgz) | [77,899](https://registry.npmjs.org/create-vessel-app/-/create-vessel-app-0.2.0-alpha.20.tgz) |
-| 0.2.0-alpha.19 | [920,977](https://registry.npmjs.org/vessel-react/-/vessel-react-0.2.0-alpha.19.tgz) | [77,894](https://registry.npmjs.org/create-vessel-app/-/create-vessel-app-0.2.0-alpha.19.tgz) |
-| 0.2.0-alpha.18 | [837,453](https://registry.npmjs.org/vessel-react/-/vessel-react-0.2.0-alpha.18.tgz) | [80,292](https://registry.npmjs.org/create-vessel-app/-/create-vessel-app-0.2.0-alpha.18.tgz) |
-| 0.2.0-alpha.17 | [882,674](https://registry.npmjs.org/vessel-react/-/vessel-react-0.2.0-alpha.17.tgz) | [80,089](https://registry.npmjs.org/create-vessel-app/-/create-vessel-app-0.2.0-alpha.17.tgz) |
-| 0.2.0-alpha.16 | [912,554](https://registry.npmjs.org/vessel-react/-/vessel-react-0.2.0-alpha.16.tgz) | [80,085](https://registry.npmjs.org/create-vessel-app/-/create-vessel-app-0.2.0-alpha.16.tgz) |
-| 0.2.0-alpha.15 | [912,391](https://registry.npmjs.org/vessel-react/-/vessel-react-0.2.0-alpha.15.tgz) | [80,085](https://registry.npmjs.org/create-vessel-app/-/create-vessel-app-0.2.0-alpha.15.tgz) |
-
-Sizes are in bytes before installing dependencies. We verified each file against npm’s SHA-512 integrity value. [Compare package sizes](https://vesseljs.com/benchmarks#package-versions).
-
-</details>
+Compare [SDK and starter download sizes by release](https://vesseljs.com/benchmarks#package-versions). The [archive for alpha.15 through alpha.21](https://github.com/handotdev/vessel/blob/6443ffb6c4adb2340bce36235519ca0f76817ff4/README.md#performance) includes direct links to the original packages.
 
 ## Contributing
 
-See the [contributor guide](CONTRIBUTING.md) for setup and tests. To try the examples without downloading the benchmark archives, use the [small checkout](START-HERE.md#small-checkout).
+See the [contributor guide](https://github.com/handotdev/vessel/blob/main/CONTRIBUTING.md) for setup and tests. To try the examples without downloading the benchmark archives, use the [small checkout](https://github.com/handotdev/vessel/blob/main/START-HERE.md#small-checkout).
 
 [Report a bug](https://github.com/handotdev/vessel/issues/new?template=bug.yml) · [Suggest a feature](https://github.com/handotdev/vessel/issues/new?template=feature.yml) · [Get help](https://github.com/handotdev/vessel/discussions)
 
-Please [report suspected vulnerabilities privately](SECURITY.md).
+Please [report suspected vulnerabilities privately](https://github.com/handotdev/vessel/blob/main/SECURITY.md).
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/handotdev/vessel/blob/main/LICENSE)

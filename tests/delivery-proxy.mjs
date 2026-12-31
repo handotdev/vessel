@@ -32,7 +32,7 @@ async function prepare(app,arch,previous) {
     build(app,deploy,bin)
     return
   }
-  const guide=text(join(app,'node_modules/vessel-react/README.md'))
+  const guide=text(join(root,'tools/npm/framework.md'))
   const list=guide.split('## Stream slower data with Suspense')[1].split('```tsx\n')[1].split('```')[0]
   mkdirSync(join(app,'app/list'))
   writeFileSync(join(app,'app/list/page.tsx'),list)

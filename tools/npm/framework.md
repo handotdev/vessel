@@ -195,6 +195,8 @@ export default function Article() {
 }
 ```
 
+The same rule works in a shared layout. Put the button in its own container, render `{children}` once in a fixed position, and keep hooks inside the button. Pages can share the layout script. Check the list of controls with `npx vessel explain /` after building.
+
 On a direct visit React hydrates the button in place. The article stays HTML. React and React DOM are still required for the button. Shared state, custom JSX runtimes, event handlers in the page or unknown dependencies keep full hydration. Add `"use client"` at the top of the page to explicitly keep full hydration.
 
 `useHydrated()` returns false in the HTML and during hydration, then true once the component can handle input. Use it for controls that require client code, including editable fields with autosave. For a form that only works with JavaScript, disable its entire `fieldset` until ready. Native links and server action forms can work immediately. Keep those enabled.
