@@ -108,7 +108,7 @@ try{
   const messages=blocked.issues.map(i=>i.message).join('\n')
   assert.match(messages,/app\/listen\/\[\.\.\.parts\]\/route\.ts → lib\/source\.server\.ts/)
   assert.match(messages,/node:net.*TCP.*fetch/)
-  const documented=text(join(app,'node_modules/vessel-react/README.md'))
+  const documented=text(join(root,'tools/npm/framework.md'))
   const sample=title=>documented.split('## '+title)[1].split('```tsx\n')[1].split('```')[0]
   put('app/live/page.tsx',sample('Stream slower data with Suspense'))
   put('app/upload/page.tsx',sample('Read a file in a page action'))

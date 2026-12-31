@@ -24,7 +24,7 @@ execFileSync(process.execPath,['.github/scripts/release-receipt.mjs','verify'],{
 })
 const manifest=join(pack,'manifest.json'),release=json(manifest)
 const paths=[
-  'package.json','package-lock.json','packages','tests','examples/shop','examples/shop-actions','examples/shelf',
+  'README.md','package.json','package-lock.json','packages','tests','examples/shop','examples/shop-actions','examples/shelf',
   'examples/docs/public/start.md','examples/docs/public/favicon.ico','examples/docs/package-lock.json',
   'standalone/tests/service.mjs','standalone/vessel/shared.mjs','native/blood.version','native/toolchain.mjs',
   'native/listener-inputs.mjs','native/backlog-check.mjs','native/prebuilt/manifest.json','native/notices',

@@ -66,7 +66,7 @@ try {
     assert.match(message,/npx vessel build --runtime node and npm start/)
   }
   put(library,'export function value() {return "ok"}')
-  const guide=text(join(app,'node_modules/vessel-react/README.md'))
+  const guide=text(join(root,'tools/npm/framework.md'))
   const sample=title=>guide.split('## '+title)[1].split('```tsx\n')[1].split('```')[0]
   put('app/list/page.tsx',sample('Stream slower data with Suspense'))
   put('app/upload/page.tsx',sample('Read a file in a page action'))
