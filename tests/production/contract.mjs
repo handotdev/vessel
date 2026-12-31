@@ -69,7 +69,7 @@ export function verifyContract(routing,compat,pins,browser){
     const {message}=compat.failures[i]
     assert.match(message,/app\/audit\/route\.ts → lib\/audit\.server\.ts/)
     assert.match(message,reason)
-    assert.match(message,/vessel build and vessel start/)
+    assert.match(message,/npx vessel build --runtime node and npm start/)
   }
   assert.match(compat.failures[4].message,/Streaming HTML in app\/list\/page\.tsx \(\/list\)/)
   assert.match(compat.failures[4].message,/Multipart actions in app\/upload\/page\.tsx \(\/upload\)/)

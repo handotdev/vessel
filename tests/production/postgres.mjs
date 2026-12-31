@@ -68,7 +68,7 @@ try {
   assert.throws(()=>command(app,['build','--standalone','--offline'],env,bin),error=>{
     console.log('Embedded compatibility check',String(error.stderr).slice(0,480))
     return /\bpg\b.*Node\.js.*TCP/.test(error.stderr) && /app\/picks\/page\.tsx → app\/picks\/pool\.server/.test(error.stderr) &&
-      /vessel build and vessel start/.test(error.stderr) && !/named ESM import from "fs"/.test(error.stderr)
+      /npx vessel build --runtime node and npm start/.test(error.stderr) && !/named ESM import from "fs"/.test(error.stderr)
   })
   copyFileSync(join(base,'pool.server.ts'),join(folder,'pool.server.ts'))
   // Keep the sampling timer out of the normal benchmark on both SDKs.
