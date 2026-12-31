@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { parseArgs } from 'node:util'
 import { testBrowser } from '../../release-browser.mjs'
 import { prepareStore } from './project.mjs'
-import { browserForms, delivery, verifyStore } from './check.mjs'
+import { browserChecks } from './check.mjs'
 
 const positions=['layout','page','plain']
 const routes=['/account','/cart','/catalog/[page]','/search']
@@ -52,18 +52,9 @@ async function main(){
     const lab=prepareStore(from,position,['blood','standalone'])
     try{
       const driver=await testBrowser()
-      const apps={}
+      let apps
       try{
-        for(const [name,build] of Object.entries(lab.builds)){
-          const server=await build.start(lab.path)
-          try{
-            await verifyStore(server,lab.path)
-            const transfer=await delivery(server,driver)
-            const forms=await browserForms(server,lab.path,driver)
-            assert.equal(forms.length,6)
-            apps[name]={build:build.report,transfer}
-          }finally{await server.stop()}
-        }
+        apps=await browserChecks(lab,driver)
       }finally{await driver.close()}
       checkPayload(position,apps)
       sources.add(apps['B-blood'].build.source)

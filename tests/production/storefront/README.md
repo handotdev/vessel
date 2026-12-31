@@ -13,6 +13,8 @@ node tests/production/storefront/run.mjs --from "$previous" --position page --ou
 node tests/production/storefront/run.mjs --check .work/store-layout.json --from "$previous"
 ```
 
+The browser check defaults to Chrome. Set `VESSEL_TEST_BROWSER=firefox` or `VESSEL_TEST_BROWSER=webkit` to use a locally installed Playwright browser. WebKit hides the server header on a native form redirect. For that browser, the test sends forms through a private TLS proxy, checks the responding engine and counts every forwarded POST. It also verifies the redirect target and the following GET in the browser. Timed requests connect directly to the server on every browser setting.
+
 Each full invocation takes about 16 minutes. Run on AC power with no competing benchmarks. Keep the logs, source commit and complete reports. A pilot cannot pass the saved comparison check. Incomplete runs do not establish performance. The check recalculates reported summaries and consistency checks from the saved window metrics. It cannot authenticate a report or replace the [fixed-rate release test](../../../native/experiments/phase2/README.md#make-one-local-beta-decision-per-deployment-mode).
 
 On each release candidate, rerun both placements against the current published package. Save the two JSON files with the commit and package receipts. With `--check`, supplying `--from` also rebuilds both versions offline and matches the original host, executable, source, flags and route outputs. Run this check in the original environment with the same packages. Omitting `--from` checks the recorded measurements and counts alone.

@@ -114,8 +114,8 @@ function compile(home,version,engine,position,sdk) {
     report.binary=hash
     report.host=record.hostSha256
   }
-  async function start(path) {
-    const vars={STORE_DB:path}
+  async function start(path,origin) {
+    const vars={STORE_DB:path,...origin&&{VESSEL_ORIGIN:origin}}
     if(standalone)assert.deepEqual(readdirSync(cwd),['store'])
     const started=performance.now()
     const server=standalone?await launch(exe,{cwd,env:vars}):
