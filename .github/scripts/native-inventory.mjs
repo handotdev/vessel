@@ -15,14 +15,16 @@ const production = join(root, 'standalone/production')
 
 // Continue querying the full upstream tag. The three V8 builds apply
 // https://github.com/sqlite/sqlite/commit/7d7f091ddeed8278646a999fd3c3e97cd189031a
+// https://github.com/sqlite/sqlite/commit/318e80e8f8a1c16476597e17ad268405f91e638c
+// https://github.com/sqlite/sqlite/commit/d2708a67f8a10270ad563b2f21933a4caf580bcb
 // in standalone/lab/hosts/sqlite.sh and record the patched amalgamation hash.
 // The packed tests also verify JSON, disabled optional modules and omitted
 // extension loading in each executable before publication.
-const patchedSQLite = 'e701c9c33d6e2edae0aef8cc7e2130ac306fdd2acc35ae03a517f41926a3cae7'
+const patchedSQLite = '31500f105439d7e1067091e7a2009acc447bd8708486a1d15964491394d48b22'
 const reviewedHosts = {
-  'darwin-arm64': '2cfa96fa21d734800104860d964d772460d8c66a61870e0464c2440dcc69503b',
-  'linux-arm64': '9648d7a3ce125219e6c0cccb2427c3ebfc1974141df2cdf0dc1078d0e00c5a38',
-  'linux-x64': '7b9625bb2439cd39a7472da2dda65969dc54c2684bb3c8dd25f253cb71649a9f'
+  'darwin-arm64': 'a317ffb32d45d7debb2e976f0827203524a87baac9125810bc282b464195dbd0',
+  'linux-arm64': 'f7e5f3b96bceb9b08f2b44444cee01164c2462feda02bbe12a051f46e986bff0',
+  'linux-x64': 'ca36d2fb47b45de74951fe3d6be6d20888a81eab2a50afcbac2b1f982ab7eb7c'
 }
 const fts5 = new Set([
   'CVE-2026-152923', 'CVE-2026-154739', 'CVE-2026-154740', 'CVE-2026-154741',
@@ -34,10 +36,12 @@ function sqliteDecision(query, hosts, id) {
       query.version !== 'version-3.55.0' || Object.keys(hosts).length !== targets.length) return 'block'
   for (const target of targets) {
     const host = hosts[target]
-    if (host?.target !== target || host.version !== '0.2.0-alpha.8' || host.sqlite !== '3.55.0' ||
+    if (host?.target !== target || host.version !== '0.2.0-alpha.9' || host.blood !== '0.0.28' || host.sqlite !== '3.55.0' ||
         host.sqliteSource !== patchedSQLite || host.sha256 !== reviewedHosts[target]) return 'block'
   }
   if (id === 'CVE-2026-162312') return 'backported-json-fix'
+  if (id === 'CVE-2026-162442') return 'backported-expression-depth-fix'
+  if (id === 'CVE-2026-162672') return 'backported-shadow-table-fix'
   if (id === 'CVE-2026-162305') return 'requires-rtree-capability-checks'
   if (id === 'CVE-2026-162307') return 'requires-fts3-fts4-capability-checks'
   return fts5.has(id) ? 'requires-fts5-capability-checks' : 'block'

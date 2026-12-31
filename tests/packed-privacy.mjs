@@ -175,6 +175,24 @@ export function addDatabaseCheck(app) {
         const changed = cached.all(1)
         if (changed.length !== 2 || changed[1].id !== 2 || changed[1].title !== 'Moon')
           throw Error('Expected recompiled SQLite columns')
+        // Ordinary generated columns and triggers must still compose after
+        // the expression depth and defensive mode backports.
+        db.exec(\`
+          CREATE TEMP TABLE sale(price INTEGER, quantity INTEGER,
+            subtotal INTEGER GENERATED ALWAYS AS (price * quantity) VIRTUAL,
+            total INTEGER GENERATED ALWAYS AS (subtotal + 5) STORED);
+          CREATE TEMP TABLE journal(amount INTEGER);
+          CREATE TEMP TRIGGER save_total AFTER INSERT ON sale
+          BEGIN
+            INSERT INTO journal VALUES(new.total);
+          END;
+          INSERT INTO sale(price,quantity) VALUES (12,3),(2,5);
+        \`)
+        const invoice = db.prepare('SELECT sum(amount) AS paid FROM journal').get()
+        const lines = db.prepare('SELECT subtotal, total FROM sale ORDER BY price').all()
+        if (invoice?.paid !== 56 || lines.length !== 2 || lines[0].subtotal !== 10 ||
+            lines[0].total !== 15 || lines[1].subtotal !== 36 || lines[1].total !== 41)
+          throw Error('Generated columns or trigger results changed')
         for (const bad of ['SELECT 1 UNION ALL SELECT 9007199254740992', 'SELECT -9007199254740992']) {
           let rejected = false
           try { db.prepare(bad).all() } catch (error) { rejected = error instanceof RangeError }
