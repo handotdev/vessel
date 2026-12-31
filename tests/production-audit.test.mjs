@@ -307,14 +307,28 @@ test('cold transfers match all three build modes and never add compressed or dec
   }
   const got=verifyWire(report,pins)
   assert.equal(got.visits,24)
-  const current=structuredClone(report)
-  const previous=pin('0.2.0-alpha.32','0.2.0-alpha.5')
-  Object.assign(current.builds.A,{version:previous.version,sdk:previous.framework.integrity,
-    runtime:previous.runtimes[target],host:previous.host})
-  const updated={...pins,previous}
-  assert.deepEqual(verifyWire(current,updated),got)
-  current.builds.A.embeddedId=current.builds.A.id
-  assert.throws(()=>verifyWire(current,updated))
+  for(const [version,host] of [['0.2.0-alpha.32','0.2.0-alpha.5'],['0.2.0-alpha.33','0.2.0-alpha.12']]){
+    const current=structuredClone(report)
+    const previous=pin(version,host)
+    Object.assign(current.builds.A,{version,sdk:previous.framework.integrity,runtime:previous.runtimes[target],host})
+    const updated={...pins,previous}
+    assert.deepEqual(verifyWire(current,updated),got)
+    // The older standalone compiler emits its own live build ID for a prerendered site.
+    const wrongBuild=structuredClone(current)
+    wrongBuild.builds.A.embeddedId=wrongBuild.builds.A.id
+    assert.throws(()=>verifyWire(wrongBuild,updated))
+    // Even when the report and the supplied pins agree, reject mismatched release pairs.
+    const wrongVersion=version.endsWith('.33')?'0.2.0-alpha.32':'0.2.0-alpha.33'
+    const mismatch=structuredClone(current)
+    mismatch.builds.A.version=wrongVersion
+    assert.throws(()=>verifyWire(mismatch,{...updated,previous:{...previous,version:wrongVersion}}),
+      /Unexpected SDK for the published live-only host/)
+    const changed=structuredClone(current)
+    changed.builds.A.runtime.hostSha256='a'.repeat(64)
+    const withDescriptor={...previous,runtimes:{[target]:changed.builds.A.runtime}}
+    assert.throws(()=>verifyWire(changed,{...updated,previous:withDescriptor}),
+      /Unexpected candidate descriptor on the published host/)
+  }
   assert.equal(got.blocked,8)
   assert.equal(got.routes['/'].B.wire,0)
   assert.deepEqual(got.routes['/tempo'].B,{wire:10,raw:24,scripts:1})

@@ -5,7 +5,8 @@ import assert from 'node:assert/strict'
 // The controller also checks the website lock, tarball and pinned host bytes.
 const liveHosts = new Map([
   ['0.2.0-alpha.3', '0.2.0-alpha.21'],
-  ['0.2.0-alpha.5', '0.2.0-alpha.32']
+  ['0.2.0-alpha.5', '0.2.0-alpha.32'],
+  ['0.2.0-alpha.12', '0.2.0-alpha.33']
 ])
 
 export function liveOnlyBaseline({ version, runtime }) {
