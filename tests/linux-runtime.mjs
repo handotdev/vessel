@@ -154,6 +154,7 @@ function check(target) {
     `)
     build(app, env, bin)
     copyFileSync(join(root,'tests/support.mjs'),join(app,'support.mjs'))
+    copyFileSync(join(root,'native/socket-check.mjs'),join(app,'socket-check.mjs'))
     copyFileSync(join(root,'tests/packed-privacy.mjs'),join(app,'packed-privacy.mjs'))
     copyFileSync(join(root,'standalone/tests/service.mjs'),join(app,'service.mjs'))
     writeFileSync(join(app,'check.mjs'), `
@@ -163,6 +164,22 @@ function check(target) {
       import assert from 'node:assert/strict'
       const host = ${JSON.stringify(release.hosts[target])}
       assert.equal(process.platform + '-' + process.arch,host.target)
+      // The test network namespace belongs to this process. Hold 3000
+      // while Blood selects the next port without a check-and-bind race.
+      const { createServer } = await import('node:net')
+      const { once } = await import('node:events')
+      const held = createServer()
+      held.listen(3000,'127.0.0.1')
+      await once(held,'listening')
+      try {
+        const auto = await launch('./native',{cwd:process.cwd(),env:deployment,args:['--port','auto']})
+        try {
+          assert.equal(auto.port,3001)
+          await checkProfile(auto.url)
+          assert.ok(auto.logs().includes(auto.url))
+          console.log('Verified executable port selection on',host.target)
+        } finally { await auto.stop() }
+      } finally { await new Promise(resolve=>held.close(resolve)) }
       const standalone = await launch('./native',{cwd:process.cwd(),env:deployment})
       try {
         await checkDatabase(standalone,host)
@@ -229,12 +246,13 @@ function check(target) {
     `)
     const maxBuffer = 128 * 1024 * 1024
     const input = execFileSync('tar',['--format=ustar','-cf','-','package.json','native','node_modules','.vessel/build',
-      'check.mjs','support.mjs','packed-privacy.mjs','service.mjs'],
+      'check.mjs','socket-check.mjs','support.mjs','packed-privacy.mjs','service.mjs'],
       {cwd:app,maxBuffer,env:{...process.env,COPYFILE_DISABLE:'1'}})
     checkEntrypoint(target,platform,input)
     execFileSync('docker',['run','--rm','--network=none','--read-only','--cap-drop=ALL','--user','65532:65532',
       '--pull=never','--platform',platform,'--tmpfs','/tmp:rw,exec,mode=1777,size=256m',
-      '--workdir','/tmp','-i',image,'sh','-c','tar -xf - && node check.mjs'],
+      '--workdir','/tmp','-i',image,'sh','-ec',
+      'tar -xf - && node socket-check.mjs "$1" && node check.mjs','check','node_modules/vessel-react/bin/vessel-'+target],
       {input,stdio:['pipe','inherit','inherit'],timeout:180000})
   } finally { rmSync(dir,{recursive:true,force:true}) }
 }

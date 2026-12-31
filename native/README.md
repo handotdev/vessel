@@ -1,6 +1,6 @@
 # The Blood listener
 
-Vessel uses [Blood 0.0.26](https://github.com/anomalyco/blood/releases/tag/v0.0.26) for two server paths. In development and on the Node compatibility path, the listener forwards requests to React over a private Unix socket. A standalone executable runs Blood and V8 in one process. Neither path requires app developers to install Blood.
+Vessel uses [Blood 0.0.28](https://github.com/anomalyco/blood/releases/tag/v0.0.28) for two server paths. In development and on the Node compatibility path, the listener forwards requests to React over a private Unix socket. A standalone executable runs Blood and V8 in one process. Neither path requires app developers to install Blood.
 
 The [compiler pin](blood.version) selects the same release for the local build, the Docker builds and the [npm runtime inputs](prebuilt/manifest.json). Historical installers and benchmark reports retain the versions they measured.
 
@@ -58,6 +58,8 @@ npm run pack:npm -- --preview
 
 The listener builds optimize for size and use full link-time optimization. The standalone V8 builds keep their own compiler settings. Each build writes a receipt under `standalone/evidence/vessel`. The final two steps record and verify the changes from the archived SDK. See [npm packaging](../tools/npm/README.md#release-prerequisites) for the separate runtime release process.
 
+The default listener and the executable share the [port binder](src/listen.blood). Run an executable with `--port auto` to try 3000, 3001 and subsequent ports when a local service is already listening. Blood keeps the socket it selects. A numeric port or `PORT` stays fixed. Port 0 asks the operating system for a free port. An executable launched directly with no settings still requires port 3000.
+
 ### Refresh the listener only
 
 Use this shorter path when the compiler, embedded runtime and shared parser inputs are unchanged. Keep `runtime.patch.gz` and the standalone receipts pinned. Replace `my-listener` with a fresh run name.
@@ -75,6 +77,8 @@ node tests/linux-runtime.mjs
 ```
 
 Commit the three listener receipts, `native/prebuilt/manifest.json` and the three files under `native/prebuilt/listeners/` together. An inventory mismatch in the V8 host inputs requires a full rebuild. Before releasing, verify both preview installers and run `node tests/npm-install.mjs --browser`. These are local checks and do not publish packages.
+
+On Linux, the production supervisor binds `http.sock` directly in a new private run directory. Volumes must support Unix sockets. The socket no longer needs a no-replace rename. The owner-only creation mask applies during bind and is restored before the renderer starts. The [socket check](socket-check.mjs) observes startup on the packaged listener, checks mode `0600`, verifies the worker inherits the original mask and checks cleanup.
 
 The [Linux check](../tests/linux-runtime.mjs) also runs the generated Dockerfile’s entry command as PID 1 on each target. It streams a packaged app into a non-root, network-disabled container with temporary filesystems. It verifies a public response, forces renderer replacement, checks a private request and requires a clean exit on `docker stop`. Run this on native hardware before release. A translated x64 test on an ARM Mac only checks compatibility.
 
@@ -163,7 +167,9 @@ The private socket name can be relative to the common process directory. The sha
 
 ## Provenance
 
-[Blood 0.0.26](https://github.com/anomalyco/blood/releases/tag/v0.0.26) points to source revision `5e39bf1df33b6f948a10ad29dc8060682bf0233d`. The [setup script](setup.sh) pins the SHA-256 digest of each upstream archive. The macOS arm64 compiler used for all three targets reports build ID `26b18274` and standard store `33f2e756`. The [license and notices](notices/) match the verified macOS arm64, Linux arm64 and Linux x86-64 archives. Upstream labels Blood pre-alpha and does not guarantee byte-identical rebuilds.
+[Blood 0.0.28](https://github.com/anomalyco/blood/releases/tag/v0.0.28) points to source revision `c3b7430d145ebedb7248e0b92a86780d14c8c211`. The [setup script](setup.sh) pins the SHA-256 digest of each upstream archive. The macOS arm64 compiler used for all three targets reports build ID `43475fb3` and standard store `b6a0044a`. The [license and notices](notices/) match the verified macOS arm64, Linux arm64 and Linux x86-64 archives. Upstream labels Blood pre-alpha and does not guarantee byte-identical rebuilds.
+
+Each standalone V8 host uses [SQLite 3.55.0](https://sqlite.org/releaselog/3_55_0.html) with upstream fixes for the [JSON cursor](https://github.com/sqlite/sqlite/commit/7d7f091ddeed8278646a999fd3c3e97cd189031a), [generated column depth](https://github.com/sqlite/sqlite/commit/318e80e8f8a1c16476597e17ad268405f91e638c) and [defensive mode](https://github.com/sqlite/sqlite/commit/d2708a67f8a10270ad563b2f21933a4caf580bcb). The [build script](../standalone/lab/hosts/sqlite.sh) checks SHA-256 before and after patching. The [inventory check](../.github/scripts/native-inventory.mjs) still queries the original SQLite version and ties each decision to the reviewed source and all three host hashes. Node apps use their own database dependencies.
 
 The first production checkpoint and the recorded alpha.2 SDK used [Blood 0.0.19](https://github.com/anomalyco/blood/releases/tag/v0.0.19). Run `npm run check:production` to verify those artifacts against their original sources.
 

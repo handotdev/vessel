@@ -156,30 +156,25 @@ priv fn run(mut runtime: Runtime, listener: std.os.Fd, owner: u64, mut p: std.sy
     }
 }
 
-priv fn busy(err: std.sys.IoError) -> bool {
-    if err.kind is .Other { code } { return code == std.os.EADDRINUSE }
-    false
+// Linux persistent volumes may implement bind but reject the temporary
+// pathname and RENAME_NOREPLACE used by unix_listen_with_mode. Bind once
+// inside the CLI's fresh private run directory. The kernel refuses an
+// occupied pathname. Never remove an existing entry to make bind succeed.
+pub extern service CreationMask {
+    fn replace(mask: u32) -> u32 = "umask"
 }
 
-priv fn bind_port(host: str, port: u16, automatic: bool) -> std.os.Fd
-        needs { std.sys.Net } fails { std.sys.IoError } {
-    let n = port
-    while true {
-        let addr = if host == "0.0.0.0" { std.sys.SocketAddr.unspecified(n) } else { std.sys.SocketAddr.localhost(n) }
-        try {
-            return std.sys.Net.listen(addr, std.sys.ListenOptions { backlog: 256 })?
-        } catch {
-            err => {
-                if !automatic || n == 65535 || !busy(err) { fail err }
-                n += 1
-            },
-        }
-    }
-    fail std.sys.io(.Invalid, "no free port")
+priv fn private_socket(path: str) -> std.os.Fd needs { std.os.Libc, CreationMask } fails { std.os.Errno } {
+    if !std.os.linux() { return std.os.unix_listen_with_mode(path, 256, 384)? }
+    // Only the single-threaded supervisor is running. Restore the caller's
+    // umask on both paths before spawning a renderer. 0177 leaves mode 0600.
+    let previous = CreationMask.replace(127)
+    defer { let _ = CreationMask.replace(previous) }
+    std.os.unix_listen(path, 256)?
 }
 
 priv fn serve(port: u16, socket: str, manifest: str, host: str, owner: u64, automatic: bool, mut worker: Supervisor)
-        needs { std.sys.Net, std.sys.Poll, std.sys.Fs, std.sys.Clock, std.sys.Process, std.sys.Signals, std.sys.Stdio, std.os.Libc, DarwinClock, std.sys.ProcSys, std.sys.Env }
+        needs { std.sys.Net, std.sys.Poll, std.sys.Fs, std.sys.Clock, std.sys.Process, std.sys.Signals, std.sys.Stdio, std.os.Libc, DarwinClock, CreationMask, std.sys.ProcSys, std.sys.Env }
         fails { std.sys.IoError } {
     std.sys.Process.ignore_sigpipe()
     let signals = std.sys.Signals.open([.Int, .Term])?
@@ -196,10 +191,15 @@ priv fn serve(port: u16, socket: str, manifest: str, host: str, owner: u64, auto
     let p = std.sys.Poll.open()?
     defer std.sys.Poll.close(mut p) ?? ()
     if !worker.run.is_empty() {
-        let endpoint = try { std.os.unix_listen_with_mode(socket, 256, 384)? } catch {
+        let endpoint = try { private_socket(socket)? } catch {
             std.os.Errno { .. } => fail std.sys.io(.Invalid, "unable to bind private socket"),
         }
         defer std.os.close(move endpoint) ?? ()
+        // A default ACL can override the umask on Linux. Fail closed if
+        // this filesystem did not create an owner-only socket.
+        if std.os.linux() && (std.sys.Fs.lstat(socket)?.mode & 511) != 384 {
+            fail std.sys.io(.Invalid, "expected a private renderer socket")
+        }
         if std.os.macos() { renderer_window(endpoint) }
         worker.endpoint = endpoint.borrow().raw_fd()
         defer stop_renderer(mut worker)
@@ -237,7 +237,7 @@ priv fn renderer(argv: Vec<str>) -> u8 needs { std.os.Libc, std.sys.ProcSys, std
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, DarwinClock } {
+    provide { std.sys.Host, std.os.Libc, std.sys.ProcSys, DarwinClock, CreationMask } {
         let argv = std.os.args()
         if argv.len() == 6 && argv[0] == "--renderer" { return renderer(argv) }
         if argv.len() == 7 && argv[0] == "--supervise" { return production(argv) }

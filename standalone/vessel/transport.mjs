@@ -47,8 +47,7 @@ export function transport(variant,code,bridge,read,recipe){
     server=replace(server,/    c.to_client.resize\(n, 0\)[^]*?(?=    c.deadline = now)/,read('reply.blood'))
   }
   if(has('path')){
-    code['routes.blood']=replace(code['routes.blood'],'pub fn pathname(target: str)',
-      read('path.blood')+'\npriv fn decoded_pathname(target: str)')
+    // Ordinary and escaped paths now share the production Blood parser.
     let http=code['http.blood']
     // The packager has resolved redirects on canonical public URLs. Only a
     // shadowed path or a different slash form has to consult the renderer.

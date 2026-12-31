@@ -19,7 +19,7 @@ version=$(cat native/blood.version)
 compiler="$PWD/.work/blood/$version/$blood/blood"
 export HOME="$PWD/.work/blood/home" BLOOD_CALLS=0
 mkdir -p "$host/lib" "$host/src" "$dest"
-cp native/src/routes.blood native/src/http.blood native/src/chunks.blood standalone/native/src/*.blood "$host/src"
+cp native/src/routes.blood native/src/http.blood native/src/chunks.blood native/src/listen.blood standalone/native/src/*.blood "$host/src"
 sed "s/@BLOOD_VERSION@/$version/g" standalone/native/src/server.blood > "$host/src/server.blood"
 cp standalone/native/package.blood "$host/"
 mode=${1:-}

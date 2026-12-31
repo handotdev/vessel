@@ -2,11 +2,26 @@
 
 The [large release benchmark](../../evidence/bench/vessel-large-01/summary.json) has 1,000 pages, including 997 literal set pages, an archive, a record page and the index. Literal paths already use a hash table. Here we ask what happens when the **same number of pages** contains **999 dynamic routes**.
 
-**Decision** — Keep the Blood index experimental. In [two runs](RESULTS.md) it made one-client HTML 12–13% faster than shipping Vessel and cut server CPU 14–15% at 32 clients. Under load the throughput change was about −1% and p95 got slightly worse. Both trials deliberately favor a single segment that divides the rules well. The small and less separable cases remain open.
+## Current listener
+
+The [shared Blood matcher](../../../native/src/routes.blood) checks literal and reserved paths first. With one dynamic rule it checks segments in place. From 16 rules it stores each rule under one required literal, choosing a position with the shortest available candidate list. An all-parameter route uses position zero. Every list is ordered by manifest priority. The matcher checks the full rule and keeps the earliest winner across positions, including terminal catch-alls.
+
+To check this independently, run these commands from the repository root on a prepared Mac. Pick a fresh run name for each collection.
+
+```sh
+node standalone/lab/routes/check.mjs routes-local
+node standalone/lab/routes/check.mjs routes-local --check
+```
+
+The verifier compares a linear scan, the historical index, the current listener and the browser matcher on 41,900 targets. The cases include single patterns, 15, 16 and 17 rules, escaped paths, overlapping prefixes, all-parameter rules and mixed depths. Replaying an earlier receipt requires its original checkout.
+
+## Historical experiment
+
+The [earlier depth index](RESULTS.md) stayed experimental. In two trials it improved one-client HTML times by 12-13% and cut server CPU by 14-15% at 32 clients. Throughput under load was about 1% lower and p95 was higher. Those trials favored a single split position. They describe the depth index below.
 
 ## Choosing a route
 
-[The original Blood matcher](../../../native/src/routes.blood) decodes the path once, checks literals and reserved paths, then visits dynamic rules in manifest order. The first complete match wins. The last route in a large table may require examining hundreds of unrelated patterns.
+The original Blood matcher decodes the path once, checks literals and reserved paths, then visits dynamic rules in manifest order. The first complete match wins. The last route in a large table may require examining hundreds of unrelated patterns.
 
 [The experiment](index.blood) adds an index only when there are at least 12 dynamic patterns. The threshold keeps the small-table path simple. We have yet to measure the break-even point.
 
