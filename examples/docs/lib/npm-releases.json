@@ -1,0 +1,233 @@
+[
+  {
+    "commit": "f495a41e816d4eac63e646685b7b5da8fada0fba",
+    "framework": {
+      "name": "vessel-react",
+      "version": "0.2.0-alpha.32",
+      "integrity": "sha512-KvY83Z76qe6zAZklJZNTSWbwGmV3NCjLTcCCBHPVu3cES20ZqtRrSFKx+7VpwitrWHOjACFySRGicoAP9Bwazw==",
+      "filename": "vessel-react-0.2.0-alpha.32.tgz",
+      "size": 912629,
+      "published": "2026-12-30T05:41:04.968Z",
+      "url": "https://registry.npmjs.org/vessel-react/-/vessel-react-0.2.0-alpha.32.tgz"
+    },
+    "generator": {
+      "name": "create-vessel-app",
+      "version": "0.2.0-alpha.32",
+      "integrity": "sha512-/TKVWgdsXTokYeoLkiun7OkHAHkTuLjkfqKVeCZchosOa6ClbD9AxYhMJGuRXLHmnXWAUcqGQoY5M72dDtfsiA==",
+      "filename": "create-vessel-app-0.2.0-alpha.32.tgz",
+      "size": 77894,
+      "published": "2026-12-30T05:44:31.155Z",
+      "url": "https://registry.npmjs.org/create-vessel-app/-/create-vessel-app-0.2.0-alpha.32.tgz"
+    }
+  },
+  {
+    "commit": "1621d1365597443dead16657867eaa97193e7370",
+    "framework": {
+      "name": "vessel-react",
+      "version": "0.2.0-alpha.31",
+      "integrity": "sha512-KJaSXbOBpVdx9nsDr+ogbFAZ9pjUSM8I5KLzr8/krZ8qSfizcMkipomRzI1IQqjKzqHGAWMh23LqxqhaVy94Bw==",
+      "filename": "vessel-react-0.2.0-alpha.31.tgz",
+      "size": 912607,
+      "published": "2026-12-29T23:21:21.597Z",
+      "url": "https://registry.npmjs.org/vessel-react/-/vessel-react-0.2.0-alpha.31.tgz"
+    },
+    "generator": {
+      "name": "create-vessel-app",
+      "version": "0.2.0-alpha.31",
+      "integrity": "sha512-N7NgdHCZRtv9AYaa+u8oQdNTbi+TvVGsR/3iaD3CgoYqNSjKQJU66N2z0qDanIdIOOs8IxJBMzZQSmNpr6NTIA==",
+      "filename": "create-vessel-app-0.2.0-alpha.31.tgz",
+      "size": 77895,
+      "published": "2026-12-29T23:24:17.066Z",
+      "url": "https://registry.npmjs.org/create-vessel-app/-/create-vessel-app-0.2.0-alpha.31.tgz"
+    }
+  },
+  {
+    "commit": "7453cbd59068e7055be5a6237c01ce420bb6840a",
+    "framework": {
+      "name": "vessel-react",
+      "version": "0.2.0-alpha.30",
+      "integrity": "sha512-P2PU+9R6ZWtsQICRU7MlU+yz9meJDfUkNkxQVXLyfyEigEGn7kquaEsg/FQS8+Lkb/OINVB3W65fLmlHk1w/Xg==",
+      "filename": "vessel-react-0.2.0-alpha.30.tgz",
+      "size": 912276,
+      "published": "2026-12-29T21:24:06.481Z",
+      "url": "https://registry.npmjs.org/vessel-react/-/vessel-react-0.2.0-alpha.30.tgz"
+    },
+    "generator": {
+      "name": "create-vessel-app",
+      "version": "0.2.0-alpha.30",
+      "integrity": "sha512-mQIQV9KRQAr21LJtwjTigCY3izi5dAMUC+w+SWWr9jRzkxKlhjgbAsCXjz4yieRtnoBTuf/NU2gS0dj2zUy9jg==",
+      "filename": "create-vessel-app-0.2.0-alpha.30.tgz",
+      "size": 77897,
+      "published": "2026-12-29T21:27:32.082Z",
+      "url": "https://registry.npmjs.org/create-vessel-app/-/create-vessel-app-0.2.0-alpha.30.tgz"
+    }
+  },
+  {
+    "commit": "f7f772e6dcd6cb6bcfbf2c8126c1a0551dc06e66",
+    "framework": {
+      "name": "vessel-react",
+      "version": "0.2.0-alpha.29",
+      "integrity": "sha512-7nBvSsglrGbJyJ4oGxSPuHJ9FvT4iFEquPtE62+OnLBOfsdMfRzRpxtzfX38ro2zZ+mdniC3qG9CWH4Qrsgffg==",
+      "filename": "vessel-react-0.2.0-alpha.29.tgz",
+      "size": 912147,
+      "published": "2026-12-29T20:32:27.038Z",
+      "url": "https://registry.npmjs.org/vessel-react/-/vessel-react-0.2.0-alpha.29.tgz"
+    },
+    "generator": {
+      "name": "create-vessel-app",
+      "version": "0.2.0-alpha.29",
+      "integrity": "sha512-6C9l1HGK7L17uPYDW8euJleOgcxiLNa28MC7CWM8SPAMh6cqMR3dxofwGYFyLeOQJk1kom3ZB1AXFDqna3as7g==",
+      "filename": "create-vessel-app-0.2.0-alpha.29.tgz",
+      "size": 77898,
+      "published": "2026-12-29T20:33:59.471Z",
+      "url": "https://registry.npmjs.org/create-vessel-app/-/create-vessel-app-0.2.0-alpha.29.tgz"
+    }
+  },
+  {
+    "commit": "3d0b5d758cfeb004e38240422252eb776f71b85b",
+    "framework": {
+      "name": "vessel-react",
+      "version": "0.2.0-alpha.28",
+      "integrity": "sha512-sl6XDpJPjt99FVsgDp2Dqnm9BRfYxLbA1E1SvrCq84dvoWwxWnqKgQiyJXkE5qC85BTw+pi9zKAb/JpwE8SGRA==",
+      "filename": "vessel-react-0.2.0-alpha.28.tgz",
+      "size": 912068,
+      "published": "2026-12-29T19:48:20.448Z",
+      "url": "https://registry.npmjs.org/vessel-react/-/vessel-react-0.2.0-alpha.28.tgz"
+    },
+    "generator": {
+      "name": "create-vessel-app",
+      "version": "0.2.0-alpha.28",
+      "integrity": "sha512-zbXYdkxmwdqVL+aRLRNtzh7nY6ZfUZu7b5iaHp9JiqEmNSKU8C111OSlrAF4yHXIQH4MXrY/BE0ReHPSy6su7A==",
+      "filename": "create-vessel-app-0.2.0-alpha.28.tgz",
+      "size": 77892,
+      "published": "2026-12-29T19:49:54.545Z",
+      "url": "https://registry.npmjs.org/create-vessel-app/-/create-vessel-app-0.2.0-alpha.28.tgz"
+    }
+  },
+  {
+    "commit": "488725f69ff41bb238bc238ac141ece31554f955",
+    "framework": {
+      "name": "vessel-react",
+      "version": "0.2.0-alpha.27",
+      "integrity": "sha512-m/jjC2D07IRP3B3WvIAoEoOZGF1mQlobtDtFsMEbir7HyXaANp/DYYROGzZZRZ8E1e5ar/vd7K4CvrxhBCF7hQ==",
+      "filename": "vessel-react-0.2.0-alpha.27.tgz",
+      "size": 921825,
+      "published": "2026-12-29T08:04:31.201Z",
+      "url": "https://registry.npmjs.org/vessel-react/-/vessel-react-0.2.0-alpha.27.tgz"
+    },
+    "generator": {
+      "name": "create-vessel-app",
+      "version": "0.2.0-alpha.27",
+      "integrity": "sha512-M0VD7OezMVkI4rLQMs4cjJ+XJvyPzsGC7pAXt8eMjZXXKOY6Y9C6eFgzXNiR/stdkmNM5bivvAJUaBklmxzsbw==",
+      "filename": "create-vessel-app-0.2.0-alpha.27.tgz",
+      "size": 77897,
+      "published": "2026-12-29T08:05:55.501Z",
+      "url": "https://registry.npmjs.org/create-vessel-app/-/create-vessel-app-0.2.0-alpha.27.tgz"
+    }
+  },
+  {
+    "commit": "a73e74f9cb7b6a40d302a5f7629f42c217d66fe1",
+    "framework": {
+      "name": "vessel-react",
+      "version": "0.2.0-alpha.26",
+      "integrity": "sha512-55mSKpUcz6BoXAILTnUZSqn/ktFF0MK4ZIYqgn6+JZyp8CiKZ9CybIblC/Q6gNoWdf7IteJWTtEWMBeyp4/kpw==",
+      "filename": "vessel-react-0.2.0-alpha.26.tgz",
+      "size": 921804,
+      "published": "2026-12-29T07:48:14.454Z",
+      "url": "https://registry.npmjs.org/vessel-react/-/vessel-react-0.2.0-alpha.26.tgz"
+    },
+    "generator": {
+      "name": "create-vessel-app",
+      "version": "0.2.0-alpha.26",
+      "integrity": "sha512-x3k1t+VMy22BrkKhewvBXMGewiZBPCJ3A7AKKAIWTB75CM8Ku7pW25ReJMkqluu3YcD3/vlTnyz1JYrjDyJSKw==",
+      "filename": "create-vessel-app-0.2.0-alpha.26.tgz",
+      "size": 77893,
+      "published": "2026-12-29T07:50:39.444Z",
+      "url": "https://registry.npmjs.org/create-vessel-app/-/create-vessel-app-0.2.0-alpha.26.tgz"
+    }
+  },
+  {
+    "commit": "4352a4490e850cd0abb813d1af0d7279ec806334",
+    "framework": {
+      "name": "vessel-react",
+      "version": "0.2.0-alpha.25",
+      "integrity": "sha512-y6xQUHykfSUwLStSvYZY//Z6LnoNCpR/OdM/WpTfJT/Ecv/jOHsuEHUdCgqX8PF6LfpVEYtw7nw3wn5mFD8eVA==",
+      "filename": "vessel-react-0.2.0-alpha.25.tgz",
+      "size": 921760,
+      "published": "2026-12-29T07:32:27.614Z",
+      "url": "https://registry.npmjs.org/vessel-react/-/vessel-react-0.2.0-alpha.25.tgz"
+    },
+    "generator": {
+      "name": "create-vessel-app",
+      "version": "0.2.0-alpha.25",
+      "integrity": "sha512-KtGtebieYnSNGjOfCmKPBRwctqR44jedvrGlYch/0/EXWeZ/0Ity4wij34u3qfzfnCn0nVJc9yLWHbjNRKK90A==",
+      "filename": "create-vessel-app-0.2.0-alpha.25.tgz",
+      "size": 77896,
+      "published": "2026-12-29T07:35:13.816Z",
+      "url": "https://registry.npmjs.org/create-vessel-app/-/create-vessel-app-0.2.0-alpha.25.tgz"
+    }
+  },
+  {
+    "commit": "6bed03e998ab6c491c54d609539111574c361804",
+    "framework": {
+      "name": "vessel-react",
+      "version": "0.2.0-alpha.24",
+      "integrity": "sha512-tzzH+g5JDi2TGpIK1G2xhAt4GEVRpaEMP5o8r7EjYxjmMGaDZO5dAsOZUS2xLFO6c34C0pss8VbYqwrljVfxBA==",
+      "filename": "vessel-react-0.2.0-alpha.24.tgz",
+      "size": 921703,
+      "published": "2026-12-27T21:26:59.478Z",
+      "url": "https://registry.npmjs.org/vessel-react/-/vessel-react-0.2.0-alpha.24.tgz"
+    },
+    "generator": {
+      "name": "create-vessel-app",
+      "version": "0.2.0-alpha.24",
+      "integrity": "sha512-M//8jrRKWWTjyv12SD8LkrbE+a2WaPPAiESkWbknuAgt83SBUjOaGezPqHyMWoa3WRL7evv8LI3ykFTCACH5MA==",
+      "filename": "create-vessel-app-0.2.0-alpha.24.tgz",
+      "size": 77899,
+      "published": "2026-12-27T21:29:23.835Z",
+      "url": "https://registry.npmjs.org/create-vessel-app/-/create-vessel-app-0.2.0-alpha.24.tgz"
+    }
+  },
+  {
+    "commit": "732fc122857d756c6018bc1cbe1ccb06cf8aee6e",
+    "framework": {
+      "name": "vessel-react",
+      "version": "0.2.0-alpha.23",
+      "integrity": "sha512-g5HNMGqc8+DZHkAnnvoSG0Jj/N9HdCj5jc3/pevnycIJUZ1cCeaRAvelrjxq3WHpSgTkqtFEpAy76dh+G0HHzQ==",
+      "filename": "vessel-react-0.2.0-alpha.23.tgz",
+      "size": 921505,
+      "published": "2026-12-27T17:19:07.516Z",
+      "url": "https://registry.npmjs.org/vessel-react/-/vessel-react-0.2.0-alpha.23.tgz"
+    },
+    "generator": {
+      "name": "create-vessel-app",
+      "version": "0.2.0-alpha.23",
+      "integrity": "sha512-0BOtxWnwNVWD9+NQoNTBknAcSg1UdWW8L4CzCGFwlmil8ff6VemC4KStT3VSWY1Xf5PltR59r6hwjgt2kK+cDg==",
+      "filename": "create-vessel-app-0.2.0-alpha.23.tgz",
+      "size": 77897,
+      "published": "2026-12-27T17:21:11.243Z",
+      "url": "https://registry.npmjs.org/create-vessel-app/-/create-vessel-app-0.2.0-alpha.23.tgz"
+    }
+  },
+  {
+    "commit": "4081756410ea173d3bb8c0275ddaa71c63d29916",
+    "framework": {
+      "name": "vessel-react",
+      "version": "0.2.0-alpha.22",
+      "integrity": "sha512-eqfBaWLlween+Pkz/pcsrvWeVql9DF+uoHin74VN3xnSlEbPcB4JYtsyX/OeTnda7wh7CUC+pi+H4V6qYS2mIA==",
+      "filename": "vessel-react-0.2.0-alpha.22.tgz",
+      "size": 921341,
+      "published": "2026-12-27T17:05:59.428Z",
+      "url": "https://registry.npmjs.org/vessel-react/-/vessel-react-0.2.0-alpha.22.tgz"
+    },
+    "generator": {
+      "name": "create-vessel-app",
+      "version": "0.2.0-alpha.22",
+      "integrity": "sha512-bj0ijNtHd525N/5T5DSQe5KXy1xJOhA0cQLkSEeg/tPd7mUUdwSWk3Tod6mwBfhKVk6JvbyzI7ccVi/xcw/VQw==",
+      "filename": "create-vessel-app-0.2.0-alpha.22.tgz",
+      "size": 77896,
+      "published": "2026-12-27T17:07:52.332Z",
+      "url": "https://registry.npmjs.org/create-vessel-app/-/create-vessel-app-0.2.0-alpha.22.tgz"
+    }
+  }
+]

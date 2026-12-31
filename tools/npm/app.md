@@ -76,7 +76,7 @@ On a static host, configure redirects, slash rules and the status codes for `404
 | Serve a build on a specific port | `PORT=4000 npm start` |
 | Create an experimental executable | `npm run build -- --standalone` |
 
-The dev server and regular production server try port 3000, then 3001, 3002 and so on until one is free. Both print the URL. When the build selects the executable, startup uses port 3000 by default. If that port is busy, use `npm start -- --port 0` and open the port printed after `READY`. The `--port` flag (or `-p`) overrides the `PORT` environment variable. If the requested port is busy, Vessel exits with an error. Set the port to `0` to let the operating system choose.
+By default, `npm run dev` and `npm start` try port 3000, then 3001, 3002 and so on until one is free. Both print the URL. The `--port` flag (or `-p`) overrides the `PORT` environment variable. If the requested port is busy, Vessel exits with an error. Set the port to `0` to let the operating system choose.
 
 In development, choose **Copy error** in the error dialog to copy the details. Press `Esc` to minimize it and select the error count to reopen it. Save your fix to retry.
 

@@ -20,7 +20,7 @@ The dev terminal shows the failing step and source location when available. For 
 
 ## Choose a port
 
-The dev server and regular production server try 3000, then 3001, 3002 and so on until a port is free. Both print the URL in your terminal. When the build selects an executable, startup uses port 3000 by default. If that port is busy, use `npm start -- --port 0` and look for `READY` followed by the assigned port.
+By default, `vessel dev` and `vessel start` try 3000, then 3001, 3002 and so on until a port is free. Both print the URL in your terminal.
 
 Use `npx vessel dev --port 4000` or `PORT=4000 npx vessel start` to request a specific port. The `--port` flag (or `-p`) overrides the `PORT` environment variable. Vessel exits with an error if the requested port is busy. Use `--port 0` or `PORT=0` to let the operating system choose a free port.
 
@@ -216,6 +216,8 @@ export default function Article() {
   return <article><h1>Field notes</h1><aside><Vote /></aside></article>
 }
 ```
+
+The same rule works in a shared layout. Put the button in its own container, render `{children}` once in a fixed position, and keep hooks inside the button. Pages can share the layout script. Check the list of controls with `npx vessel explain /` after building.
 
 On a direct visit React hydrates the button in place. The article stays HTML. React and React DOM are still required for the button. Shared state, custom JSX runtimes, event handlers in the page or unknown dependencies keep full hydration. Add `"use client"` at the top of the page to explicitly keep full hydration.
 
