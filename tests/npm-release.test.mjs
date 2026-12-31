@@ -71,6 +71,63 @@ test('require exact target versions and archive identities before publishing the
   assert.throws(()=>runtimeInputs(bad),/Incomplete runtime inventory/)
 })
 
+test('report every failed runtime in target order and omit the matching archive', async () => {
+  const release = nativeRelease()
+  const [mac,arm,x64] = runtimeInputs(release)
+  const request = async url => {
+    if (url.includes(mac.name)) {
+      await new Promise(resolve=>setImmediate(resolve))
+      return {ok:false,status:404}
+    }
+    const item = url.includes(arm.name) ? arm : x64
+    const {name,version,filename} = item
+    return {ok:true,json:async()=>({
+      name, version,
+      dist:{integrity:item===x64?'changed':item.integrity,tarball:'https://registry.npmjs.org/'+name+'/-/'+filename}
+    })}
+  }
+  await assert.rejects(requireRuntimes(release,request),error=>{
+    const {message} = error
+    assert.match(message,/darwin-arm64@.*HTTP 404/)
+    assert.match(message,/linux-x64@.*different bytes/)
+    assert.ok(message.indexOf(mac.name)<message.indexOf(x64.name))
+    assert.ok(!message.includes(arm.name))
+    return true
+  })
+})
+
+test('a failed fetch or invalid registry metadata still blocks the release', async () => {
+  const release = nativeRelease()
+  const [mac,arm,x64] = runtimeInputs(release)
+  const request = async url => {
+    if (url.includes(mac.name)) throw new Error('offline')
+    if (url.includes(arm.name)) return {ok:true,json:async()=>{throw new Error('invalid JSON')}}
+    return {ok:true,json:async()=>({...x64,dist:{integrity:x64.integrity,tarball:'https://example.invalid/other.tgz'}})}
+  }
+  await assert.rejects(requireRuntimes(release,request),error=>{
+    for(const item of [mac,arm,x64])assert.ok(error.message.includes(item.name+'@'+item.version))
+    return true
+  })
+})
+
+test('reject wrong registry names, versions and download URLs even if the bytes match', async () => {
+  const release = nativeRelease()
+  const target = release.runtimes['linux-arm64']
+  for (const field of ['name','version','tarball']) {
+    const request = url => {
+      const item = runtimeInputs(release).find(r=>url.includes(r.name))
+      const {name,version,filename,integrity} = item
+      const data = {name,version,dist:{integrity,tarball:'https://registry.npmjs.org/'+name+'/-/'+filename}}
+      if (item===target) {
+        if (field==='tarball') data.dist.tarball='https://example.invalid/other.tgz'
+        else data[field]='different'
+      }
+      return {ok:true,json:async()=>data}
+    }
+    await assert.rejects(requireRuntimes(release,request),/linux-arm64@.*different/)
+  }
+})
+
 test('wait for npm processing and fail closed on conflicting package contents', async () => {
   const release = pack(v(5))
   let reads = 0
