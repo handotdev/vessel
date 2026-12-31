@@ -68,7 +68,9 @@ Use `node tools/npm/release.mjs check-runtimes` after packing to check each publ
 
 ## Automatic releases
 
-[Vessel package checks](../../.github/workflows/release-checks.yml) runs on every pull request to `main` and on merge groups. This read-only job runs the tests, packs and installs the CLI locally and tests the starter in a browser. It has no publishing identity. The **Vessel package checks** status combines the Linux x64 browser run with [native checks](../../.github/workflows/native-checks.yml) on Linux ARM64 and macOS ARM64.
+[Vessel package checks](../../.github/workflows/release-checks.yml) runs on every pull request to `main` and on merge groups. Linux x64 builds the archives and tests the installer in a browser. The [native jobs](../../.github/workflows/native-checks.yml) and the npm availability check verify the same release receipt before using those archives. They run independently, so Linux ARM64 and macOS ARM64 can test a runtime before it appears on npm.
+
+The required **Vessel package checks** status stays red if any job fails or is skipped. If a runtime is missing, check the reported targets against the approved archives. A successful local install alone cannot pass this check. None of these jobs can publish.
 
 Both the pull request job and the release build [audit the dependencies](../../.github/scripts/audit-release.sh) in the workspace lockfile and in the starter lockfile extracted from the packed installer. Both include development and optional dependencies. A high or critical advisory, an audit service error or a missing lockfile stops the job. Review lower-severity findings in the job log. These checks cover npm dependencies only. Verify native runtime inputs separately.
 
