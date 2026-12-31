@@ -369,11 +369,12 @@ export function install(manifest, modules, {runAction,renderWidgets,resolveRedir
     native.executing?.(call.id)
     const data = ownData === undefined ? JSON.parse(dataJSON) : ownData, actionData = submission?.actionData
     const lists = route.lists && compactLists
-    const prepared = route.listPlan && renderListPlan(route.listPlan,data)
+    const direct = route.direct && components.length === 1 && !route.browser.islands
+    const prepared = route.listPlan && renderListPlan(route.listPlan,data,direct)
     const view = route.browser.islands && renderWidgets(components,data,actionData,route.browser.islands,renderToString,route.widgetLayers,lists,prepared)
-    const markup = view ? view.markup : prepared ? renderToString(wrapLayouts(components,prepared))
-      : route.direct && components.length === 1
-      ? renderDocumentBody(components,data,renderToString)
+    const markup = view ? view.markup
+      : direct ? prepared || renderDocumentBody(components,data,renderToString)
+      : prepared ? renderToString(wrapLayouts(components,prepared))
       : renderToString(pageTree(components,data,actionData,lists))
     const output = template.document(markup, view ? view.state : snapshot)
     call.time('render', before)
