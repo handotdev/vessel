@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { digest, json } from '../support.mjs'
 import { verifyPostgresApps } from './postgres/rebuild.mjs'
+import { completedBursts, includeCompleted } from './completed-bursts.mjs'
 
 const modes=['default','standalone','standaloneLive']
 const prefix=(name,keys)=>keys.map(k=>name+'/'+k)
@@ -100,6 +101,7 @@ async function run(){
   const files={
     receipt:join(dir,'.work/npm-release/receipt.json'),previous:from,
     comparison:join(folder,'live.json'),full:join(folder,'mixed/summary.json'),
+    overload:join(folder,'mixed/final-overload.json'),
     rollout:join(folder,'verdict.json'),live:resolve(v.live,'index.json'),
     storefront:resolve(v.storefront,'budget.json'),postgres:resolve(v.postgres),retention:resolve(v.retention)
   }
@@ -138,7 +140,11 @@ async function run(){
   await verifyPostgresApps(dir,from,postgres,retention)
   verify()
   assert.deepEqual(hashes(),before,'Inputs changed while checking performance')
-  const report={format:1,qualifies:false,proof,decisions:result}
+  assert.equal(mixed.receipts.overload.sha256,proof.overload,'The burst trace differs from the rehearsal')
+  const completed=completedBursts(json(files.overload))
+  assert.equal(digest(files.overload),proof.overload,'Changed burst trace')
+  includeCompleted(result,completed)
+  const report={format:2,qualifies:false,proof,decisions:result,completed}
   if(v.output)writeFileSync(v.output,JSON.stringify(report,null,2)+'\n',{flag:'wx'})
   const output=v.output??v.check
   assert(lstatSync(output).isFile())

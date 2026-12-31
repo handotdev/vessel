@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { digest, json } from './support.mjs'
 import { decisions, verifyExit } from './production/performance.mjs'
+import { completedBursts, includeCompleted } from './production/completed-bursts.mjs'
 
 function fixture(){
   const machine={node:'test',arch:'arm64'}
@@ -128,6 +129,81 @@ test('A verifier crash cannot be reported as an ordinary performance finding',()
   assert.throws(()=>run('process.exitCode=0',1))
 })
 
+// Both versions finish the 288 attempts in the same time. A candidate
+// can look just as fast by turning additional successes into fast 503s.
+function overloadFixture(){
+  const cases=[]
+  for(let i=0;i<32;i++){
+    const engines=i%4<2?['blood','standalone']:['standalone','blood']
+    for(const engine of engines)for(const name of i%2?'BA':'AB'){
+      const n=engine==='standalone'&&name==='B'?216:240
+      const burst=Array.from({length:288},(_,k)=>k<n?{status:200,ms:90}:{status:503,ms:1})
+      cases.push({engine,name,burst,status:{200:n,503:288-n},trafficMs:100,
+        atCapacity:{cpuMs:10},recovered:{cpuMs:10+n/10}})
+    }
+  }
+  return {rounds:32,cases}
+}
+
+test('Burst costs count successes and charge the full cost of failures',()=>{
+  const trial=overloadFixture()
+  for(const row of trial.cases){
+    if(row.name==='A'){
+      row.burst.at(-1).status=502
+      row.status[503]--
+      row.status[502]=1
+    }else if(row.engine==='blood'){
+      for(const r of row.burst)if(r.status===200)r.ms=99
+      row.recovered.cpuMs+=2.4
+    }
+  }
+  const {blood,standalone}=completedBursts(trial)
+  assert.equal(standalone.count.deltaPct,-10)
+  assert.equal(standalone.rps.previous,2400)
+  assert.equal(standalone.rps.candidate,2160)
+  assert.equal(standalone.rps.worse,32)
+  assert(standalone.rps.consistent)
+  assert.equal(standalone.p95.deltaPct,0)
+  assert.equal(standalone.cpuUs.deltaPct,0)
+  assert.equal(blood.p95.deltaPct,10)
+  assert.equal(blood.cpuUs.deltaPct,10)
+  assert(blood.p95.consistent&&blood.cpuUs.consistent)
+  assert.equal(blood.rps.deltaPct,0)
+})
+
+test('A launch-order effect stays visible without a repeatable slowdown',()=>{
+  const trial=overloadFixture()
+  for(const [i,row] of trial.cases.entries()){
+    if(row.name==='B'&&row.engine==='blood'&&Math.floor(i/4)%2===0)
+      for(const r of row.burst)if(r.status===200)r.ms=100
+  }
+  const m=completedBursts(trial)
+  assert(m.blood.p99.investigate&&!m.blood.p99.consistent)
+  const d=decisions(fixture())
+  d.standalone.blocked.push('prior')
+  d.standalone.beta='blocked'
+  includeCompleted(d,m)
+  assert(d.default.watch.includes('completed/p99'))
+  assert.equal(d.default.beta,'unverified')
+  assert.deepEqual(d.standalone.blocked,['prior','completed/rps','completed/count'])
+  assert.deepEqual(d.standaloneLive.blocked,['completed/rps','completed/count'])
+  assert.equal(d.standaloneLive.beta,'blocked')
+})
+
+test('Require all raw replies, both orders and an unchanged result mix',()=>{
+  const original=overloadFixture()
+  for(const edit of [
+    v=>v.rounds=8,v=>v.cases.pop(),v=>v.cases[3].name='A',v=>v.cases[2].engine='blood',
+    v=>v.cases[0].burst.pop(),v=>v.cases[0].burst[0].status=503,
+    v=>v.cases[0].burst[0].ms=101,v=>v.cases[0].trafficMs=0,
+    v=>v.cases[0].recovered.cpuMs=v.cases[0].atCapacity.cpuMs
+  ]){
+    const trial=structuredClone(original)
+    edit(trial)
+    assert.throws(()=>completedBursts(trial),assert.AssertionError)
+  }
+})
+
 test('The command rechecks every report and distinguishes a block from bad evidence',t=>{
   const dir=mkdtempSync(join(tmpdir(),'vessel-review-'))
   t.after(()=>rmSync(dir,{recursive:true,force:true}))
@@ -141,6 +217,10 @@ test('The command rechecks every report and distinguishes a block from bad evide
   const previous=write('previous.tgz','test control')
   const {commit}=f.proof
   const receipt=write('.work/npm-release/receipt.json',{commit,release:{version:'test',framework:{integrity:'B'}}})
+  const bursts=overloadFixture()
+  const trace='grid/mixed/final-overload.json'
+  const overload=write(trace,bursts)
+  f.mixed.receipts={overload:{sha256:overload}}
   const full=write('grid/mixed/summary.json',f.mixed)
   const comparison=write('grid/live.json',{})
   f.rollout.measured={full,live:comparison}
@@ -199,7 +279,17 @@ test('The command rechecks every report and distinguishes a block from bad evide
   const saved=json(join(dir,'result.json'))
   assert.equal(saved.qualifies,false)
   assert.deepEqual(saved.decisions.default.blocked,['storefront/page/1/cpuUs'])
+  for(const key of ['standalone','standaloneLive']){
+    assert(saved.decisions[key].blocked.includes('completed/rps'),'A fast rejection cannot replace a successful read')
+    assert(saved.decisions[key].blocked.includes('completed/count'))
+  }
+  assert.equal(saved.proof.overload,overload)
+  assert.equal(saved.completed.standalone.rps.deltaPct,-10)
   call(1,'--check','result.json')
+  write(trace,{...bursts,unexpected:true})
+  call(2,'--output','changed.json')
+  assert(!existsSync(join(dir,'changed.json')))
+  write(trace,bursts)
   // Syntactically valid but incorrect IDs must fail on the first review
   // too. Neither swapping the trials nor changing one build is valid.
   for(const side of ['previous','candidate']){
