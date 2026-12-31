@@ -3,15 +3,16 @@
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
-import {constants,copyFileSync,lstatSync,mkdirSync,mkdtempSync,readFileSync,rmSync} from 'node:fs'
+import {constants,copyFileSync,lstatSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {dirname,join,resolve} from 'node:path'
 
 const kit=import.meta.dirname
-const usage='Run node create.mjs <new directory> or node create.mjs --check'
-const arg=process.argv[2]
-assert.ok(process.argv.length===3&&arg&&(arg==='--check'||!arg.startsWith('-')),usage)
-const inspect=arg==='--check'
+const usage='Run node create.mjs [--auto] <new directory> or node create.mjs --check'
+const auto=process.argv[2]==='--auto'
+const arg=process.argv[auto?3:2]
+const inspect=!auto&&arg==='--check'
+assert.ok(process.argv.length===(auto?4:3)&&arg&&(inspect||!arg.startsWith('-')),usage)
 const dest=resolve(arg)
 if(!inspect)assert.ok(!lstatSync(dest,{throwIfNoEntry:false}),'Choose a new directory. Your files are untouched.')
 const hash=(file,method='sha256',format='hex')=>{
@@ -59,8 +60,13 @@ if(!inspect){
     copy(runtime,join(dest,'vendor',pin.filename))
     const vessel=join(dest,'node_modules/.bin/vessel')
     assert.equal(run(vessel,['--version'],dest,true).trim(),lock.version)
+    if(auto)writeFileSync(join(dest,'vessel.config.json'),'{"runtime":"auto"}\n',{flag:'wx'})
     run('npm',['run','check'])
-    run(vessel,['build','--standalone','--offline','--no-prerender'])
+    if(auto){
+      run('npm',['run','build'])
+      const manifest=JSON.parse(readFileSync(join(dest,'.vessel/build/manifest.json'),'utf8'))
+      assert.deepEqual(manifest.runtime,{policy:'auto',selected:'standalone',reasons:[]})
+    }else run(vessel,['build','--standalone','--offline','--no-prerender'])
     const app=JSON.parse(readFileSync(join(dest,'package.json'),'utf8'))
     const file=join(dest,'dist',app.name)
     const verified=JSON.parse(run(vessel,['verify',file,'--json'],dest,true))
@@ -74,5 +80,6 @@ if(!inspect){
     const quoted="'"+file.replaceAll("'","'\\''")+"'"
     console.log('\nVerified one executable. Start it on this computer with\n\n  '+quoted+' --host 127.0.0.1 --port 3000\n')
     console.log('SHA-256',verified.sha256)
+    if(auto)console.log('Run npm start in the app directory. After an edit use npm run build and npm start. Check the selected runtime with npx vessel check.')
   }finally{rmSync(home,{recursive:true,force:true})}
 }

@@ -7,6 +7,7 @@ import {docker,hosts,image,rootfs} from '../rootfs.mjs'
 import {digest,json,eventually} from '../../support.mjs'
 import {checkStarter} from '../../starter-browser.mjs'
 import {launch} from '../../../standalone/tests/service.mjs'
+import {automatic} from './automatic.mjs'
 assert.ok(process.argv[2]&&['mac','arm64','x64'].includes(process.argv[3]),
   'Run from the prepared checkout with <kit> mac|arm64|x64')
 const original=resolve(process.argv[2])
@@ -20,6 +21,7 @@ const run=(arg,stdio='inherit')=>execFileSync(process.execPath,[script,arg],{cwd
 async function mac(){
   // Preserve the kit and check the copy from outside any checkout.
   run('--check')
+  await automatic(script,dir,env)
   run('First app')
   assert.throws(()=>run('First app','pipe'),/Choose a new directory/)
   const dest=join(project,'dist/first-app')
@@ -70,7 +72,7 @@ async function linux(arch){
     '--tmpfs=/tmp:rw,exec,mode=1777,size=832m','-i',image,'sh','-ec',[
       'mkdir "My Kit" home','export HOME=/tmp/home TMPDIR=/tmp','tar -C "My Kit" -xf -',
       'node --version >&2','npm --version >&2','node "My Kit/create.mjs" --check >&2',
-      'node "My Kit/create.mjs" "First app" >&2',
+      'node "My Kit/create.mjs" --auto "First app" >&2',
       'cd "First app"','./node_modules/.bin/vessel check --standalone >&2',
       'tar -cf - dist/first-app .vessel/build/standalone.json'
     ].join('\n')],{timeout:240000,maxBuffer:96<<20,input,stdio:['pipe','pipe','inherit']})

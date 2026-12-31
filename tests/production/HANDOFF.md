@@ -20,12 +20,20 @@ For an end-to-end check, run the following from the measured checkout. Use Apple
 
 ```sh
 cd "$candidate"
+npm ci --prefix tests/production/postgres --ignore-scripts --offline
 node "$tools/check.mjs" "$kit" mac
 node "$tools/check.mjs" "$kit" arm64
 node "$tools/check.mjs" "$kit" x64
 ```
 
-Each run uses a new home directory. A tester can then create, type check, build and verify an isolated app with `node create.mjs ../my-app` from the private kit. Node and npm remain build tools. Keep data, logs and the local executable out of Git.
+Each run uses a new home directory. The macOS test runs the generated app with `npm run build` and `npm start`, adds a server import from the pinned `pg` fixture, then removes the import. It checks both runtime transitions and the restored executable hash. This checks module selection. Run the PostgreSQL suite separately to exercise a live database. The Linux checks run the executable selected by the automatic build with no Node installation.
+
+Choose one of the following commands in the private kit. Both install, type check and build an app offline. Use a new directory each time.
+
+- `node create.mjs --auto ../my-app` enables automatic selection. Run `npm start` in the project.
+- `node create.mjs ../standalone-app` verifies the standalone subset explicitly. Run `./dist/standalone-app --host 127.0.0.1 --port 3000` in the project.
+
+Keep data, logs and local binaries out of Git.
 
 ## Hand off all four native x64 checks together
 
