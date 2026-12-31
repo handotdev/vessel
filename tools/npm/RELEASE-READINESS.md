@@ -27,6 +27,22 @@ Use the [combined rehearsal](../../native/experiments/phase2/README.md#make-one-
 
 Run `npm run test:standalone:package` on each supported builder. From the trusted project, use `vessel verify <copy> --target <platform> --json`. Compare the SHA-256 on the target before starting the executable. The local check compares bytes with the build output. It cannot prove a publisher’s identity or that the destination has the required system libraries. Preserve the existing release name and npm tags until the required evidence and approval are available.
 
+### Check all performance findings against one release
+
+Start in a trusted checkout of the review tools. Set `candidate` to the clean checkout that produced the archives. Set `RECEIPT_DIGEST` to the original release receipt SHA-256 and `previous` to the prior SDK archive. Use the same candidate and machine for the [combined rehearsal and live upgrade series](../../native/experiments/phase2/README.md), [storefront budget](../../tests/production/storefront/README.md) and [PostgreSQL checks](../../native/experiments/phase2/OPERATIONS.md). Finish one benchmark before starting the next. Save the full reports, including failed comparisons. Pilots do not count.
+
+```sh
+node tests/production/performance.mjs --checkout "$candidate" \
+  --receipt "$RECEIPT_DIGEST" --from "$previous" \
+  --rollout "$grid" --live "$live_series" --storefront "$storefront" \
+  --postgres "$pg_comparison" --retention "$pg_retention" \
+  --output "$candidate/.work/performance.json"
+```
+
+Pass directories for the rollout, live series with `--soak` and storefront budget. Pass files from the full PostgreSQL `--compare` and `--retention` runs. Keep the original packages, offline caches and build tools available. Replace `--output` with `--check` to run the underlying verifiers again and compare with the saved decision.
+
+An exit of 2 means incomplete or invalid evidence. An exit of 1 with a verified report means at least one mode has a blocking finding. A zero exit leaves the beta unverified pending external checks. Review the watch list even then. The default server carries the PostgreSQL and Blood + Node storefront findings. Both standalone modes carry the standalone storefront findings. The live decision still requires its own comparison and both hour-long transitions. Keep private results outside Git.
+
 ## P0 - Before publishing a full-stack alpha
 
 1. **Verify the exact packages.** Require [package checks](../../.github/workflows/release-checks.yml) on Linux x64, Linux ARM64 and Apple silicon. Confirm the generator on Node 24 and 26, plus the release suite on the pinned Node 22 version. The native jobs must verify the same receipt as the packer. Review the three lockfile audits, the native inventory and any conditional advisory checks on each target. Stop on mismatched bytes, unexplained findings or skipped required jobs.
