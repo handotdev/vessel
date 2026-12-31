@@ -49,6 +49,8 @@ The [two-tab check](../../../tests/production/tabs.mjs) holds a real GET and its
 
 The [first-save rehearsal](../../../tests/production/first-save.mjs) also kills the writer before commit. Both the original server and a replacement must agree on whether the save took effect. Only a confirmed rollback permits an explicit second click. The account form uses a durable operation ID to reconcile independent changes.
 
+To exercise slow background reads during that recovery, run `VESSEL_TEST_BROWSER=firefox node tests/production/first-save-network.mjs --from "$previous"`. The [focused test](../../../tests/production/first-save-network.mjs) delays the route index and icon. Each visitor must finish the observed reads before the test replaces the page. Every failed read still counts as a failure. The regular browser test keeps its normal HTTP cache.
+
 ### Watch a truly Node-free server take over
 
 With the [pinned Docker image](../../../tools/npm/template/Dockerfile.vercel) already available locally, add `--isolated`. The following command starts the guided version. For a noninteractive walk add `--verify`. Add `--output .work/demo.json` to save the result.

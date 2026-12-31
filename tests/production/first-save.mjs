@@ -43,17 +43,28 @@ async function trial(lab,tls,engines,phase,browser,js){
     if(context)contexts.push(context)
     const page=context&&await context.newPage()
     let cookie=''
+    // A ready document may still be fetching its route index and icon.
+    // Wait for observed GETs before replacing it or closing the context.
+    // A failed request must still fail this trial.
+    const reads=new Set()
+    const settled=()=>eventually(()=>{
+      assert.equal(reads.size,0,'Pending browser reads: '+[...reads].map(r=>new URL(r.url()).pathname).join(', '))
+      return true
+    })
     if(page){
       page.setDefaultTimeout(7000)
       page.on('request',r=>{
         if(new URL(r.url()).origin!==front.origin)failures.push('Unexpected origin')
         if(r.method()==='POST')posts++
+        if(r.method()==='GET')reads.add(r)
       })
       page.on('pageerror',e=>failures.push(e.message))
+      page.on('requestfinished',req=>reads.delete(req))
       page.on('requestfailed',req=>{
+        reads.delete(req)
         const reason=req.failure()?.errorText
         if(!js&&reason==='csp'&&req.method()==='GET'&&/^\/_bless\/[^/]+\.js$/.test(new URL(req.url()).pathname))blockedScripts++
-        else failures.push('Request failed '+reason)
+        else failures.push([req.method(),req.resourceType(),new URL(req.url()).pathname,reason].join(' '))
       })
     }
     async function navigate(path,want){
@@ -77,6 +88,7 @@ async function trial(lab,tls,engines,phase,browser,js){
         assert.equal(tabs.length,1)
         assert.ok(tabs[0].secure&&tabs[0].httpOnly&&tabs[0].sameSite==='Lax'&&tabs[0].value===jar[0].value)
         cookie='runout='+jar[0].value+'; '+tabs[0].name+'='+tabs[0].value
+        await settled()
       }else{
         const response=await front.send(path,{headers:{accept:'text/html',cookie}})
         assert.equal(response.status,200)
@@ -117,6 +129,7 @@ async function trial(lab,tls,engines,phase,browser,js){
             return true
           })
         }
+        await settled()
         return reply.status()
       }
       posts++
