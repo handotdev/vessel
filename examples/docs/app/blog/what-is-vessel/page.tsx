@@ -142,7 +142,7 @@ export default function WhatIsVessel() {
           <Listing file="Terminal" terminal source={quickStart} />
           <p>
             Open the URL in your terminal. If your machine doesn’t support Blood, start the dev server
-            with <code>npm run dev -- --engine node</code>. The <Link href="/start">quick start</Link> walks
+            with <code>npm run dev -- --engine node</code>. The <Link href="/start">Quickstart</Link> walks
             you through your first edit.
           </p>
           <p>

@@ -1,3 +1,5 @@
+import published from "./npm-releases.json" with { type: "json" }
+import { releaseNotes } from "./release-notes.ts"
 import alpha19 from "./npm-alpha-19.json" with { type: "json" }
 import alpha20 from "./npm-alpha-20.json" with { type: "json" }
 import alpha21 from "./npm-alpha-21.json" with { type: "json" }
@@ -13,6 +15,11 @@ type Release = {
 }
 
 export const releases: Release[] = [
+  ...published.map(({ framework: { version, published } }) => {
+    const note = releaseNotes[version]
+    if (!note) throw new Error("Add release notes for " + version)
+    return { version, published, ...note }
+  }),
   {
     version: alpha21.framework.version,
     published: alpha21.framework.published,

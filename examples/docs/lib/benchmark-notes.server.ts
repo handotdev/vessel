@@ -1,6 +1,7 @@
 import alpha16 from "../public/benchmarks-alpha-16.json" with { type: "json" }
 import alpha17 from "../public/benchmarks-alpha-17.json" with { type: "json" }
 import alpha18 from "../public/benchmarks-alpha-18.json" with { type: "json" }
+import published from "./npm-releases.json" with { type: "json" }
 import alpha19 from "./npm-alpha-19.json" with { type: "json" }
 import alpha20 from "./npm-alpha-20.json" with { type: "json" }
 import alpha21 from "./npm-alpha-21.json" with { type: "json" }
@@ -25,7 +26,7 @@ const sizeDelta = after.compressed - before.compressed
 const reduction = 100 * (1 - after.compressed / release.packages[0].compressed)
 // Compressed npm archives, checked byte for byte against the registry integrity values.
 // Keep newer downloads separate from the dated measurements in delivery.json.
-const archives = [alpha21, alpha20, alpha19, alpha18.packages[1], alpha17.packages[1], alpha16.packages[1], alpha18.packages[0]].map(({ framework, generator }) => ({
+const archives = [...published, alpha21, alpha20, alpha19, alpha18.packages[1], alpha17.packages[1], alpha16.packages[1], alpha18.packages[0]].map(({ framework, generator }) => ({
   version: framework.version,
   sdk: framework.size,
   generator: generator.size,
@@ -33,7 +34,7 @@ const archives = [alpha21, alpha20, alpha19, alpha18.packages[1], alpha17.packag
 const [latest, previous] = archives
 function archiveChange(bytes: number) {
   if (bytes === 0) return "the same size"
-  return label(Math.abs(bytes)) + " bytes " + (bytes > 0 ? "larger" : "smaller")
+  return label(Math.abs(bytes)) + (Math.abs(bytes) === 1 ? " byte " : " bytes ") + (bytes > 0 ? "larger" : "smaller")
 }
 const { paths, starter } = benchmarks.releaseChecks
 const sdkRounds = paths[0].rows[0].current.p50.length

@@ -142,8 +142,22 @@ export function addDatabaseCheck(app) {
     export function GET() {
       const db = new DatabaseSync('capabilities.sqlite')
       try {
+        // Exercise normal generated columns and triggers on the patched host.
+        db.exec(\`
+          CREATE TEMP TABLE sale(price INTEGER, quantity INTEGER,
+            subtotal INTEGER GENERATED ALWAYS AS (price * quantity) VIRTUAL,
+            total INTEGER GENERATED ALWAYS AS (subtotal + 5) STORED);
+          CREATE TEMP TABLE journal(amount INTEGER);
+          CREATE TEMP TRIGGER save_total AFTER INSERT ON sale
+          BEGIN
+            INSERT INTO journal VALUES(new.total);
+          END;
+          INSERT INTO sale(price,quantity) VALUES (12,3),(2,5);
+        \`)
         return Response.json(db.prepare(\`
           SELECT sqlite_version() AS version,
+            (SELECT sum(subtotal) FROM sale) AS subtotal,
+            (SELECT sum(amount) FROM journal) AS recorded,
             sqlite_compileoption_used('OMIT_LOAD_EXTENSION') AS omitted,
             sqlite_compileoption_used('ENABLE_FTS3') AS fts3,
             sqlite_compileoption_used('ENABLE_FTS4') AS fts4,
@@ -167,7 +181,7 @@ export async function checkDatabase(server, host) {
   const result = await response.json()
   assert.deepEqual(result, {
     version: host.sqlite, omitted: 1, fts3: 0, fts4: 0, fts5: 0, rtree: 0, modules: 0,
-    eachValue: 7, treeValue: 7, binaryEach: 7, binaryTree: 7
+    subtotal: 46, recorded: 56, eachValue: 7, treeValue: 7, binaryEach: 7, binaryTree: 7
   })
   console.log('Verified SQLite ' + result.version + ' JSON support without FTS, R-Tree or extension loading on ' + host.target)
 }
