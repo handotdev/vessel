@@ -19,6 +19,19 @@ On each release candidate, rerun both placements against the current published p
 
 Look for `Route p95 ms` in the output. Each row compares the median of the three window p95s in both orders for one client count, server and kind of request. A slowdown over 5% in both orders also returns a nonzero exit when it affects just one kind of request. This can catch a slower signed-in page even if most traffic goes to a faster catalog. Inspect both orders, repeat unexpected changes and keep the original evidence. Do not combine percentiles across routes.
 
+## Check the storefront before a release
+
+Use one clean, packed checkout with a verified release receipt, the previous release archives and support for both counter positions. Set `RECEIPT_DIGEST` to the SHA-256 saved when packing. Choose a fresh directory and keep the machine awake for about 45 minutes.
+
+```sh
+node tests/production/storefront/budget.mjs --from "$previous" --output .work/storefront
+node tests/production/storefront/budget.mjs --from "$previous" --check .work/storefront
+```
+
+The first command runs the layout and page comparisons, then two equal-work memory tests at 48 clients with the counter in the layout. It keeps every completed report even if a comparison finds a regression. Both commands rebuild the apps, verify the release receipt and check the four reports against one another. They reject pilots, mixed commits, mismatched hosts and overlapping samples.
+
+Read `budget.json` for browser bytes, the two runtimes' individual results and the exact metrics to investigate. A nonzero exit with a complete and verified budget means at least one metric exceeded the limits below. A missing or invalid budget cannot pass. Keep the printed digest alongside the release evidence. This check covers the storefront. Run the fixed-rate rollout and recovery tests separately.
+
 ## Check memory after equal work
 
 A faster runtime completes more reads in a timed test. Use this separate diagnostic to compare the same number of reads, keeping the process alive for 16 seconds after closing every client. It records resident memory and open descriptors at startup, after each wave and five times during the idle period. It does not force garbage collection.
