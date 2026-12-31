@@ -8,7 +8,7 @@ import { now, stamp, shortInterval } from '../clock.mjs'
 import { checkTestSpace } from '../space.mjs'
 import { meter, round } from '../measure.mjs'
 import { prepareStore } from './project.mjs'
-import { browserForms, delivery, verifyStore } from './check.mjs'
+import { browserChecks } from './check.mjs'
 import { measureReads } from './read.mjs'
 import { settings, schedule, summarize, byRoute, matchBuild } from './report.mjs'
 import { writes } from './write.mjs'
@@ -64,16 +64,7 @@ async function main() {
     report.machine=perf.machine
     const driver=await testBrowser()
     try{
-      for(const [name,build] of Object.entries(lab.builds)){
-        const server=await build.start(lab.path)
-        try{
-          const check=await verifyStore(server,lab.path)
-          const transfer=await delivery(server,driver)
-          const forms=await browserForms(server,lab.path,driver)
-          report.apps[name]={build:build.report,check,transfer,forms}
-          console.log('Verified',name,JSON.stringify(transfer['/catalog/[page]']))
-        }finally{await server.stop()}
-      }
+      report.apps=await browserChecks(lab,driver)
     }finally{await driver.close()}
     for(const [name,build] of Object.entries(lab.builds)){
       const server=await build.start(lab.path)

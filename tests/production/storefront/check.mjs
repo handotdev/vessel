@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
-import { watchErrors } from '../../support.mjs'
+import { eventually, watchErrors } from '../../support.mjs'
+import { certificate, proxy } from '../proxy.mjs'
 
 const queries=[
   ['Trail','gear'], ['River','shoes'], ['Alpine','clothes'],
@@ -124,19 +125,58 @@ export async function delivery(server,driver) {
   return reports
 }
 
-export async function browserForms(server,path,driver) {
+// WebKit omits most headers on native redirects. Observe those POSTs at
+// the same local TLS proxy as the rollout tests. Keep performance samples
+// and the script checks on direct connections to the packed servers.
+export async function browserChecks(lab,driver) {
+  const replies=[],apps={}
+  const front=driver.browserType().name()==='webkit'
+    ? await proxy(certificate(lab.home),new Map(),{observe(req,status,upstream){
+        if(req.method==='POST')replies.push({url:req.url,status,...upstream})
+      }}) : undefined
+  try{
+    for(const [name,build] of Object.entries(lab.builds)){
+      const server=await build.start(lab.path,front?.origin)
+      try{
+        front?.route({...server,instance:name})
+        const check=await verifyStore(server,lab.path)
+        const transfer=await delivery(server,driver)
+        const forms=await browserForms(server,lab.path,driver,front?.origin)
+        assert.equal(forms.length,6)
+        if(front){
+          await eventually(()=>replies.length>=forms.length)
+          assert.deepEqual(replies.splice(0),forms.map(({status})=>({
+            url:'/cart',status,instance:name,engine:server.engine
+          })))
+        }
+        apps[name]={build:build.report,check,transfer,forms}
+        console.log('Verified',name,JSON.stringify(transfer['/catalog/[page]']))
+      }finally{await server.stop()}
+    }
+    if(front){
+      const total=6*Object.keys(apps).length
+      assert.equal(front.stats.posts,total)
+      assert.equal(front.stats.forwardedPosts,total)
+      assert.equal(replies.length,0)
+    }
+    return apps
+  }finally{await front?.close()}
+}
+
+async function browserForms(server,path,driver,origin) {
+  const cart=(origin??server.url)+'/cart'
   const db=new DatabaseSync(path)
   const submissions=[]
   try {
     db.prepare('UPDATE cart SET quantity=1 WHERE id=1').run()
     for(const javaScriptEnabled of [false,true]){
-      const context=await driver.newContext({javaScriptEnabled})
+      const context=await driver.newContext({javaScriptEnabled,ignoreHTTPSErrors:!!origin})
       try {
         const page=await context.newPage(),posts=[],errors=[]
         page.setDefaultTimeout(8000)
         page.on('pageerror',e=>errors.push(e.message))
         page.on('request',r=>{if(r.method()==='POST')posts.push(new URL(r.url()).pathname)})
-        await page.goto(server.url+'/cart')
+        await page.goto(cart)
         const n=javaScriptEnabled?'3':'7'
         for(const value of [n,'0','abc']){
           if(javaScriptEnabled)await page.locator('html[data-bless-ready="true"]').waitFor()
@@ -145,17 +185,29 @@ export async function browserForms(server,path,driver) {
             page.waitForResponse(r=>r.request().method()==='POST'),
             page.getByRole('button',{name:'Update'}).click()
           ])
-          assert.equal(post.headers()['x-bless-engine'],server.engine)
+          assert.equal(post.url(),cart)
           const valid=value===n
           const enhanced=javaScriptEnabled&&server.routes['/cart'].mode==='full'
           assert.equal(post.status(),valid?(enhanced?200:303):422)
+          const engine=post.headers()['x-bless-engine']
+          if(engine===undefined)assert.ok(origin && post.status()===303)
+          else assert.equal(engine,server.engine)
           if(!valid)await page.getByText('Enter one digit from 1 to 9').waitFor()
           await page.locator('#amount',{hasText:n}).waitFor()
           assert.equal(cartQty(db),Number(n))
+          if(post.status()===303){
+            assert.equal(new URL(post.headers().location,cart).href,cart)
+            const next=post.request().redirectedTo()
+            assert.equal(next?.method(),'GET')
+            assert.equal(next.url(),cart)
+            const response=await next.response()
+            assert.equal(response?.status(),200)
+            assert.equal(response.headers()['x-bless-engine'],server.engine)
+          }
           // Reloading a native 422 document resubmits its POST. Revisit
           // through GET and require only one POST per user action.
           if(valid)await page.reload()
-          else await page.goto(server.url+'/cart')
+          else await page.goto(cart)
           assert.equal(await page.locator('#amount').textContent(),n)
           assert.equal(await page.getByRole('alert').count(),0)
           assert.equal(cartQty(db),Number(n))
