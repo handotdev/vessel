@@ -1,5 +1,26 @@
 [
   {
+    "commit": "942848202c9c895ffd330d9945b5145ef2324c2b",
+    "framework": {
+      "name": "vessel-react",
+      "version": "0.2.0-alpha.33",
+      "integrity": "sha512-ZOXWcWFq03nqQf9sPllon++Fd6rhJlrDTs+93wQwYku+eMWwHYa0l6pVTqkBy08lXyvLoBUgXXYyNyK4x3bktw==",
+      "filename": "vessel-react-0.2.0-alpha.33.tgz",
+      "size": 905816,
+      "published": "2026-12-31T17:42:03.140Z",
+      "url": "https://registry.npmjs.org/vessel-react/-/vessel-react-0.2.0-alpha.33.tgz"
+    },
+    "generator": {
+      "name": "create-vessel-app",
+      "version": "0.2.0-alpha.33",
+      "integrity": "sha512-QffP6yr9wNC7aNSzWIepN89xR3ERcdhpvQN25z3QrsDGrhy4EOIqFy6etnkIQe5QyWoFSvzG2gS8G4BMz8aF3g==",
+      "filename": "create-vessel-app-0.2.0-alpha.33.tgz",
+      "size": 77893,
+      "published": "2026-12-31T17:43:40.643Z",
+      "url": "https://registry.npmjs.org/create-vessel-app/-/create-vessel-app-0.2.0-alpha.33.tgz"
+    }
+  },
+  {
     "commit": "f495a41e816d4eac63e646685b7b5da8fada0fba",
     "framework": {
       "name": "vessel-react",

@@ -1,0 +1,216 @@
+{
+  "page": "/catalog/1",
+  "products": 2000,
+  "visible": 20,
+  "platform": "macOS ARM64",
+  "node": "22.18.0",
+  "react": "19.3.1",
+  "browsers": {
+    "chrome": "159.0.8154.113",
+    "firefox": "162.0.1",
+    "webkit": "27.2"
+  },
+  "engines": [
+    "Blood + Node",
+    "Blood + V8"
+  ],
+  "before": {
+    "version": "0.2.0-alpha.32",
+    "runtime": "0.2.0-alpha.5",
+    "integrity": "sha512-KvY83Z76qe6zAZklJZNTSWbwGmV3NCjLTcCCBHPVu3cES20ZqtRrSFKx+7VpwitrWHOjACFySRGicoAP9Bwazw=="
+  },
+  "after": {
+    "version": "0.2.0-alpha.33",
+    "runtime": "0.2.0-alpha.12",
+    "integrity": "sha512-ZOXWcWFq03nqQf9sPllon++Fd6rhJlrDTs+93wQwYku+eMWwHYa0l6pVTqkBy08lXyvLoBUgXXYyNyK4x3bktw=="
+  },
+  "method": [
+    "Compare published packages on a cold direct visit. Use the same storefront source for both packages within each placement.",
+    "Each browser requested the expected scripts. Fetch each script again with gzip accepted. Count response body bytes before decoding, excluding HTTP headers. Small scripts can arrive uncompressed.",
+    "HTML bytes use identity encoding and already include the inline hydration data. The form tests cover valid and invalid cart edits with browser scripting enabled and disabled.",
+    "Both servers and all three browsers agreed on each set of scripts. Each result appears once. Source is the SHA-256 digest of the storefront configuration, styles and TypeScript files."
+  ],
+  "formSubmissions": {
+    "total": 216,
+    "accepted": 72,
+    "validationErrors": 144
+  },
+  "layouts": [
+    {
+      "placement": "layout",
+      "source": "dda15c3aaea1370e91d61490bd822b9ec3e5c64ff74b32426e6713dc0eb4b36f",
+      "before": {
+        "htmlBytes": 4437,
+        "inlineBytes": 1600,
+        "scripts": [
+          {
+            "encoding": "gzip",
+            "bytes": 70209,
+            "decoded": 224262
+          },
+          {
+            "encoding": "identity",
+            "bytes": 703,
+            "decoded": 703
+          },
+          {
+            "encoding": "identity",
+            "bytes": 439,
+            "decoded": 439
+          },
+          {
+            "encoding": "gzip",
+            "bytes": 3032,
+            "decoded": 7923
+          },
+          {
+            "encoding": "identity",
+            "bytes": 577,
+            "decoded": 577
+          },
+          {
+            "encoding": "identity",
+            "bytes": 448,
+            "decoded": 448
+          }
+        ]
+      },
+      "after": {
+        "htmlBytes": 2864,
+        "inlineBytes": 16,
+        "scripts": [
+          {
+            "encoding": "identity",
+            "bytes": 947,
+            "decoded": 947
+          },
+          {
+            "encoding": "gzip",
+            "bytes": 66127,
+            "decoded": 212879
+          },
+          {
+            "encoding": "identity",
+            "bytes": 272,
+            "decoded": 272
+          },
+          {
+            "encoding": "gzip",
+            "bytes": 3032,
+            "decoded": 7923
+          },
+          {
+            "encoding": "identity",
+            "bytes": 448,
+            "decoded": 448
+          },
+          {
+            "encoding": "identity",
+            "bytes": 577,
+            "decoded": 577
+          }
+        ]
+      }
+    },
+    {
+      "placement": "page",
+      "source": "5b2ea7732a3a15eb85220350449000ae0d286c5e7f8ae2383e94faf82482a98a",
+      "before": {
+        "htmlBytes": 2919,
+        "inlineBytes": 16,
+        "scripts": [
+          {
+            "encoding": "identity",
+            "bytes": 176,
+            "decoded": 176
+          },
+          {
+            "encoding": "identity",
+            "bytes": 895,
+            "decoded": 895
+          },
+          {
+            "encoding": "gzip",
+            "bytes": 66127,
+            "decoded": 212879
+          },
+          {
+            "encoding": "identity",
+            "bytes": 272,
+            "decoded": 272
+          },
+          {
+            "encoding": "gzip",
+            "bytes": 3032,
+            "decoded": 7923
+          },
+          {
+            "encoding": "identity",
+            "bytes": 448,
+            "decoded": 448
+          },
+          {
+            "encoding": "identity",
+            "bytes": 577,
+            "decoded": 577
+          }
+        ]
+      },
+      "after": {
+        "htmlBytes": 2919,
+        "inlineBytes": 16,
+        "scripts": [
+          {
+            "encoding": "identity",
+            "bytes": 176,
+            "decoded": 176
+          },
+          {
+            "encoding": "identity",
+            "bytes": 895,
+            "decoded": 895
+          },
+          {
+            "encoding": "gzip",
+            "bytes": 66127,
+            "decoded": 212879
+          },
+          {
+            "encoding": "identity",
+            "bytes": 272,
+            "decoded": 272
+          },
+          {
+            "encoding": "gzip",
+            "bytes": 3032,
+            "decoded": 7923
+          },
+          {
+            "encoding": "identity",
+            "bytes": 448,
+            "decoded": 448
+          },
+          {
+            "encoding": "identity",
+            "bytes": 577,
+            "decoded": 577
+          }
+        ]
+      }
+    },
+    {
+      "placement": "plain",
+      "source": "06439e17c0d0f1afd7096403e197a9c292b9169d91455e0e70aa80776a1ee8af",
+      "before": {
+        "htmlBytes": 2356,
+        "inlineBytes": 0,
+        "scripts": []
+      },
+      "after": {
+        "htmlBytes": 2356,
+        "inlineBytes": 0,
+        "scripts": []
+      }
+    }
+  ]
+}
