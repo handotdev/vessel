@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { digest, json } from '../support.mjs'
 import { verifyPostgresApps } from './postgres/rebuild.mjs'
+import { verifyWindows } from './performance-windows.mjs'
 import { completedBursts, includeCompleted } from './completed-bursts.mjs'
 
 const modes=['default','standalone','standaloneLive']
@@ -141,6 +142,9 @@ async function run(){
   verify()
   assert.deepEqual(hashes(),before,'Inputs changed while checking performance')
   assert.equal(mixed.receipts.overload.sha256,proof.overload,'The burst trace differs from the rehearsal')
+  const count=verifyWindows({rollout:folder,series:resolve(v.live),store:resolve(v.storefront)},
+    {proof,mixed,live,storefront,postgres,retention,forms})
+  console.log('Verified',count,'non-overlapping measurement intervals')
   const completed=completedBursts(json(files.overload))
   assert.equal(digest(files.overload),proof.overload,'Changed burst trace')
   includeCompleted(result,completed)

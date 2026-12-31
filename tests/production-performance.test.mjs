@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { digest, json } from './support.mjs'
+import { verifyWindows } from './production/performance-windows.mjs'
 import { decisions, verifyExit } from './production/performance.mjs'
 import { completedBursts, includeCompleted } from './production/completed-bursts.mjs'
 
@@ -204,6 +205,91 @@ test('Require all raw replies, both orders and an unchanged result mix',()=>{
   }
 })
 
+// Only this fixture compresses time. The real drivers require complete runs.
+// Use a single sequence so every transition can be checked to the millisecond.
+function timedReports(write,f,bursts){
+  let at=Date.UTC(2026,0,1)
+  const date=n=>new Date(n).toISOString()
+  const slot=()=>({start:date(at),finish:date(at+=10)})
+  const step=()=>({start:slot().start,wallMs:10})
+  const timed=()=>({timing:step()})
+  const trial=()=>({checks:{opening:step()},warmup:step(),measured:step()})
+  const pair=build=>({order:'BA',B:build(),A:build()})
+  const compare=(shop=false)=>({result:{pairs:[pair(shop?trial:()=>({warmup:step(),measured:step()}))]}})
+  const comparison=f.proof.comparison=write('grid/live.json',compare())
+  const add=(k,data)=>f.mixed.receipts[k]={sha256:write('grid/mixed/final-'+k+'.json',data)}
+  f.mixed.receipts={}
+  for(const row of bursts.cases)Object.assign(row,slot())
+  const overload=add('overload',bursts).sha256
+  const build=()=>({standalone:slot(),regular:slot()})
+  add('builds',{pairs:[{...pair(build),commands:['standalone','regular']}]})
+  for(const k of ['blood-shop','standalone-shop','blood-public','standalone-public'])add(k,compare(k.endsWith('-shop')))
+  for(const k of ['soak-blood','soak-standalone','upgrade-blood-standalone','upgrade-standalone-blood']){
+    add(k,{result:trial()})
+  }
+  f.live.reports=['soak-upgrade','soak-rollback'].map(key=>({
+    key,sha256:write('live/'+key+'.json',{trial:{result:trial()}})
+  }))
+  const traces=f.storefront.inputs.traces={}
+  for(const k of ['layout','page'])traces[k]=write('store/'+k+'.json',{interval:slot()})
+  for(const k of ['blood','standalone']){
+    const samples=[{wall:at},{wall:at+=10}]
+    traces[k]=write('store/'+k+'.json',{runs:[{samples}]})
+  }
+  f.postgres.pairs=[pair(()=>({warmup:timed(),save:timed(),duplicate:timed()}))]
+  f.retention.windows=[{warmup:timed(),rows:[timed()]}]
+  const post=()=>({start:{wall:at},stop:{wall:at+=10}})
+  const forms={groups:[{pairs:[pair(post)]}]}
+  return {comparison,overload,forms}
+}
+
+test('check windows from raw reports, including optional form work',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'vessel-intervals-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const write=(name,data)=>{
+    const file=join(dir,name)
+    mkdirSync(dirname(file),{recursive:true})
+    writeFileSync(file,JSON.stringify(data))
+    return digest(file)
+  }
+  const f=fixture()
+  const {forms}=timedReports(write,f,{cases:[{}]})
+  const run=()=>verifyWindows({rollout:join(dir,'grid'),series:join(dir,'live'),store:join(dir,'store')},f)
+  assert.equal(run(),59)
+  f.forms=forms
+  assert.equal(run(),61)
+  const start=forms.groups[0].pairs[0].B.start
+  start.wall--
+  assert.throws(run,/Overlapping measurements in postgres-retention and forms/)
+  start.wall++
+  const first=f.postgres.pairs[0]
+  first.order='AB'
+  assert.throws(run,/Overlapping or reversed/)
+  first.order='BA'
+  const warm=first.B.warmup.timing
+  const original=warm.start
+  delete warm.start
+  assert.throws(run,/Invalid interval/)
+  warm.start=original
+  assert.equal(run(),61)
+  const path='grid/mixed/final-blood-shop.json'
+  const trace=JSON.parse(readFileSync(join(dir,path)))
+  const opening=trace.result.pairs[0].B.checks.opening
+  const update=()=>{f.mixed.receipts['blood-shop'].sha256=write(path,trace)}
+  opening.start=new Date(Date.parse(opening.start)-1).toISOString()
+  update()
+  assert.throws(run,/Overlapping measurements in builds and blood-shop/)
+  delete trace.result.pairs[0].B.checks.opening
+  update()
+  assert.throws(run,/Missing first visit for blood-shop/)
+  opening.start=new Date(Date.parse(opening.start)+1).toISOString()
+  trace.result.pairs[0].B.checks.opening=opening
+  update()
+  assert.equal(run(),61)
+  write('live/soak-rollback.json',{})
+  assert.throws(run,/Different trace/)
+})
+
 test('The command rechecks every report and distinguishes a block from bad evidence',t=>{
   const dir=mkdtempSync(join(tmpdir(),'vessel-review-'))
   t.after(()=>rmSync(dir,{recursive:true,force:true}))
@@ -219,10 +305,8 @@ test('The command rechecks every report and distinguishes a block from bad evide
   const receipt=write('.work/npm-release/receipt.json',{commit,release:{version:'test',framework:{integrity:'B'}}})
   const bursts=overloadFixture()
   const trace='grid/mixed/final-overload.json'
-  const overload=write(trace,bursts)
-  f.mixed.receipts={overload:{sha256:overload}}
+  const {comparison,overload}=timedReports(write,f,bursts)
   const full=write('grid/mixed/summary.json',f.mixed)
-  const comparison=write('grid/live.json',{})
   f.rollout.measured={full,live:comparison}
   f.rollout.receipt=receipt
   Object.assign(f.live.inputs,{previous,receipt,comparison})
@@ -286,6 +370,15 @@ test('The command rechecks every report and distinguishes a block from bad evide
   assert.equal(saved.proof.overload,overload)
   assert.equal(saved.completed.standalone.rps.deltaPct,-10)
   call(1,'--check','result.json')
+  // All individual outcomes and package IDs are unchanged. Start the
+  // retention load a millisecond before the comparison has finished.
+  const overlap=structuredClone(f.retention)
+  const warm=overlap.windows[0].warmup.timing
+  warm.start=new Date(Date.parse(warm.start)-1).toISOString()
+  write('retention.json',{load:overlap})
+  call(2,'--output','overlap.json')
+  assert(!existsSync(join(dir,'overlap.json')))
+  write('retention.json',{load:f.retention})
   write(trace,{...bursts,unexpected:true})
   call(2,'--output','changed.json')
   assert(!existsSync(join(dir,'changed.json')))
