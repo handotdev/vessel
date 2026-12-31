@@ -124,14 +124,14 @@ export function formatExplanation({ build: b, observed: t }) {
     'STATIC FILE  ·  No React loader or renderer trace. No request was sent.'
   ].join('\n')
   if (b.layouts.length) lines.push(`  Layouts  ${b.layouts.join(' → ')}`)
-  if (b.pending) return [...lines,'','UNCOMPILED  ·  Visit this route in dev or run bless build. No request was sent.'].join('\n')
+  if (b.pending) return [...lines,'','UNCOMPILED  ·  Visit this route in dev or use npm run build. No request was sent.'].join('\n')
   if (b.runtime) {
     lines.push('  Runtime  Blood + '+(b.runtime.selected==='node'?'Node.js':'V8')+' ('+b.runtime.policy+')')
     for (const item of b.runtime.reasons) lines.push('           '+item.message)
   } else if (b.standalone?.state === 'requires-node')
     lines.push(...b.standalone.blockers.map(item=>'  Runtime  ' + item.message))
   if (!b.runtime && b.standalone?.state === 'unchecked')
-    lines.push('  Runtime  Standalone dependencies unchecked. Run bless build --standalone to verify the app.')
+    lines.push('  Runtime  Standalone dependencies unchecked. Run npx bless build --standalone to verify the app.')
   if (b.prerender) {
     const { target, eligible, html, json } = b.prerender
     lines.push(eligible ? `  Delivery Prerendered · ${bytes(html.bytes)} HTML · ${bytes(json.bytes)} navigation JSON` :

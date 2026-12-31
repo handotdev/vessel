@@ -1,0 +1,136 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { createElement as h } from 'react'
+import { renderToString as render } from 'react-dom/server'
+import { renderToString as edge } from 'react-dom/server.edge'
+import { compiler } from '../packages/blessjs/src/build.mjs'
+import { parsePage } from '../packages/blessjs/src/split.mjs'
+import { staticView } from '../packages/blessjs/src/static-view.mjs'
+import { listPlan } from '../packages/blessjs/src/list-plan.mjs'
+import { compactLists, renderListPlan } from '../packages/blessjs/src/list-view.mjs'
+import { renderWidgets } from '../packages/blessjs/src/widget-server.mjs'
+import { root, text } from './support.mjs'
+
+const head = 'export function load(){return {entries:[]}}\n'
+const page = `export default function Library({data}) {
+  return <section><h1>Library</h1>
+    <ul className="list">
+      {data.entries.map(row=><li key={row.id} data-id={row.id}>
+        <strong aria-label={row.name}>{row.name}</strong><time>{row.year}</time>
+        <b>Fee {(row.rate / 100).toFixed(2)}</b>
+      </li>)}
+    </ul>
+  </section>
+}`
+function compileView(source) {
+  const file = parsePage(source,'page.tsx')
+  return staticView(file,false,{loader:true}) && listPlan(file,source)
+}
+
+test('a fixed row shape never extends the set of allowed JSX expressions',()=>{
+  assert(compileView(page))
+  const cases = [
+    ['<strong','<strong onClick={row.id}'],['<strong','<strong ref={row.name}'],
+    ['<strong','<strong style={{}}'],['<li key','<li {...row} key'],['<li key','<li className={null} key'],
+    ['<strong','<strong tabIndex={row.id}'],['<strong','<strong data-vessel-root="1"'],
+    ['<time>{row.year}</time>','<a href={row.name}>{row.year}</a>'],
+    ['<time>{row.year}</time>','<img src={row.name} />'],
+    ['<time>{row.year}</time>','<title>{row.name}</title>'],
+    ['<time>{row.year}</time>','<em>{row.name}{row.year}</em>'],
+    ['<time>{row.year}</time>','<input defaultValue={row.name}/>'],
+    ['<time>{row.year}</time>','<span>{row.name} suffix</span>'],
+    ['<time>{row.year}</time>','<span>{row.constructor}</span>'],
+    ['<time>{row.year}</time>','<span>{row["year"]}</span>'],
+    ['<time>{row.year}</time>','<span>{row.value.year}</span>'],
+    ['<time>{row.year}</time>','<span>{row.year.toLocaleString()}</span>'],
+    ['<time>{row.year}</time>','<span>{row.name && row.year}</span>'],
+    ['<time>{row.year}</time>','<span>{data.entries.map(other=><b>{other.id}</b>)}</span>'],
+    ['<time>{row.year}</time>','<span data-x={row.name} data-x={row.year}/>'],
+    ['<h1>Library</h1>','<h1>{data.title}</h1>'],['<h1>Library</h1>','<h1>&lt;Layout&gt;</h1>'],
+    ['<h1>Library</h1>','<h1>&#10;</h1>'],['<section>','<section className="heading">'],
+    ['<ul className="list">','<ul className="list">before'],
+    ['row.rate / 100','row.rate / 0'],['row.rate / 100','row.rate / row.id'],
+    ['.toFixed(2)','.toFixed(101)'],['.toFixed(2)','.toFixed(row.year)'],
+    ['data.entries.map','data.entries.filter(Boolean).map'],['data.entries.map','data.rows.entries.map'],
+    ['row=>','async row=>'],['return <section>', 'const x=data.entries;return <section>'],
+    ['key={row.id}', 'key={row.name+row.year}'],['data-id={row.id}','data-id={row.name.trim()}']
+  ]
+  for(const [before,after] of cases){
+    const source=page.replace(before,after)
+    assert.notEqual(source,page)
+    assert(!compileView(source),source)
+  }
+})
+
+const row = (value,i=0)=>({id:i,name:value,year:value,rate:i+345})
+const data = {entries:[0,1,2,3].map(i=>row('book',i))}
+test('empty, short or unexpected row values return control to the same page',()=>{
+  const plan = compileView(page)
+  assert(renderListPlan(plan,data))
+  for(const value of [null,undefined,{},'str',[],{entries:null},{entries:'a string'},
+    {entries:data.entries.slice(0,3)},{entries:{0:data.entries[0],length:4}}])
+    assert.equal(renderListPlan(plan,value),undefined)
+  for(const tail of [null,false,23,'value',[],{},row(null),row(true),row(['value']),row({value:1}),
+      {...row(1),rate:'345'},{...row(1),id:null},{...row(1),year:undefined}])
+    assert.equal(renderListPlan(plan,{entries:[...data.entries,tail]}),undefined)
+  // A key can be used without being present in the DOM.
+  const keyOnly=compileView(page.replace(' data-id={row.id}',''))
+  assert(keyOnly && !keyOnly.fields.some(f=>f.key==='id'))
+  assert.equal(renderListPlan(keyOnly,{entries:[...data.entries,{...row(1),id:{}}]}),undefined)
+  assert.equal(renderListPlan(plan,{entries:[...data.entries,{...row('test'),rate:null}]}),undefined)
+})
+
+test('the packed shape matches real compiled JSX on both React server builds',async t=>{
+  mkdirSync(join(root,'.work'),{recursive:true})
+  const dir=mkdtempSync(join(root,'.work/list-plan-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  writeFileSync(join(dir,'tsconfig.json'),text('tests/fixture/tsconfig.json'))
+  function put(file,source) {
+    const path=join(dir,'app',file)
+    mkdirSync(dirname(path),{recursive:true})
+    writeFileSync(path,source)
+  }
+  put('page.tsx',head+page)
+  const counter="import {useState} from 'react'\nfunction Counter(){const [n]=useState(0);return <button>{n}</button>}\n"
+  put('shared/layout.tsx',counter+'export default function Layout({children}){return <main><aside><Counter/></aside>{children}</main>}')
+  put('shared/page.tsx',head+page)
+  put('island/page.tsx',counter+head+page.replace('<section>','<section><aside><Counter/></aside>'))
+  put('action/page.tsx','export function action(){return {ok:true}}\n'+head+page)
+  put('stream/page.tsx','export const stream=true\n'+head+page)
+  put('mutable/page.tsx',head.replace('return','Library=()=> <h1>Changed</h1>;return')+page)
+  put('hook/page.tsx',counter+head+page.replace('return <section>','useState(0);return <section>'))
+  put('pragma/page.tsx','/** @jsxImportSource react */\n'+head+page)
+  for (const dev of [true,false]) {
+    const out=join(dir,dev?'.bless/dev':'.bless/build')
+    const build=compiler(dir,out,dev)
+    try {
+      const {routes}=await build.run()
+      const selected=routes.filter(route=>route.listPlan)
+      assert.deepEqual(selected.map(route=>route.pattern).sort(),dev?[]:['/','/shared'])
+      for (const route of routes)assert(!Object.hasOwn(route.browser,'listPlan'))
+      if(dev)continue
+      const values=[-1,0,1e-7,0.1234,1e25,'','\r\n\u0000','🍋','\udfff','\ud800','&lt;','a "quote"',
+        "a 'quote'",'<!-- -->','</strong><script>bad()</script>','\u2028\u2029','<tag>&more']
+      for (const route of selected){
+        const modules=await Promise.all(route.server.map(f=>import(pathToFileURL(join(out,f)).href)))
+        const plan=JSON.parse(JSON.stringify(route.listPlan))
+        for (const renderString of [render,edge])for(const a of values)for(const b of values){
+          const data={entries:[row(a,1),row(b,2),{...row(a),id:b,rate:-0.25},{...row(b),id:a,rate:1.5e24}]}
+          const view=renderListPlan(plan,data)
+          assert(view)
+          if (route.pattern==='/') {
+            const html=renderString(view)
+            assert.equal(html,renderString(h(modules[0].default,{data})))
+            assert(!html.includes('<script>'))
+          } else {
+            const run=prepared=>renderWidgets(modules,data,undefined,1,renderString,route.widgetLayers,compactLists,prepared)
+            assert.deepEqual(run(view),run())
+          }
+        }
+      }
+    } finally {await build.dispose()}
+  }
+})

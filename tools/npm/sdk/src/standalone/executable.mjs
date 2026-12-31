@@ -171,7 +171,7 @@ export function prepareHost(template,tmp,mac,descriptor){
   const fd=openSync(tmp,constants.O_RDONLY|constants.O_NOFOLLOW)
   try{
     if(checksum(fd,fstatSync(fd).size)!==descriptor.sha256)
-      throw Error('The native host checksum does not match its build metadata. Remove the damaged runtime cache entry and run vessel runtime again.')
+      throw Error('The native host checksum does not match its build metadata. Remove the damaged runtime cache entry and run npx vessel runtime again.')
   }finally{closeSync(fd)}
   if(mac)execFileSync('/usr/bin/codesign',['--remove-signature',tmp],{stdio:'pipe'})
   return identity(lstatSync(tmp,{bigint:true}))
@@ -242,7 +242,7 @@ export function verifyExecutable(file,target,version,launch=false){
   function read(name){
     const path='.vessel/build/'+name+'.json'
     if(!lstatSync(path,{throwIfNoEntry:false})?.isFile())
-      throw Error('Missing '+path+'. Run vessel build --standalone first.')
+      throw Error('Missing '+path+'. Run npx vessel build --standalone first.')
     return JSON.parse(readFileSync(path,'utf8'))
   }
   const manifest=read('manifest'),r=read('standalone')
@@ -255,7 +255,7 @@ export function verifyExecutable(file,target,version,launch=false){
     !/^[a-f0-9]{16}$/.test(build)||!/^[a-f0-9]{64}$/.test(sha256)||
     !r.sizes||!Number.isSafeInteger(bytes)||bytes<=0||bytes>maxHost+maxData+(64<<20)||
     typeof name!=='string'||!/^[a-z0-9_][a-z0-9._-]*$/i.test(name)||r.output!=='dist/'+name)
-    throw Error('Standalone report differs from the current build or runtime. Run vessel build --standalone again.')
+    throw Error('Standalone report differs from the current build or runtime. Run npx vessel build --standalone again.')
   if(target!==undefined&&target!==r.target)
     throw Error('Expected a different target. This executable was built for '+r.target+'.')
   file??=r.output

@@ -33,7 +33,7 @@ function check(dir, target, pin, verifyBinary) {
     return { template, descriptor, licenses: licenses.toString() }
   } catch (error) {
     throw Error('Invalid Vessel runtime at ' + dir + '. ' + error.message +
-      ' Remove this cache entry and retry vessel runtime --target ' + target + '.')
+      ' Remove this cache entry and retry npx vessel runtime --target ' + target + '.')
   }
 }
 

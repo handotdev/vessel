@@ -45,7 +45,6 @@ function help(command) {
       ['-p, --port <port>', 'Override PORT. Use 0 for an OS-assigned port.'],
       ['PORT', 'Set a fixed port through the environment.'],
       ['Default', 'Try 3000, then 3001, 3002 and so on until free.'],
-      ...(onDemand && command !== 'dev' ? [['Executable','Uses 3000. Set --port 0 to find a free port.']] : []),
       ['--host <address>', '127.0.0.1 or 0.0.0.0'],
       ['--engine <name>', 'blood (default) or node. Both run app code in Node.js.'],
       ...(command !== 'start' ? [
@@ -108,7 +107,7 @@ function readyMessage(dev, engine, host, port) {
     (binding ? ' (listening on ' + binding + ')' : '')
 }
 
-async function launchExecutable(engine,host,port='3000') {
+async function launchExecutable(engine,host,port) {
   // --standalone historically produced both a regular build and a file.
   // Only the new runtime setting changes what npm start launches.
   const folder='.vessel/build'
@@ -119,7 +118,7 @@ async function launchExecutable(engine,host,port='3000') {
   if (!manifest.runtime) return
   if (manifest.runtime.selected!=='standalone') throw Error('Inconsistent runtime report. Rebuild with npm run build.')
   if (engine!==undefined) throw Error('The executable owns its listener. Remove --engine or build with --runtime node.')
-  if (!/^\d+$/.test(port) || Number(port)>65535) throw Error('Use a port from 0 to 65535.')
+  if (port!==undefined && (!/^\d+$/.test(port) || Number(port)>65535)) throw Error('Use a port from 0 to 65535.')
   if (!lstatSync('dist',{throwIfNoEntry:false})?.isDirectory()) throw Error('Expected a local dist/ directory with the selected executable.')
   const { verifyExecutable }=await import('../src/standalone/executable.mjs')
   const verified=verifyExecutable(undefined,process.platform+'-'+process.arch,version,true)
@@ -128,7 +127,9 @@ async function launchExecutable(engine,host,port='3000') {
   if (typeof process.execve!=='function') throw Error('Run '+exe+' directly or use Node.js with process.execve support.')
   const address=Number(port)?' · http://'+host+':'+port:''
   await new Promise(resolve=>process.stdout.write('✦ Vessel · starting Blood + V8 · '+exe+address+'\n',resolve))
-  process.execve(exe,[exe,'--host',host,'--port',port],process.env)
+  // Let Blood select and hold the first free default port in one step.
+  // An explicit flag or PORT still requests exactly one port.
+  process.execve(exe,[exe,'--host',host,'--port',port ?? 'auto'],process.env)
   throw Error('Could not launch the standalone executable.')
 }
 
@@ -180,7 +181,7 @@ async function build(values) {
   if (values.engine !== undefined || values.host !== undefined || values.port !== undefined)
     throw Error(values.standalone
       ? 'A standalone build embeds its own server. Set --host and --port when running the executable.'
-      : 'Both HTTP listeners use the same build. Set --engine, --host or --port with vessel start.')
+      : 'Both HTTP listeners use the same build. Set --engine, --host or --port with npx vessel start.')
   const policy=values.runtime
   const pack=values.standalone||policy==='standalone'||policy==='auto'
   header(pack && policy!=='auto' ? 'Standalone build' : labels.build)
@@ -217,7 +218,7 @@ async function regularSummary({ manifest, totalMs, bundleMs, typeMs }) {
   const pages = manifest.prerendered?.length
   if (pages) out.write('  Prerendered ' + pages + ' public ' + (pages === 1 ? 'path' : 'paths'))
   if (!out.interactive) {
-    console.log(`✦ Vessel · ${count} · ${totalMs} ms\n  Bundle ${bundleMs} ms and type check ${typeMs} ms ran in parallel.\n  Ready in .vessel/build · vessel start`)
+    console.log(`✦ Vessel · ${count} · ${totalMs} ms\n  Bundle ${bundleMs} ms and type check ${typeMs} ms ran in parallel.\n  Ready in .vessel/build · npm start`)
     return
   }
   out.success('Built ' + count, totalMs)
@@ -255,7 +256,7 @@ async function main() {
   } })
   if (values.version) return console.log(version)
   if (!command || command === 'help') return help()
-  if (!Object.hasOwn(commands, command)) throw Error(`Unknown command "${command}". Run vessel --help.`)
+  if (!Object.hasOwn(commands, command)) throw Error(`Unknown command "${command}". Run npx vessel --help.`)
   if (values.help) return help(command)
   if (values.runtime!==undefined && (values.standalone || !['build','check'].includes(command) ||
       !['auto','node','standalone'].includes(values.runtime)))
@@ -309,7 +310,7 @@ async function main() {
   }
   if (command === 'runtime') {
     if (args.length || Object.keys(values).some(key => !['target','offline'].includes(key)))
-      throw Error('Use vessel runtime [--target PLATFORM] [--offline].')
+      throw Error('Use npx vessel runtime [--target PLATFORM] [--offline].')
     header(labels.runtime)
     const { runtime } = await import('../src/standalone/runtime.mjs')
     const { descriptor } = await runtime(root, values.target, { offline: values.offline })
@@ -321,16 +322,16 @@ async function main() {
   const executable=values.standalone||values.runtime==='standalone'&&command==='build'
   if ((values.standalone && command !== 'build') || (values.target !== undefined && !executable) ||
       (values.offline && !executable && !(command==='build' && values.runtime==='auto')))
-    throw Error('Use vessel build --standalone [--target PLATFORM].')
+    throw Error('Use npx vessel build --standalone [--target PLATFORM].')
   if (values['no-prerender'] && !executable) throw Error('Use npx vessel build --standalone --no-prerender.')
-  if (values['no-open'] && command !== 'dev') throw Error('Use --no-open with vessel dev.')
-  if (values.concurrency !== undefined && command !== 'export') throw Error('Use --concurrency with vessel export.')
-  if (values.debug && command !== 'dev') throw Error('Use --debug only with vessel dev.')
+  if (values['no-open'] && command !== 'dev') throw Error('Use --no-open with npx vessel dev.')
+  if (values.concurrency !== undefined && command !== 'export') throw Error('Use --concurrency with npx vessel export.')
+  if (values.debug && command !== 'dev') throw Error('Use --debug only with npx vessel dev.')
   if (command === 'explain') {
-    if (args.length !== 1) throw Error('Provide a path. For example, vessel explain /records/blue-hour')
+    if (args.length !== 1) throw Error('Provide a path. For example, npx vessel explain /records/blue-hour')
     return inspect(args[0], values.json)
   }
-  if (args.length || values.json) throw Error(`Unexpected argument for vessel ${command}. Run vessel --help.`)
+  if (args.length || values.json) throw Error(`Unexpected argument for vessel ${command}. Run npx vessel --help.`)
   process.env.NODE_ENV = command === 'dev' ? 'development' : 'production'
   if (command === 'build') return build(values)
   if (command === 'export') {

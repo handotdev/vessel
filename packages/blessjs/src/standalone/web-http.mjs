@@ -15,9 +15,6 @@ function valueOf(input) {
   while (end > start && (value[end-1] === ' ' || value[end-1] === '\t')) end--
   return value.slice(start,end)
 }
-// The renderer owns these new input headers. Public Request/Response
-// constructors still take defensive copies from application code.
-export const transportHeaders = Symbol('transportHeaders')
 export class Headers {
   static empty(headers) { return headers.#values.size === 0 }
   #values = new Map()
@@ -32,7 +29,10 @@ export class Headers {
       this.append(pair[0], pair[1])
     }
   }
-  get(name) { return this.#values.get(nameOf(name))?.join(', ') ?? null }
+  get(name) {
+    const values = this.#values.get(nameOf(name))
+    return !values ? null : values.length === 1 ? values[0] : values.join(', ')
+  }
   getSetCookie() { return [...(this.#values.get('set-cookie') ?? [])] }
   has(name) { return this.#values.has(nameOf(name)) }
   append(name, value) {
@@ -136,14 +136,41 @@ const method = value => {
   return token.toUpperCase()
 }
 
+// The HTTP transport has already checked that target is an absolute path.
+// Reuse only the last canonical origin. Every other byte of the request
+// still belongs to this request. The general parser handles dot segments,
+// unusual characters, backslashes, escapes needing normalization and Unicode.
+let previousOrigin, normalizedOrigin
+function requestHref(origin, target) {
+  if (!target.startsWith('/') || /[^A-Za-z0-9_~%!?&$()*+,=:@\/;-]|%2e/i.test(target))
+    return new URL(origin + target).href
+  if (origin !== previousOrigin) {
+    const value = new URL(origin).origin
+    if (origin.length > 300) return value + target
+    previousOrigin = origin
+    normalizedOrigin = value
+  }
+  return normalizedOrigin + target
+}
+
+// A module-private marker lets the trusted transport transfer ownership
+// of fresh headers and a canonical URL. No option on the public constructor
+// can select that path, including a proxy which answers symbol lookups.
+const transport = Symbol('transport')
+
+export function requestFromTransport(origin, target, init) {
+  return new Request(requestHref(origin, target), init, transport)
+}
+
 export class Request extends Body {
-  constructor(input, init = {}) {
+  constructor(input, init = {}, source) {
     const prior = input instanceof Request ? input : null
     const body = init.body ?? prior?._copy()
-    super(init.headers ?? prior?.headers, body, init[transportHeaders])
+    const received = source === transport
+    super(init.headers ?? prior?.headers, body, received)
     this.method = method(init.method ?? prior?.method ?? 'GET')
     if ((this.method === 'GET' || this.method === 'HEAD') && body != null) throw new TypeError('Invalid request body.')
-    this.url = prior?.url ?? new URL(input).href
+    this.url = prior?.url ?? (received ? input : new URL(input).href)
     this.signal = init.signal ?? prior?.signal ?? new AbortSignal()
     if (!(this.signal instanceof AbortSignal)) throw new TypeError('Expected an AbortSignal.')
   }

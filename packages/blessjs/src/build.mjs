@@ -142,7 +142,7 @@ function assemble(root, dir, manifest, dev, policies, browser, node, memory, pri
   // Keep client modules in mixed apps for incoming Link navigations. In a
   // wholly static site no browser can initiate one, so don't compress, ship
   // or serve the bootstrap, any generated modules, or the navigation index.
-  const html = new Set(), islands = new Map(), plain = new Set()
+  const html = new Set(), islands = new Map(), plain = new Set(), groups = new Map()
   const sdk = relative(root,join(source,'index.mjs'))
   if (!dev) {
     const verify = contentVerifier(browser.inputs,prepared.sources)
@@ -150,14 +150,23 @@ function assemble(root, dir, manifest, dev, policies, browser, node, memory, pri
   }
   const verifyWidgets = !dev && widgetVerifier(browser.inputs,prepared.sources,sdk)
   if (!dev) for (const route of manifest.routes) {
-    if (route.kind !== 'page' || !route.layouts.every(file=>plain.has(file))) continue
+    if (route.kind !== 'page') continue
     const policy = policies.get(route.file)
     if (policy?.stream) continue
-    if (plain.has(route.file)) html.add(route.file)
-    else if (!route.special && verifyWidgets(route.file,policy?.widgets)) {
-      const entry = clientGraph.entries.get('vessel-widget:' + route.id)
-      if (entry) islands.set(route.file,entry)
+    const simple = route.layouts.every(file=>plain.has(file))
+    if (simple && plain.has(route.file)) {
+      html.add(route.file)
+      continue
     }
+    if (route.special) continue
+    const group = !simple && prepared.groups.get(route.file)?.find(({owners})=>
+      [...route.layouts,route.file].every(file=>plain.has(file) !== owners.some(item=>item.file===file)))
+    if (group) {
+      if (!group.owners.every(({file,plan})=>verifyWidgets(file,plan))) continue
+      groups.set(route.file,group)
+    } else if (!simple || !verifyWidgets(route.file,policy?.widgets)) continue
+    const entry = clientGraph.entries.get('vessel-widget:' + (group ? group.id : route.id))
+    if (entry) islands.set(route.file,entry)
   }
   const needsClient = dev || manifest.routes.some(route => route.kind === 'page' && !html.has(route.file) && !islands.has(route.file))
   let outputs = Object.keys(browser.outputs)
@@ -209,10 +218,20 @@ function assemble(root, dir, manifest, dev, policies, browser, node, memory, pri
     if (route.special && policy.action) throw new Error(`${route.file} cannot handle form submissions. Move action() to a page.`)
     if (route.special && policy.stream) throw new Error(`${route.file} cannot stream an error page. Move stream to a page.tsx file.`)
     if (policy.stream) route.stream = true
-    if (!dev && policy.omitRequest && !policy.stream && !policy.seconds) route.omitRequest = true
+    if (!dev && !policy.stream && !policy.seconds) {
+      if (policy.omitRequest) route.omitRequest = true
+      if (policy.omitHeaders) route.omitHeaders = true
+      if (policy.requestMetadata) route.requestMetadata = true
+    }
     if (!dev && policy.prerender && !route.special) route.prerender = true
     route.seconds = policy.seconds ?? null
     const island = islands.get(route.file)
+    if (policy.direct && policy.fixedPage && !route.layouts.length && html.has(route.file))
+      route.direct = true
+    if (policy.lists && (island || html.has(route.file))) {
+      route.lists = true
+      if (policy.direct && policy.fixedPage && policy.listPlan) route.listPlan = policy.listPlan
+    }
     const all = html.has(route.file) ? [] : clientGraph.closure(island ? [island] : [boot, ...entries]).filter(js)
     const used = new Set(clientGraph.inputs(files, true))
     route.serverOnly = route.serverOnly.filter(path => !used.has(path)).sort()
@@ -221,15 +240,21 @@ function assemble(root, dir, manifest, dev, policies, browser, node, memory, pri
     if (policy.action) route.browser.action = true
     if (policy.multipart) route.browser.multipart = true
     if (island) {
-      route.widgets = policy.widgets.order
+      const group = groups.get(route.file)
+      if (group) route.widgetLayers = group.owners.map(item=>item.index)
+      route.widgets = group ? group.order : policy.widgets.order
       route.browser.islands = route.widgets.length
     }
     route.js = all.map(url)
     if (!dev) route.delivery = delivery(route,policies,plain)
     route.contributors = all.length ? contributors(all, files) : []
-    if (island) for (const item of route.contributors) if (item.file === 'vessel-widget:' + route.id) {
-      item.file = route.file
-      item.chain = [route.file]
+    if (island) for (const item of route.contributors) {
+      const group = groups.get(route.file)
+      const owner = group?.owners.find(o=>item.file === 'vessel-part:' + hash(o.file))
+      if (owner || item.file === 'vessel-widget:' + (group?.id ?? route.id)) {
+        item.file = owner?.file ?? (group?.owners.length === 1 ? group.owners[0].file : route.file)
+        item.chain = [item.file]
+      }
     }
     return route
   })

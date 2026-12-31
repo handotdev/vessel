@@ -1,21 +1,38 @@
-import { cloneElement, isValidElement } from 'react'
+import { cloneElement, createElement, isValidElement } from 'react'
 import { serialize } from './serialize.mjs'
-import { wrapLayouts } from './tree.mjs'
+import { pageElement, wrapLayouts } from './tree.mjs'
 
 // Only the compiler-proven, hook-free JSX shell is evaluated here. Each
 // interactive component is rendered by React as the root of its own tree.
 // The host remains an ordinary element from the original JSX. Its inner
 // HTML comes exclusively from React's server renderer.
-export function renderWidgets(components, data, actionData, count, render) {
+export function renderWidgets(components, data, actionData, count, render, layers, lists, prepared) {
   const page = components.at(-1)
-  const shell = page.default(page.action ? {data,actionData,pending:false} : {data})
+  const props = page.action ? {data,actionData,pending:false} : {data}
   const islands = []
-  function visit(item) {
-    if (islands.length === count) return item
+  function shell() {
+    const view = visit(page.default(props))
+    return lists ? lists(view) : view
+  }
+  // Only call components whose JSX shells were proved by the compiler.
+  // A distinct placeholder preserves the layout's children position even
+  // if its only child is itself a React component.
+  function layer(index) {
+    const component = components[index].default
+    const last = index === components.length - 1
+    if (!layers.includes(index))
+      return last ? prepared ?? pageElement(component,props,lists) : createElement(component,null,layer(index+1))
+    if (last) return shell()
+    const slot = { next:index+1 }
+    return visit(component({children:slot}),slot)
+  }
+  function visit(item, slot) {
+    if (slot && item === slot) return layer(slot.next)
+    if (!slot && islands.length === count) return item
     if (Array.isArray(item)) {
       let copy
-      for (let i = 0; i < item.length && islands.length < count; i++) {
-        const value = visit(item[i])
+      for (let i = 0; i < item.length && (slot || islands.length < count); i++) {
+        const value = visit(item[i],slot)
         if (item[i] !== value) (copy ??= item.slice())[i] = value
       }
       return copy ?? item
@@ -33,12 +50,12 @@ export function renderWidgets(components, data, actionData, count, render) {
         'data-vessel-root':String(index), children:undefined, dangerouslySetInnerHTML:{__html}
       })
     }
-    const children = visit(child)
+    const children = visit(child,slot)
     if (child === children) return item
     // These are fixed JSX siblings. Keep React's static-children key checks.
     return Array.isArray(children) ? cloneElement(item,null,...children) : cloneElement(item,null,children)
   }
-  const view = visit(shell)
+  const view = layers ? layer(0) : shell()
   if (islands.length !== count) throw new Error('The page no longer matches its compiled interactive components. Rebuild it.')
-  return { markup:render(wrapLayouts(components,view)), state:serialize({islands}) }
+  return { markup:render(wrapLayouts(layers ? [] : components,view)), state:serialize({islands}) }
 }

@@ -4,6 +4,7 @@ import { isBuiltin } from 'node:module'
 import { transform as transformCSS } from 'lightningcss'
 import { checkBrowserGlobals, loadTraversal, parsePage, splitPage } from './split.mjs'
 import { possibleWidget, staticView } from './static-view.mjs'
+import { listPlan } from './list-plan.mjs'
 import { viewReason } from './delivery.mjs'
 import { contentPlan, widgetPlan } from './widget-plan.mjs'
 import { hash } from './routes.mjs'
@@ -68,7 +69,9 @@ function analyzePage(original, file, dev, views) {
   const action = split.exports.includes('action')
   const multipart = split.exports.includes('multipart')
   const stream = split.exports.includes('stream')
-  const server = { loader, action, multipart, stream, seconds:split.seconds, prerender:split.prerender, omitRequest:split.omitRequest }
+  const server = { loader, action, multipart, stream, seconds:split.seconds, prerender:split.prerender,
+    fixedPage:!split.mutablePage && !ast.comments?.some(node=>/@jsx/i.test(node.value)) && !/eval|\\u/.test(original),
+    omitRequest:split.omitRequest, omitHeaders:split.omitHeaders, requestMetadata:split.requestMetadata }
   const policy = { ...server, html:false }
   if (stream) return { contents:split.code, policy }
   if (!dev) {
@@ -81,15 +84,102 @@ function analyzePage(original, file, dev, views) {
       return { contents:split.code, policy:{ ...prior, ...server } }
     const client = split.code === original ? ast : parsePage(split.code, file)
     policy.html = staticView(client, false, policy)
+    const shell = policy.html
+    if (shell && loader && !action) policy.direct = true
     if (!policy.html && /<[A-Z]/.test(split.code)) {
       policy.content = contentPlan(client,policy)
       if (policy.content?.imports.size === 0) policy.html = true
       else policy.widgets = widgetPlan(client,split.code,policy)
     }
+    // The syntax check is a cost hint only. Require a proven page shell
+    // and a verified server-only or island delivery graph before using it.
+    if ((shell || policy.widgets) && loader && !action && /\.map\s*\(/.test(split.code)) policy.lists = true
+    if (policy.lists && shell) policy.listPlan = listPlan(client,split.code)
     if (!policy.html && !policy.widgets) policy.reason = viewReason(client)
     views?.set(split.code,policy)
   }
   return { contents:split.code, policy, ast:dev && original === split.code ? ast : undefined }
+}
+
+function widgetEntry(root,runtime,file,plan) {
+  return {
+    contents:`import { hydrate as __vesselHydrate } from ${JSON.stringify(runtime)};\n${plan.body}\n;__vesselHydrate([${plan.order.join(',')}]);`,
+    loader:'tsx', resolveDir:dirname(resolve(root,file))
+  }
+}
+
+// Keep each component in its original module scope and import directory.
+// Pages sharing only layout controls use the very same entry and chunks.
+function layoutEntries(root,routes,runtime,pages,entries,deferred) {
+  const layouts = new Map(), parts = new Map(), groups = new Map()
+  function group(owners) {
+    const id = 'g'+hash(owners.map(owner=>owner.file).join('\0'))
+    const imports = [], before = [], after = []
+    for (const [i,{file,plan}] of owners.entries()) {
+      const part = hash(file)
+      if (owners.length > 1 && !parts.has(part)) parts.set(part,{
+        contents:plan.body+'\n;export default ['+plan.order.join(',')+'];',
+        loader:'tsx', resolveDir:dirname(resolve(root,file))
+      })
+      imports.push('import c'+i+' from "vessel-part:'+part+'";')
+      const slot = plan.slot ?? plan.order.length
+      const controls = plan.order.map((name,j)=>({name,ref:'c'+i+'['+j+']'}))
+      before.push(...controls.slice(0,slot))
+      after.unshift(...controls.slice(slot))
+    }
+    const all = [...before,...after]
+    if (!entries.has(id)) entries.set(id,owners.length === 1
+      ? widgetEntry(root,runtime,owners[0].file,owners[0].plan)
+      : {
+          contents:'import {hydrate} from '+JSON.stringify(runtime)+';\n'+imports.join('\n')+
+            '\nhydrate(['+all.map(item=>item.ref).join(',')+']);',
+          loader:'js', resolveDir:root
+        })
+    return {id,owners,order:all.map(item=>item.name)}
+  }
+  for (const route of routes) {
+    if (route.kind !== 'page' || route.special || !route.layouts.length) continue
+    const page = pages.get(route.file)?.policy
+    if (page?.stream) continue
+    const candidates = []
+    for (const [index,file] of route.layouts.entries()) {
+      if (!layouts.has(file)) {
+        const code = readFileSync(resolve(root,file),'utf8')
+        deferred.set(file,code)
+        let layout
+        if (possibleWidget(code)) {
+          try {
+            const ast = parsePage(code,file)
+            const content = contentPlan(ast,{},true)
+            const widgets = content?.imports.size === 0 ? undefined : widgetPlan(ast,code,{},true)
+            layout = { html:false, content, widgets, reason:viewReason(ast,true) }
+          } catch (error) {
+            // Let the regular loader report the original source location.
+            if (error.code !== 'BABEL_PARSER_SYNTAX_ERROR') throw error
+          }
+        }
+        layouts.set(file,layout)
+      }
+      const policy = layouts.get(file)
+      if (policy?.widgets) candidates.push({index,file,plan:policy.widgets,maybeStatic:!!policy.content})
+    }
+    if (!candidates.length) continue
+    if (candidates.some(owner=>!owner.maybeStatic)) entries.delete(route.id)
+    if (page?.widgets) candidates.push({index:route.layouts.length,file:route.file,plan:page.widgets,maybeStatic:!!page.content})
+    // A relative component import can still prove to be plain HTML after
+    // esbuild resolves it. Never send that component's props to the browser.
+    // Bound speculative entries for deep trees. An unmatched combination
+    // takes the usual full React path.
+    const variants = [candidates]
+    for (const owner of candidates) if (owner.maybeStatic && variants.length < 8) {
+      for (const variant of variants.slice()) {
+        const subset = variant.filter(item=>item!==owner)
+        if (subset.length && subset[0].file!==route.file) variants.push(subset)
+      }
+    }
+    groups.set(route.file,variants.map(group))
+  }
+  return { parts,groups,layouts }
 }
 
 // esbuild requires all entry points up front. Reuse the split code in
@@ -123,12 +213,10 @@ export function preparePages(root, routes, runtime) {
     streams ||= result.policy.stream
     const widgets = result.policy.widgets
     if (!widgets || route.special) continue
-    entries.set(route.id, {
-      contents:`import { hydrate as __vesselHydrate } from ${JSON.stringify(runtime)};\n${widgets.body}\n;__vesselHydrate([${widgets.order.join(',')}]);`,
-      loader:'tsx', resolveDir:dirname(resolve(root,file))
-    })
+    entries.set(route.id,widgetEntry(root,runtime,file,widgets))
   }
-  return { pages, forms, streams, uploads, entries, sources, deferred, views }
+  const layouts = layoutEntries(root,routes,runtime,pages,entries,deferred)
+  return { pages, forms, streams, uploads, entries, sources, deferred, views, ...layouts }
 }
 
 export function clientBoundary(root, pageFiles, dev, policies, history, layoutFiles, prepared, transformed) {
@@ -166,6 +254,13 @@ export function clientBoundary(root, pageFiles, dev, policies, history, layoutFi
         if (args.kind === 'entry-point' && prepared.entries.has(id)) return {namespace:'vessel-widget',path:id}
       })
       build.onLoad({namespace:'vessel-widget',filter:/.*/}, ({path}) => prepared.entries.get(path))
+      if (prepared.parts.size) {
+        build.onResolve({namespace:'vessel-widget', filter:/^vessel-part:/}, ({path}) => {
+          const id = path.slice('vessel-part:'.length)
+          if (prepared.parts.has(id)) return {namespace:'vessel-part',path:id}
+        })
+        build.onLoad({namespace:'vessel-part',filter:/.*/}, ({path}) => prepared.parts.get(path))
+      }
     }
     build.onResolve({ filter: /.*/ }, async args => {
       if (args.pluginData?.blessResolving || !args.importer || args.namespace !== 'file') return
@@ -216,6 +311,8 @@ export function clientBoundary(root, pageFiles, dev, policies, history, layoutFi
           contents = page.contents
           ast = page.ast
           policy = page.policy
+        } else if (prepared?.layouts.get(file)) {
+          policy = prepared.layouts.get(file)
         } else if (!dev && layoutFiles.has(file)) {
           ast = parsePage(original,file)
           const html = staticView(ast,true)

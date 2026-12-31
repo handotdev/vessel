@@ -8,13 +8,13 @@ import { sourceFile } from '../../standalone/vessel/product.mjs'
 // adapting the public product name. Keep the original native ABI and assets.
 export const frameworkFiles = [
   'delivery.mjs', 'widget-plan.mjs', 'widget-server.mjs', 'widget-client.mjs',
-  'action.mjs', 'form-page.mjs', 'multipart.mjs', 'tree.mjs', 'static-view.mjs', 'stream-page.mjs',
+  'action.mjs', 'form-page.mjs', 'multipart.mjs', 'tree.mjs', 'list-view.mjs', 'list-shape.mjs', 'list-plan.mjs', 'static-view.mjs', 'stream-page.mjs',
   'assets.mjs', 'build.mjs', 'cache.mjs', 'client.mjs', 'compile-plugins.mjs',
   'dev.mjs', 'dev-entry.mjs', 'dev-browser-issue.mjs', 'dev-diagnostics.mjs', 'dev-issues.mjs',
   'dev-outputs.mjs', 'dev-overlay.mjs', 'dev-overlay-styles.mjs', 'explain.mjs',
   'document.mjs', 'export.mjs', 'footprint.mjs', 'index.d.ts', 'index.mjs', 'origin.mjs', 'responses.mjs', 'server-limits.mjs',
   'renderer.mjs', 'server-node.mjs', 'server.d.ts', 'shutdown.mjs',
-  'serialize.mjs', 'standalone/bundle.mjs', 'standalone/diagnostics.mjs', 'standalone/inspect.mjs', 'standalone/manifest.mjs', 'standalone/renderer.mjs', 'standalone/shared-cache.mjs',
+  'serialize.mjs', 'standalone/bundle.mjs', 'standalone/diagnostics.mjs', 'standalone/inspect.mjs', 'standalone/manifest.mjs', 'standalone/renderer.mjs', 'standalone/shared-cache.mjs', 'standalone/web-http.mjs',
   'manifest.mjs', 'match.mjs', 'redirects.mjs', 'routes.mjs', 'routing-config.mjs', 'runtime.mjs', 'serve.mjs', 'split.mjs', 'trace.mjs'
 ]
 
@@ -55,7 +55,10 @@ export function stageFramework(sdk) {
       const release = readFileSync(dest, 'utf8')
       if (!entry.test(code) || !entry.test(release)) throw Error('Review the standalone entry point.')
       if (!hint.test(code) || !hint.test(release)) throw Error('Review the standalone build hint.')
-      const fallback = code.match(hint)[0].replaceAll('bless ', 'vessel ')
+      // The package CLI can override an executable pin for a Node build.
+      const fallback = code.match(hint)[0].replace('bless build and bless start',
+        'npx vessel build --runtime node and npm start')
+      if (fallback !== release.match(hint)[0]) throw Error('Review the packaged Node recovery command.')
       const bootstrap = code.match(entry)[0]
       const define = `'process.env.NODE_ENV':'"production"'`
       if (!release.includes(define)) throw Error('Review standalone build mode defines.')

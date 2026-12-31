@@ -19,8 +19,8 @@ const entry = 'bless-bootstrap.mjs'
 // but only evaluate an application's modules once a request selects them.
 function bootstrap(root, manifest) {
   const {id, index, boot, routing} = manifest
-  const routes = manifest.routes.map(({id,kind,pattern,loader,seconds,js,browser,special})=>
-    ({id,kind,pattern,loader,seconds,js,browser,special}))
+  const routes = manifest.routes.map(({id,kind,pattern,loader,omitHeaders,seconds,js,browser,special,widgetLayers,lists,direct,listPlan})=>
+    ({id,kind,pattern,loader,omitHeaders,seconds,js,browser,special,widgetLayers,lists,direct,listPlan}))
   const modules = manifest.routes.map(route => {
     const imports = [...route.layouts,route.file].map(file => `import(${JSON.stringify(join(root,file))})`)
     return `${JSON.stringify(route.id)}: () => Promise.all([${imports.join(',')}])`
@@ -30,6 +30,9 @@ function bootstrap(root, manifest) {
   const features = []
   if (routing) features.push(['resolveRedirect','redirects.mjs'])
   if (routes.some(route=>route.browser?.action)) features.push(['runAction','action.mjs'])
+  if (routes.some(route=>route.lists)) features.push(['compactLists','list-view.mjs'])
+  if (routes.some(route=>route.direct)) features.push(['renderDocumentBody','list-view.mjs'])
+  if (routes.some(route=>route.listPlan)) features.push(['renderListPlan','list-view.mjs'])
   if (routes.some(route=>route.browser?.islands)) features.push(['renderWidgets','widget-server.mjs'])
   return [
     `import ${JSON.stringify(join(here,'globals.mjs'))}`,

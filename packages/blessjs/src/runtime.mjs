@@ -8,7 +8,8 @@ import { DataCache, publicRead } from './cache.mjs'
 import { prerenderFiles } from './manifest.mjs'
 import { runAction } from './action.mjs'
 import { multipartFields } from './multipart.mjs'
-import { pageTree } from './tree.mjs'
+import { pageTree, wrapLayouts } from './tree.mjs'
+import { compactLists, renderDocumentBody, renderListPlan } from './list-view.mjs'
 import { renderWidgets } from './widget-server.mjs'
 import { pathname, parameters, serverRouter } from './match.mjs'
 import { staticStore, serveStatic } from './assets.mjs'
@@ -47,8 +48,13 @@ function toRequest(req, signal, configured, route, body) {
   try {
     // A live read owns its Web Request immediately. Fill its headers once
     // instead of building and then copying a second collection.
-    const live = !route.seconds && (req.method === 'GET' || req.method === 'HEAD')
-      ? new Request(url, { method: req.method, signal }) : undefined
+    let live
+    if (!route.seconds && (req.method === 'GET' || req.method === 'HEAD')) {
+      // Only a fresh loader with a closed set of request reads can omit
+      // the link. The server still enforces the same abort and timeout.
+      const metadata = pageRead && !route.stream && route.requestMetadata === true
+      live = new Request(url, metadata ? { method:req.method } : { method:req.method, signal })
+    }
     const headers = live?.headers ?? new Headers()
     for (const key of Object.keys(req.headers)) {
       if (skipped.has(key) || transportOnly(key) || (configured && key === 'host')) continue
@@ -507,12 +513,14 @@ async function handle(req, res, current, engine, signal, changes, observation, d
       return json(req, res, status, documentFallback(submission?.actionData))
     }
     const nonce = route.stream && !route.seconds && !wantsJSON ? randomBytes(18).toString('base64') : undefined
+    const needsSnapshot = wantsJSON || !!(route.js?.length && !route.browser?.islands)
     let dataJSON = 'null', ownData, entry, deferred
     if (route.loader) {
       phase = 'load()'
       const before = phaseStart = performance.now()
       const load = async (workSignal, shared) => {
-        const headers = submission?.headers ?? new Headers()
+        // Action headers, streams and shared cache entries keep their full contract.
+        const headers = freshRead && route.omitHeaders === true ? undefined : submission?.headers ?? new Headers()
         const loaderRequest = shared ? new Request(request.url, { signal: workSignal }) :
           route.seconds && !submission ? new Request(request.url, request) : request
         const context = { params, request: loaderRequest, headers }
@@ -528,7 +536,7 @@ async function handle(req, res, current, engine, signal, changes, observation, d
           }
         }
         // A coalesced read must give every observer its own object graph.
-        const encoded = encodeLoader(data, !shared && !wantsJSON, isProxy)
+        const encoded = encodeLoader(data, !shared && !wantsJSON, isProxy, needsSnapshot || !!route.stream)
         ownData = encoded.data
         return { json:encoded.json, headers }
       }
@@ -545,7 +553,7 @@ async function handle(req, res, current, engine, signal, changes, observation, d
     // Browser history may remember scroll. A shared proxy must never remember
     // arbitrary page snapshots. Even an opted-in policy stores loader data only.
     res.setHeader('Cache-Control', 'private, no-store')
-    let dataBytes = route.loader ? entry?.bytes ?? Buffer.byteLength(dataJSON) : 0
+    let dataBytes = route.loader && (needsSnapshot || route.stream) ? entry?.bytes ?? Buffer.byteLength(dataJSON) : 0
     const feedback = submission?.feedback
     // Only immutable build metadata and asset tags are reusable. In dev
     // the edit id can change independently of the current route.
@@ -560,7 +568,7 @@ async function handle(req, res, current, engine, signal, changes, observation, d
       const json = await deferred.ready
       dataBytes = Buffer.byteLength(json)
       return template.prefix + json + suffix
-    } : (wantsJSON || (route.js.length && !route.browser.islands)) && template.prefix + dataJSON + suffix
+    } : needsSnapshot && template.prefix + dataJSON + suffix
     let text = snapshot
     if (!wantsJSON) {
       phase = 'render'
@@ -583,8 +591,14 @@ async function handle(req, res, current, engine, signal, changes, observation, d
           app.log.complete(traced, { bodyBytes, decodedBytes:bodyBytes, encoding:'identity', dataBytes, streamed:true })
         return
       }
-      const view = route.browser.islands && renderWidgets(components,data,actionData,route.browser.islands,renderToString)
-      const markup = view ? view.markup : renderToString(pageTree(components,data,actionData))
+      const lists = route.lists && compactLists
+      const prepared = route.listPlan && renderListPlan(route.listPlan,data)
+      const view = route.browser.islands && renderWidgets(components,data,actionData,route.browser.islands,renderToString,route.widgetLayers,lists,prepared)
+      const markup = view ? view.markup : prepared ? renderToString(wrapLayouts(components,prepared))
+        : route.direct && components.length === 1
+        ? renderDocumentBody(components,data,renderToString)
+        : renderToString(pageTree(components,data,actionData,lists))
+      if (view) dataBytes = Buffer.byteLength(view.state)
       text = template.document(markup, view ? view.state : snapshot)
       renderMs = performance.now() - before
     }

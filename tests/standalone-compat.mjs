@@ -63,7 +63,7 @@ try {
     const message=failure()
     assert.match(message,/app\/audit\/route\.ts → lib\/audit\.server\.ts/)
     assert.match(message,reason)
-    assert.match(message,/vessel build and vessel start/)
+    assert.match(message,/npx vessel build --runtime node and npm start/)
   }
   put(library,'export function value() {return "ok"}')
   const guide=text(join(app,'node_modules/vessel-react/README.md'))

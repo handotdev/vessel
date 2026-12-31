@@ -9,10 +9,10 @@ import { pathname, parameters } from '../match.mjs'
 import { externalPageRedirect } from '../redirects.mjs'
 import { requestOrigin, transportOnly, validAuthority } from '../origin.mjs'
 import { encodeLoader } from '../serialize.mjs'
-import { pageTree } from '../tree.mjs'
+import { pageTree, wrapLayouts } from '../tree.mjs'
 import { native } from './web-base.mjs'
 import { databaseFailure } from './db-errors.mjs'
-import { responsePayload, transportHeaders } from './web-http.mjs'
+import { requestFromTransport, responsePayload } from './web-http.mjs'
 
 const httpMethods = ['GET','POST','PUT','PATCH','DELETE','HEAD','OPTIONS']
 const skip = new Set(['connection','keep-alive','transfer-encoding','content-length','upgrade','te','trailer',
@@ -46,23 +46,7 @@ function filter(headers, incoming) {
   return pairs
 }
 
-// The HTTP transport has already checked that target is an absolute path.
-// Reuse only the last canonical origin. Every other byte of the request
-// still belongs to this request. The general parser handles dot segments,
-// unusual characters, backslashes, escapes needing normalization and Unicode.
-let previousOrigin, normalizedOrigin, validatedHost
-function requestHref(origin, target) {
-  if (!target.startsWith('/') || /[^A-Za-z0-9_~%!?&$()*+,=:@\/;-]|%2e/i.test(target))
-    return new URL(origin + target).href
-  if (origin !== previousOrigin) {
-    const value = new URL(origin).origin
-    if (origin.length > 300) return value + target
-    previousOrigin = origin
-    normalizedOrigin = value
-  }
-  return normalizedOrigin + target
-}
-
+let validatedHost
 function incoming(call, target, pairs, body, configured) {
   const headers = new Headers(filter(pairs, call))
   const host = headers.get('host') ?? 'localhost'
@@ -78,8 +62,8 @@ function incoming(call, target, pairs, body, configured) {
   // credential check here. The loader cache has its own eligibility check.
   if (call.api) call.private = hasCredentials(headers)
   call.navigation = ['application/vnd.vessel+json','application/vnd.bless+json'].includes(headers.get('accept'))
-  return new Request(requestHref(origin ?? 'http://' + host, target), {
-    [transportHeaders]:true, headers, method:call.method, signal:call.controller.signal,
+  return requestFromTransport(origin ?? 'http://' + host, target, {
+    headers, method:call.method, signal:call.controller.signal,
     body:call.method === 'HEAD' || call.method === 'GET' || !body?.length ? null : body
   })
 }
@@ -229,7 +213,7 @@ class Call {
   }
 }
 
-export function install(manifest, modules, {runAction,renderWidgets,resolveRedirect} = {}) {
+export function install(manifest, modules, {runAction,renderWidgets,resolveRedirect,compactLists,renderDocumentBody,renderListPlan} = {}) {
   let origin
   try { origin = requestOrigin(native.env('VESSEL_ORIGIN') ?? native.env('BLESS_ORIGIN')) }
   catch (error) { native.log(error.message); throw error }
@@ -344,11 +328,13 @@ export function install(manifest, modules, {runAction,renderWidgets,resolveRedir
     }
     if (call.navigation && needsDocument(manifest, call.build, request.headers.get('sec-fetch-dest')))
       return call.send(submission?.feedback ? 422 : 200, JSON.stringify(documentFallback(submission?.actionData)), headers, json)
+    const needsSnapshot = call.navigation || !!(route.js.length && !route.browser.islands)
     if (route.loader) {
       const before = native.now()
       call.phase = 'load'
       const read = async (workSignal, shared) => {
-        const headers = submission?.headers ?? new Headers()
+        const headers = !submission && !route.seconds && route.omitHeaders === true
+          ? undefined : submission?.headers ?? new Headers()
         const loaderRequest = shared ? new Request(request, {method:'GET', headers:[], signal:workSignal}) : request
         native.executing?.(call.id)
         const context = {params, request:loaderRequest, headers}
@@ -357,7 +343,7 @@ export function install(manifest, modules, {runAction,renderWidgets,resolveRedir
         native.executing?.(call.id)
         call.phase = 'serialization'
         // A coalesced read must give every observer its own object graph.
-        const encoded = encodeLoader(data, !shared && !call.navigation)
+        const encoded = encodeLoader(data, !shared && !call.navigation, undefined, needsSnapshot)
         ownData = encoded.data
         return { json:encoded.json, headers }
       }
@@ -375,15 +361,20 @@ export function install(manifest, modules, {runAction,renderWidgets,resolveRedir
     const template = templateFor(route)
     const feedback = submission?.feedback
     const status = feedback ? 422 : 200
-    const snapshot = (call.navigation || (route.js.length && !route.browser.islands)) &&
+    const snapshot = needsSnapshot &&
       template.prefix + dataJSON + (feedback ? ',"actionData":' + feedback + '}' : '}')
     if (call.navigation) return call.send(status, snapshot, headers, json)
     const before = native.now()
     call.phase = 'render'
     native.executing?.(call.id)
     const data = ownData === undefined ? JSON.parse(dataJSON) : ownData, actionData = submission?.actionData
-    const view = route.browser.islands && renderWidgets(components,data,actionData,route.browser.islands,renderToString)
-    const markup = view ? view.markup : renderToString(pageTree(components,data,actionData))
+    const lists = route.lists && compactLists
+    const prepared = route.listPlan && renderListPlan(route.listPlan,data)
+    const view = route.browser.islands && renderWidgets(components,data,actionData,route.browser.islands,renderToString,route.widgetLayers,lists,prepared)
+    const markup = view ? view.markup : prepared ? renderToString(wrapLayouts(components,prepared))
+      : route.direct && components.length === 1
+      ? renderDocumentBody(components,data,renderToString)
+      : renderToString(pageTree(components,data,actionData,lists))
     const output = template.document(markup, view ? view.state : snapshot)
     call.time('render', before)
     call.send(status, output, headers, html)
