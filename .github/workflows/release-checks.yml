@@ -51,6 +51,12 @@ jobs:
       - run: npm ci --ignore-scripts --include=dev --include=optional
       - run: npm run --if-present prime:npm
       - run: npm test
+      - name: Compare the public changelog with npm
+        run: |
+          if ! node tools/docs-releases.mjs; then
+            echo "::warning file=examples/docs/lib/release-notes.ts::Could not verify the changelog against npm. Check the registry and release notes before the next release."
+            echo 'Check the public changelog with `node tools/docs-releases.mjs`. See CONTRIBUTING.md for the refresh steps.' >> "$GITHUB_STEP_SUMMARY"
+          fi
       - run: npm run check:production
       # Use the same read-only version selection and dry runs as the release.
       # Local packing alone uses a preview version unrelated to the registry.
