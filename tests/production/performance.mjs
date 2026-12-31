@@ -6,6 +6,7 @@ import { lstatSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { digest, json } from '../support.mjs'
+import { verifyPostgresApps } from './postgres/rebuild.mjs'
 
 const modes=['default','standalone','standaloneLive']
 const prefix=(name,keys)=>keys.map(k=>name+'/'+k)
@@ -33,7 +34,17 @@ export function decisions({proof,rollout,mixed,live,storefront,postgres,retentio
       assert.equal(forms.pins[key],value,'Changed form input '+key)
     }
   }
-  assert.deepEqual(postgres.pins,retention.pins)
+  // The retention build adds a sampling timer. Only the SDK, version
+  // and source revision are shared. Verify each actual build separately.
+  for(const key of ['previous','candidate']){
+    const {build:timed,...a}=postgres.pins[key]
+    const {build:sampled,...b}=retention.pins[key]
+    assert.match(timed,/^[a-f0-9]{16}$/)
+    assert.match(sampled,/^[a-f0-9]{16}$/)
+    assert.notEqual(timed,sampled,'Missing PostgreSQL retention instrumentation for '+key)
+    assert.deepEqual(a,b)
+  }
+  assert.equal(retention.pins.revision,commit)
   assert.deepEqual(postgres.machine,retention.machine)
   assert.equal(postgres.machine.commit,commit)
   assert.equal(postgres.pins.revision,commit)
@@ -78,7 +89,7 @@ export function verifyExit(cwd,args,env,expected,log='inherit'){
   assert.equal(result.status,expected,'Unexpected exit for '+args[0])
 }
 
-function run(){
+async function run(){
   const inputs=['checkout','from','receipt','rollout','live','storefront','postgres','retention']
   const options=Object.fromEntries([...inputs,'forms','output','check'].map(k=>[k,{type:'string'}]))
   const {values:v}=parseArgs({options})
@@ -124,6 +135,7 @@ function run(){
   }
   runCheck('postgres',['--compare','--check',files.postgres],postgres.blocked.length>0)
   runCheck('postgres',['--retention','--check',files.retention])
+  await verifyPostgresApps(dir,from,postgres,retention)
   verify()
   assert.deepEqual(hashes(),before,'Inputs changed while checking performance')
   const report={format:1,qualifies:false,proof,decisions:result}
@@ -139,7 +151,7 @@ function run(){
 }
 
 if(import.meta.main){
-  try{run()}catch(error){
+  try{await run()}catch(error){
     console.error(error)
     process.exitCode=2
   }

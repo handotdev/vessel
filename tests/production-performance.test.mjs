@@ -10,8 +10,12 @@ import { decisions, verifyExit } from './production/performance.mjs'
 function fixture(){
   const machine={node:'test',arch:'arm64'}
   const commit='a'.repeat(40),receipt='b'.repeat(64),previous='c'.repeat(64),comparison='d'.repeat(64),full='e'.repeat(64)
-  const pins={revision:commit,previous:{sdk:'A'},candidate:{sdk:'B'}}
+  const pins={revision:commit,previous:{sdk:'A',version:'old',build:'a'.repeat(16)},
+    candidate:{sdk:'B',version:'new',build:'b'.repeat(16)}}
   const driver={pins,machine:{...machine,os:'linux',commit}}
+  const retention=structuredClone(driver)
+  retention.pins.previous.build='c'.repeat(16)
+  retention.pins.candidate.build='d'.repeat(16)
   const decision=()=>({beta:'unverified',blocked:[],watch:[]})
   const store=()=>({investigate:[]})
   return {
@@ -23,7 +27,7 @@ function fixture(){
     live:{soak:true,tools:commit,inputs:{receipt,comparison,previous,machine,release:commit,comparisonBlocks:[]}},
     storefront:{machine:{...machine,commit},inputs:{commit,receipt,previous},byEngine:{blood:store(),standalone:store()}},
     postgres:{...structuredClone(driver),summary:{},blocked:[]},
-    retention:structuredClone(driver)
+    retention
   }
 }
 
@@ -72,6 +76,24 @@ test('include the paired cart only for the matching runtime and release',()=>{
     const altered=structuredClone(f)
     corrupt(altered)
     assert.throws(()=>decisions(altered))
+  }
+})
+
+test('PostgreSQL compares the same packages in two independently built fixtures',()=>{
+  const f=fixture()
+  assert.notDeepEqual(f.retention.pins,f.postgres.pins)
+  assert.deepEqual(decisions(f),f.rollout.decisions)
+  for(const side of ['previous','candidate']){
+    for(const trial of ['postgres','retention']){
+      for(const [name,value] of [['version','wrong'],['sdk','wrong'],['build',null],['build','x'.repeat(16)]]){
+        const changed=structuredClone(f)
+        changed[trial].pins[side][name]=value
+        assert.throws(()=>decisions(changed),side+' '+trial+' '+name)
+      }
+    }
+    const same=structuredClone(f)
+    same.retention.pins[side].build=same.postgres.pins[side].build
+    assert.throws(()=>decisions(same),'missing the instrumentation in '+side)
   }
 })
 
@@ -137,6 +159,33 @@ test('The command rechecks every report and distinguishes a block from bad evide
   write('tests/production/beta.mjs','if(!process.argv.includes("--check")) throw Error()')
   write('tests/production/live-series.mjs','if(!process.argv.includes("--soak")) throw Error()')
   write('tests/production/postgres.mjs','if(!process.argv.includes("--check")) throw Error()')
+  // Rebuild the two apps in the stub checkout. Make the generated ID
+  // depend on the SDK and on the presence of the retention sampler.
+  write('.work/npm-release/manifest.json',{version:'new',framework:{integrity:'B'}})
+  write('tests/fixture/tsconfig.json',{})
+  write('tests/production/postgres/page.tsx','app')
+  write('tests/production/postgres/pool.server.ts','pool')
+  write('tests/production/postgres/sample.ts','timer')
+  write('tests/production/postgres/package.json',{dependencies:{pg:'pinned'}})
+  write('tests/production/postgres/node_modules/pg/index.js','pg')
+  write('tests/test-sdk.mjs',`
+    import {mkdirSync,writeFileSync} from 'node:fs'
+    export const websiteSDK=()=>({manifest:{version:'old',framework:{integrity:'A'}}})
+    export function testSDK(app,prior){
+      mkdirSync(app,{recursive:true})
+      writeFileSync(app+'/package.json','{}')
+      return prior?'old':'new'
+    }
+  `)
+  write('tests/support.mjs',`
+    import {mkdirSync,writeFileSync,readFileSync} from 'node:fs'
+    export function build(app,env,binary){
+      const contents=readFileSync(app+'/app/picks/pool.server.ts','utf8')
+      const id=(contents.includes('timer')?(binary==='old'?'c':'d'):(binary==='old'?'a':'b')).repeat(16)
+      mkdirSync(app+'/.vessel/build',{recursive:true})
+      writeFileSync(app+'/.vessel/build/manifest.json',JSON.stringify({id}))
+    }
+  `)
   const budget='tests/production/storefront/budget.mjs'
   write(budget,'process.exitCode=1')
   const script=join(import.meta.dirname,'production/performance.mjs')
@@ -151,6 +200,19 @@ test('The command rechecks every report and distinguishes a block from bad evide
   assert.equal(saved.qualifies,false)
   assert.deepEqual(saved.decisions.default.blocked,['storefront/page/1/cpuUs'])
   call(1,'--check','result.json')
+  // Syntactically valid but incorrect IDs must fail on the first review
+  // too. Neither swapping the trials nor changing one build is valid.
+  for(const side of ['previous','candidate']){
+    for(const [file,type,name] of [['compare.json','postgres','comparison'],['retention.json','retention','load']]){
+      const wrong=structuredClone(f[type])
+      wrong.pins[side].build='f'.repeat(16)
+      write(file,{[name]:wrong})
+      call(2,'--output','invalid.json')
+      call(2,'--check','result.json')
+      assert(!existsSync(join(dir,'invalid.json')))
+      write(file,{[name]:f[type]})
+    }
+  }
   write(budget,'throw Error("incomplete budget")')
   call(2,'--output','invalid.json')
   assert(!existsSync(join(dir,'invalid.json')))
