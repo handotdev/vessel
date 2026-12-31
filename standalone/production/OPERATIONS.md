@@ -1,5 +1,7 @@
 # Operating a standalone Vessel app
 
+For the current npm V8 executable, use the [runtime guide](../../tools/npm/framework.md#standalone-runtime) and [rollout and restore drill](../../native/experiments/phase2/OPERATIONS.md). The archived instructions below remain specific to the original alpha.2 build.
+
 This guide covers the local 0.2.0-alpha.2 executable. Build on a development machine with Node and npm. Deploy the resulting file, its configuration and any persistent data to a [compatible host](../COMPATIBILITY.md). A static export of the website does not run this listener.
 
 ## Start and stop
@@ -41,6 +43,10 @@ The shop's first write creates a session and a pick in one transaction. An abort
 For your own app, keep `BEGIN` through `COMMIT` or `ROLLBACK` inside **one synchronous turn** on a single connection. Finish all asynchronous work before beginning the transaction. An unfinished transaction is rolled back at the worker boundary. Its continuation cannot safely assume that a database operation is still valid. Close connections you no longer use. The per-worker limits are 32 open databases and 16 idle statements. Only short parameterized statements are eligible for reuse. The bridge clears the bindings first and discards statements on errors and connection close.
 
 `new DatabaseSync(path, { timeout: 1500 })` asks for a lock wait of up to 1,500 ms. The default is zero. The HTTP request also includes execution, queueing and delivery time. A leading literal `PRAGMA journal_mode = WAL` can retry a busy initialization while the connection is in autocommit mode, within the remaining wait budget. An explicit `PRAGMA busy_timeout` selects SQLite's own wait handling. Application SQL, transactions and handler callbacks are never replayed by Vessel. [Native database code](../engine/database.c) · [JavaScript binding](../../packages/blessjs/src/standalone/shims/sqlite.mjs)
+
+On a host that supports `db.tryBeginImmediate()`, the method issues one fixed `BEGIN IMMEDIATE` using that connection's lock timeout. A `true` result starts a transaction. Finish it in the same synchronous turn. A `false` result means no transaction started and the lock was busy. Yield before another attempt and track an overall deadline. Other errors throw. Feature-test this optional Vessel extension and use ordinary `exec` on Node or older hosts. See the [portable writer](../../examples/shop-actions/writer.server.ts).
+
+The worker counts each `false` in `dbWriteDeferrals`. It counts thrown busy errors in `dbBusy`. A rise in deferrals can explain a slow save even if every request succeeds. Older runtimes omit the new counter.
 
 An uncaught SQLite busy error in standalone produces a non-cacheable 503 with `Retry-After: 1`. Look for `sqlite_busy`, operation `run` and code 5 on a blocked write. The HTTP outcome alone says `overload`. A failed open can instead report `sqlite`, operation `open` and code 14. Check the configured filename and directory access. Retry only an operation that is safe to repeat. If a connection drops after a write, read the current state before deciding to send it again.
 

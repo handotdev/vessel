@@ -1,4 +1,4 @@
-// Build a plain Blood program with the two searches side by side. Test it
+// Compare the production router, an ordered scan and the historical index. Test it
 // against independently resolved browser routes before linking a server.
 import { macCompiler } from '../../../native/toolchain.mjs'
 import assert from 'node:assert/strict'
@@ -6,7 +6,7 @@ import {join} from 'node:path'
 import {execFileSync} from 'node:child_process'
 import {root,evidence,area,stamp,digest,make,text,save,print,json,label,replay,recording} from '../../vessel/shared.mjs'
 import {local,original,indexCode,library} from './transform.mjs'
-import {suites,vectors} from './vectors.mjs'
+import {productionSuites as suites,vectors} from './vectors.mjs'
 
 const receipt=tag=>join(evidence,'routes',label(tag)+'.json')
 function collect(tag){
@@ -49,7 +49,7 @@ export function audit(tag){
   assert(r.started<r.ended)
   assert.match(r.program,/^[a-f0-9]{64}$/)
   assert.deepEqual(r.commands.map(c=>c.argv),[['test'],['check'],['lint'],['build','bless.main','-o','verify']])
-  assert.match(r.commands[0].result,/passed=5 failed=0 skipped=0 refused=0/)
+  assert.match(r.commands[0].result,/passed=10 failed=0 skipped=0 refused=0/)
   assert.equal(r.cases.length,suites.length)
   let checked=0
   for(const [i,arm] of suites.entries()){
@@ -58,7 +58,7 @@ export function audit(tag){
     assert(proof.hits>0&&proof.misses>0)
     checked+=proof.total
   }
-  console.log('Verified',checked,'decisions against the original server and browser matcher.',digest(receipt(tag)))
+  console.log('Verified',checked,'decisions against the ordered search and browser matcher.',digest(receipt(tag)))
   return r
 }
 if(process.argv[1]===import.meta.filename){

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { join } from 'node:path'
-import { command, eventually, json, root, serve } from './support.mjs'
+import { command, eventually, json, root, serve, text } from './support.mjs'
 import { testSDK } from './test-sdk.mjs'
 import { launch } from '../standalone/tests/service.mjs'
 import { inspectTrace } from '../packages/blessjs/src/trace.mjs'
@@ -132,6 +132,15 @@ async function checkSmall(server, id, build, engine) {
   await expired.text()
   assert.equal((await log(expired)).outcome,'timeout')
   await eventually(async () => (await count()) === 1)
+  // A destructured request that reaches another function must still abort.
+  const observed = async () => (await (await server.get('/observed/count',{headers:data})).json()).data
+  assert.deepEqual(await observed(),[0,0])
+  const slow = await server.get('/observed/wait')
+  assert.equal(slow.status,504)
+  await slow.text()
+  assert.equal((await log(slow)).outcome,'timeout')
+  await eventually(async () => (await observed())[0] === 1)
+  assert.deepEqual(await observed(),[1,1])
   for (const method of ['GET','HEAD','GET']) {
     const user = 'PRIVATE_'+method
     const current = await server.get('/context/read?source=PRIVATE_QUERY',{
@@ -165,6 +174,45 @@ async function checkSmall(server, id, build, engine) {
   assert.doesNotMatch(server.logs(),/PRIVATE_/)
 }
 
+async function checkEmbeddedIds(exe) {
+  const events = join(dir,'events.ndjson'), trace = join(dir,'trace.ndjson')
+  const ids = new Set()
+  await withServer(launch(exe,{cwd:dir,workers:2,env:{VESSEL_LOG_FILE:events,VESSEL_TRACE_FILE:trace}}),async server => {
+    const headers = {'x-vessel-request-id':'PRIVATE_HEADER',cookie:'PRIVATE_USER'}
+    async function read(path,init,status=200) {
+      const response = await server.get(path,init)
+      assert.equal(response.status,status)
+      const id = response.headers.get('x-vessel-request-id')
+      assert.match(id,/^[1-9][0-9]{0,19}$/)
+      assert.ok(!ids.has(id))
+      ids.add(id)
+      return {id,body:await response.text(),headers:response.headers}
+    }
+    await Promise.all(Array.from({length:16},async () => {
+      const api = await read('/feed?mode=id&key=PRIVATE_QUERY',{headers})
+      assert.deepEqual(JSON.parse(api.body),{requestId:api.id,fromClient:null})
+    }))
+    const target = '/read/PRIVATE_ROUTE'
+    for (const mode of ['miss','hit']) {
+      const item = await read(target)
+      assert.equal(item.headers.get('x-bless-cache'),mode)
+      assert.equal(item.headers.get('x-load'),null)
+    }
+    const personal = await read(target,{headers})
+    assert.equal(personal.headers.get('x-load'),personal.id)
+    const saved = await read(target,{method:'POST',headers:{...headers,origin:server.url},
+      body:new URLSearchParams({key:'PRIVATE_BODY'})},303)
+    assert.equal(saved.headers.get('x-save'),saved.id)
+  })
+  for (const path of [events,trace]) {
+    const output = text(path)
+    assert.doesNotMatch(output,/PRIVATE_/)
+    const rows = output.trim().split('\n').map(line => JSON.parse(line))
+    assert.equal(rows.length,ids.size)
+    assert.deepEqual(new Set(rows.map(r => path===trace?r.requestId:r.id)),ids)
+  }
+}
+
 async function withServer(start, check) {
   const server = await start
   try { await check(server) }
@@ -177,6 +225,24 @@ try {
   copyFileSync(join(root, 'tests/fixture/tsconfig.json'), join(app,'tsconfig.json'))
   writeFileSync(join(app,'app/page.tsx'), 'export default function Home(){return <main>Limits</main>}')
   writeFileSync(join(app,'app/feed/route.ts'), source)
+  mkdirSync(join(app,'app/observed/[id]'),{recursive:true})
+  writeFileSync(join(app,'app/observed/[id]/page.tsx'),`
+    import type { LoadContext } from "vessel-react"
+    let aborted = 0, copies = 0
+    function watch(req:Request) {
+      const copy = req.clone()
+      req.signal.addEventListener("abort", () => aborted++)
+      copy.signal.addEventListener("abort", () => copies++)
+    }
+    export async function load({request:r,params}:LoadContext<'id'>) {
+      if (params.id === 'wait' && r.method === 'GET') {
+        watch(r)
+        await new Promise(resolve => setTimeout(resolve,950))
+      }
+      return [aborted,copies]
+    }
+    export default function Page(){return <main>Observed</main>}
+  `)
   mkdirSync(join(app,'app/context/[id]'),{recursive:true})
   writeFileSync(join(app,'app/context/[id]/page.tsx'),`
     import type { LoadContext } from "vessel-react"
@@ -214,6 +280,7 @@ try {
   command(app, ['build','--standalone','--offline'], env, bin)
   const build = join(app,'.vessel/build')
   const {id} = json(join(build,'manifest.json'))
+  await checkEmbeddedIds(join(app,'dist/limits'))
   assert.throws(() => command(app, ['start'], large, bin), /--engine node/)
   assert.throws(() => command(app, ['dev','--engine','node'], {...env,VESSEL_REQUEST_TIMEOUT_MS:'off'}, bin), /VESSEL_REQUEST_TIMEOUT_MS/)
   for (const engine of ['blood','node']) {

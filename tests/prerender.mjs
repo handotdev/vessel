@@ -116,11 +116,18 @@ function fixture() {
     export function generateStaticParams(){throw Error('Requires explicit prerender opt-in')}
     export default function Page(){return <main>dynamic</main>}
   `)
-  // The three browser modules are identical. An input optimization must
+  // These browser modules are identical. An input optimization must
   // follow the individual loader, even when the compiler shares view work.
   for (const [name,loader] of [
     ['params',`export function load({params,headers}:LoadContext<'id'>){headers.set('X-Entry',params.id);return params.id}`],
     ['direct',`export function load({request}:LoadContext<'id'>){return request.headers.get('cookie')}`],
+    ['meta',`export async function load({request:r,headers}:LoadContext<'id'>){
+      await Promise.resolve()
+      headers.set('x-method',r.method)
+      if (!(r.headers instanceof Headers) || r.headers.has('x-vessel-build') || r.headers.has('x-forwarded-host'))
+        throw Error('wrong request fields')
+      return [r.url,r.headers.get('host'),r.headers.get('cookie')]
+    }`],
     ['indirect',`export function load(){return (arguments[0] as LoadContext).request.headers.get('cookie')}`]
   ]) put('app/'+name+'/[id]/page.tsx',`
     import type { LoadContext, PageProps } from '${sdk}'
@@ -304,6 +311,8 @@ async function check(server, engine, first) {
     const path = '/'+name+'/blue'
     const route = first.routes.find(route=>route.pattern==='/'+name+'/[id]')
     assert.equal(route.omitRequest,name==='params'?true:undefined)
+    assert.equal(route.omitHeaders,name==='direct'?true:undefined)
+    assert.equal(route.requestMetadata,name==='direct'?true:undefined)
     for (const cookie of ['user=one','user=two']) {
       const res = await get(path,{headers:{...nav,cookie}})
       assert.equal(res.status,200)
@@ -311,6 +320,20 @@ async function check(server, engine, first) {
       assert.equal(res.headers.get('x-entry'),name==='params'?'blue':null)
       assert.equal((await res.json()).data,name==='params'?'blue':cookie)
     }
+  }
+  const metadata = first.routes.find(route=>route.pattern==='/meta/[id]')
+  assert.equal(metadata.requestMetadata,true)
+  assert.equal(metadata.omitHeaders,undefined)
+  assert.equal(metadata.omitRequest,undefined)
+  const target = '/meta/blue?tag=a%20b&tag=%C3%A9'
+  for (const method of ['GET','HEAD','GET']) {
+    const cookie='id='+method
+    const res = await get(target,{method,headers:{...nav,cookie,'x-forwarded-host':'private.test','x-vessel-build':first.id}})
+    assert.equal(res.status,200)
+    assert.equal(res.headers.get('x-method'),method)
+    assert.equal(res.headers.get('cache-control'),'private, no-store')
+    if(method==='HEAD')assert.equal(await res.text(),'')
+    else assert.deepEqual((await res.json()).data,['https://site.example'+target,'site.example',cookie])
   }
   const omitGet = path => first.routes.find(route=>route.pattern===path).omitGetRequest
   assert.equal(omitGet('/worker'),true)

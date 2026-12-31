@@ -13,7 +13,7 @@ priv struct RouteIndex {
 }
 
 priv fn variable(part: str) -> bool {
-    part.starts_with("[") && part.ends_with("]")
+    part.is_empty()
 }
 
 // Choose the segment whose most populated literal bucket, including the
@@ -51,6 +51,9 @@ priv fn discriminant(rules: Vec<Pattern>, links: Vec<u64>, last: u64, width: u64
 priv fn compile_index(rules: Vec<Pattern>) -> RouteIndex {
     let index = RouteIndex {}
     if rules.len() < MIN_INDEX { return index }
+    // This historical experiment partitions by exact depth. Leave
+    // variable-depth manifests to the normal listener.
+    for rule in rules { if rule.catch_all { return index } }
 
     // First link rules in reverse manifest order, grouped only by depth.
     let tails: Map<u64, u64> = Map.new()

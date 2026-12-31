@@ -12,6 +12,7 @@ pub struct Routes {
     literal: Map<str, str>,
     files: Map<str, StaticFile> = Map.new(),
     dynamic: Vec<Pattern>,
+    lookup: Lookup = Lookup {},
     assets: str = "",
     dev: bool = false,
 }
@@ -27,9 +28,43 @@ priv fn forbidden(b: u8) -> bool {
     b < 32 || b == 127 || b == '\\'
 }
 
-// Empty means invalid. A valid root always stays "/". Decode exactly once
-// before matching, preserving literal '+' in paths and rejecting encoded '/'.
+// A target already converted to UTF-8 needs no byte buffer for an ordinary
+// path. Delegate percent decoding, normalization and all special cases to
+// one shared decoding parser on both the listener and executable.
+priv fn plain_length(target: str) -> u64 {
+    if target.len() == 0 || target.byte(0) != '/' { return 0 }
+    let end: u64 = 1
+    let segment: u64 = 1
+    while end < target.len() {
+        let b = target.byte(end)
+        if b == '?' { break }
+        if b == '%' || forbidden(b) { return 0 }
+        if b == '/' {
+            if end == segment { return 0 }
+            segment = end + 1
+        } else if b == '.' && end == segment { return 0 }
+        end += 1
+    }
+    if end > 1 && segment == end { return 0 }
+    end
+}
+
 pub fn pathname(target: str) -> str {
+    let n = plain_length(target)
+    if n > 0 { return target[0..n].clone() }
+    decoded_pathname(target)
+}
+
+test "ordinary targets have the same path as the decoding parser" {
+    for p in ["/", "/a", "/a?b=c", "/é?s=2", "/radio/🎻", "/rack/./", "/a/b/..", ".",
+              "/x%20b", "/a+b", "/a//b", "/%20", "/../a", "/.well-known", "/a?x=.//", "/x/"] {
+        assert pathname(p) == decoded_pathname(p)
+    }
+}
+
+// Empty means invalid. Decode once, preserving literal '+' in paths
+// and rejecting escaped slashes and relative segments.
+priv fn decoded_pathname(target: str) -> str {
     if target.len() == 0 || target.byte(0) != '/' { return "" }
     let end = target.find("?") ?? target.len()
     let bytes = std.bytes.Bytes.with_capacity(end)
@@ -82,13 +117,17 @@ pub fn parse_routes(text: str) -> Option<Routes> {
             } else if (kind == "page" || kind == "api") && path.contains("[") {
                 let parts = path.split("/")
                 let catch_all = false
-                for i in 0..parts.len() {
+                for i in 1..parts.len() {
+                    // Reserve the empty string for parameters so matching
+                    // needs no repeated bracket checks.
+                    if parts[i].is_empty() { return .None }
                     if parts[i].starts_with("[...") {
                         if i + 1 != parts.len() || !parts[i].ends_with("]") || parts[i].len() <= 5 {
                             return .None
                         }
                         catch_all = true
                     }
+                    if parts[i].starts_with("[") && parts[i].ends_with("]") { parts[i] = "" }
                 }
                 result.dynamic.push(Pattern { id: fields[0].clone(), parts: move parts, catch_all: catch_all })
             } else if kind == "page" || kind == "api" || kind == "public" || kind == "asset" || kind == "dev" {
@@ -96,17 +135,101 @@ pub fn parse_routes(text: str) -> Option<Routes> {
             } else { return .None }
         }
     }
+    result.lookup = lookup_plan(result.dynamic)
     .Some(move result)
 }
 
 priv fn matches(rule: Pattern, parts: Vec<str>) -> bool {
     if rule.parts.len() > parts.len() || (!rule.catch_all && rule.parts.len() != parts.len()) { return false }
-    for i in 0..rule.parts.len() {
-        if !(rule.parts[i].starts_with("[") && rule.parts[i].ends_with("]")) && rule.parts[i] != parts[i] {
+    for i in 1..rule.parts.len() {
+        if !rule.parts[i].is_empty() && rule.parts[i] != parts[i] {
             return false
         }
     }
     true
+}
+
+// The first slash and empty segment are common to all patterns. Skip
+// parameters in place, checking fixed segments against the decoded path.
+priv fn segment_end(path: str, start: u64) -> u64 {
+    let i = start
+    while i < path.len() && path.byte(i) != '/' { i += 1 }
+    i
+}
+
+priv fn path_matches(rule: Pattern, path: str) -> bool {
+    let pos: u64 = 1
+    for i in 1..rule.parts.len() {
+        if pos >= path.len() { return false }
+        let last = i + 1 == rule.parts.len()
+        if last && rule.catch_all { return true }
+        if rule.parts[i].is_empty() {
+            pos = segment_end(path, pos)
+        } else {
+            if !path[pos..path.len()].starts_with(rule.parts[i]) { return false }
+            pos += rule.parts[i].len()
+            if pos < path.len() && path.byte(pos) != '/' { return false }
+        }
+        if last { return pos == path.len() }
+        pos += 1
+    }
+    false
+}
+
+// Mirror the server router. File each rule once by the shortest available
+// list of rules requiring one of its literal segments. Position zero is
+// the empty segment before '/' and remains a match for all-parameter paths.
+@derive(Copy)
+priv struct Chain { first: u64 = 0, size: u64 = 0 }
+
+priv struct Lookup {
+    columns: Vec<Map<str, Chain>> = [],
+    active: Vec<u64> = [],
+    links: Vec<u64> = [],
+}
+
+priv fn lookup_plan(rules: Vec<Pattern>) -> Lookup {
+    let plan = Lookup {}
+    if rules.len() < 16 { return plan }
+    for _ in 0..rules.len() { plan.links.push(0) }
+    // Prepend one-based indices in reverse manifest order. Zero ends a list.
+    let n = rules.len()
+    while n > 0 {
+        let i = n - 1
+        let column: u64 = 0
+        let best = rules.len() + 1
+        for p in 1..rules[i].parts.len() {
+            if rules[i].parts[p].is_empty() { continue }
+            if p >= plan.columns.len() { column = p; break }
+            let .Some(entry) = plan.columns[p].lookup_str(rules[i].parts[p]) else { column = p; break }
+            if entry.size < best { column = p; best = entry.size }
+        }
+        while column >= plan.columns.len() { plan.columns.push(Map.new()) }
+        if plan.columns[column].len() == 0 { plan.active.push(column) }
+        let old = plan.columns[column].lookup_str(rules[i].parts[column]) ?? Chain {}
+        plan.links[i] = old.first
+        plan.columns[column].insert_str_view(rules[i].parts[column], Chain { first: n, size: old.size + 1 })
+        n = i
+    }
+    plan
+}
+
+priv fn indexed_match(routes: Routes, parts: Vec<str>) -> str {
+    let best = routes.dynamic.len()
+    for p in routes.lookup.active {
+        if p >= parts.len() { continue }
+        let .Some(entry) = routes.lookup.columns[p].lookup_str(parts[p]) else { continue }
+        let node = entry.first
+        // The link is one-based, best is zero-based. Stop as soon as
+        // every remaining candidate is later than the current winner.
+        while node != 0 && node <= best {
+            let i = node - 1
+            if matches(routes.dynamic[i], parts) { best = i; break }
+            node = routes.lookup.links[i]
+        }
+    }
+    if best == routes.dynamic.len() { return "" }
+    routes.dynamic[best].id.clone()
 }
 
 pub fn choose(routes: Routes, path: str) -> str {
@@ -116,7 +239,13 @@ pub fn choose(routes: Routes, path: str) -> str {
         return routes.assets.clone()
     }
     if path == "/" || path == "/_bless" { return "" }
+    if routes.dynamic.is_empty() { return "" }
+    if routes.dynamic.len() == 1 {
+        if path_matches(routes.dynamic[0], path) { return routes.dynamic[0].id.clone() }
+        return ""
+    }
     let parts = path.split("/")
+    if !routes.lookup.active.is_empty() { return indexed_match(routes, parts) }
     for rule in routes.dynamic {
         if matches(rule, parts) { return rule.id.clone() }
     }
@@ -157,4 +286,46 @@ test "terminal catch-alls consume one or more segments in manifest order" {
     assert choose(routes, "/_bless/private") == ""
     assert parse_routes("bad\tpage\t/[...slug]/a\n").is_none()
     assert parse_routes("bad\tpage\t/[...]\n").is_none()
+}
+
+test "a single pattern matches entire segments including non-ASCII paths" {
+    let .Some(routes) = parse_routes("r\tpage\t/café/[lang]/docs/[...rest]\n") else { assert false; return }
+    for target in ["/caf%C3%A9/en/docs/x", "/café/冬/docs/jour/1/"] {
+        assert choose(routes, pathname(target)) == "r"
+    }
+    for url in ["/caf/en/docs/x", "/café/en/docs", "/café/en/docs-short/x", "/café/en/docs1/x"] {
+        assert choose(routes, url) == ""
+    }
+    assert parse_routes("r\tpage\t/café//[lang]\n").is_none()
+}
+
+test "a late literal segment filters candidates without changing the winning route" {
+    let raw = std.bytes.Bytes.new()
+    raw.push_str("exact\tpage\t/en/blog/10/new\nprior\tpage\t/[lang]/blog/[n]/featured\n")
+    for i in 0..50 {
+        raw.push_str("page$i\tpage\t/[lang]/blog/$i/[slug]\n")
+        raw.push_str("folder$i\tapi\t/[lang]/blog/$i/[...folder]\n")
+    }
+    raw.push_str("rest\tapi\t/[...parts]\n")
+    let .Some(routes) = parse_routes(raw.to_str() ?? "") else { assert false; return }
+    assert !routes.lookup.active.is_empty()
+    for i in 0..50 {
+        assert choose(routes, "/fr/blog/$i/detail") == "page$i"
+        assert choose(routes, "/fr/blog/$i/featured") == "prior"
+        assert choose(routes, "/de/blog/$i/a/b") == "folder$i"
+        assert choose(routes, "/en/blog/$i") == "rest"
+    }
+    assert choose(routes, "/en/blog/10/new") == "exact"
+    assert choose(routes, "/en/blog/999/x") == "rest"
+    assert choose(routes, "/elsewhere") == "rest"
+    assert choose(routes, "/_bless/chunk") == ""
+}
+
+test "an all-parameter candidate may win before an indexed literal" {
+    let raw = std.bytes.Bytes.new()
+    raw.push_str("first\tpage\t/[a]/[b]\n")
+    for i in 0..20 { raw.push_str("id$i\tapi\t/s$i/[id]\n") }
+    let .Some(routes) = parse_routes(raw.to_str() ?? "") else { assert false; return }
+    assert choose(routes, "/s4/a") == "first"
+    assert choose(routes, "/s4/a/b") == ""
 }

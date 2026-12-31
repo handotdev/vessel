@@ -2,7 +2,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync, lstatSync, mkdirSy
 import { join } from 'node:path'
 import { fileIdentity, mime, nativeFile } from './assets.mjs'
 import { pathname, serverRouter } from './match.mjs'
-import { prepareRouting, routeRedirect } from './routing-config.mjs'
+import { prepareRouting, routeRedirect } from './redirects.mjs'
 
 export function outputRoot(root, mode) {
   const out = join(root, '.bless')
@@ -22,7 +22,7 @@ export function pinBuild(from, to, top = true) {
   mkdirSync(to, {mode:0o700})
   for (const item of readdirSync(from, {withFileTypes:true})) {
     const src = join(from,item.name), dest = join(to,item.name)
-    if (item.isSymbolicLink()) throw new Error('Found a symlink in the build. Run bless build to create a clean release.')
+    if (item.isSymbolicLink()) throw new Error('Found a symlink in the build. Create a clean release with npm run build.')
     if (item.isDirectory()) pinBuild(src,dest,false)
     else if (item.isFile() && !(top && /^requests\.json(?:\.\d+)?$/.test(item.name))) {
       try { linkSync(src,dest) } catch (error) {
@@ -38,6 +38,22 @@ export function pageTarget(path, routing) {
   return path.split('/').map(encodeURIComponent).join('/') + (slash ? '/' : '')
 }
 
+// Feed both Blood listeners exactly the same precedence and miss rules.
+// Custom error pages are renderer entries and must never be routable.
+export function nativeRoutes(manifest) {
+  const fallback = manifest.routing || manifest.routes.some(r => r.special === '404')
+  const lines = []
+  for (const route of manifest.routes) {
+    if (route.special) continue
+    lines.push([route.id, route.kind, route.pattern])
+  }
+  if (fallback) {
+    if (!manifest.routes.some(r => r.pattern === '/')) lines.push(['__router', 'page', '/'])
+    lines.push(['__router', 'page', '/[...path]'])
+  }
+  return lines
+}
+
 export const pageArchive = 'prerender.bin'
 
 // The manifest records only byte counts and route ownership. Never trust a
@@ -46,7 +62,7 @@ export function prerenderFiles(manifest) {
   const result = []
   const total = manifest.prerenderBytes
   if (manifest.prerendered === undefined && total === undefined) return result
-  const invalid = () => { throw Error('Invalid prerendered page in build manifest. Run bless build again.') }
+  const invalid = () => { throw Error('Invalid prerendered page in build manifest. Rebuild with npm run build.') }
   if (manifest.dev || !Array.isArray(manifest.prerendered) || !Number.isSafeInteger(total) || total < 1 ||
       typeof manifest.id !== 'string' || !/^[0-9a-f]{16}$/.test(manifest.id)) invalid()
   const match = serverRouter(manifest.routes)
@@ -79,20 +95,20 @@ export function prerenderFiles(manifest) {
 
 export function buildManifestPath(directory) {
   const file = join(directory, 'manifest.json')
-  if (!existsSync(file)) throw new Error('No production build here. Run bless build from your app directory first.')
+  if (!existsSync(file)) throw new Error('No production build here. Create one with npm run build in your app directory.')
   if (!lstatSync(file).isFile()) throw new Error('Expected a regular build manifest.')
   return file
 }
 
 export function readBuild(directory, { renderer = false } = {}) {
   const manifest = JSON.parse(readFileSync(buildManifestPath(directory), 'utf8'))
-  if (manifest.version !== 1) throw new Error('This build uses a different Bless version. Run bless build again.')
+  if (manifest.version !== 1) throw new Error('This build uses a different Bless version. Rebuild with npm run build.')
   // Validate references before either the native asset table or the JS
   // renderer can use them. A release must keep each file in its own tree.
   function checkFile(file, root) {
     if (typeof file !== 'string' || !file.startsWith(root + '/') || /[\\\x00-\x1f\x7f]/.test(file) ||
         file.split('/').some(part => !part || part === '.' || part === '..'))
-      throw new Error('Invalid ' + root + ' file in build manifest. Run bless build again.')
+      throw new Error('Invalid ' + root + ' file in build manifest. Rebuild with npm run build.')
   }
   for (const asset of manifest.assets) {
     if (asset.kind !== 'public' && asset.kind !== 'asset') throw new Error('Unknown asset kind in build manifest.')
@@ -121,16 +137,7 @@ export function readBuild(directory, { renderer = false } = {}) {
 // check custom 404s, redirects and slash policy.
 export function writeNativeRoutes(file, directory, manifest, prior) {
   const routing = prepareRouting(manifest.routing)
-  const fallback = routing || manifest.routes.some(r => r.special === '404')
-  const lines = []
-  for (const route of manifest.routes) {
-    if (route.special) continue
-    lines.push([route.id, route.kind, route.pattern])
-  }
-  if (fallback) {
-    if (!manifest.routes.some(r => r.pattern === '/')) lines.push(['__router', 'page', '/'])
-    lines.push(['__router', 'page', '/[...path]'])
-  }
+  const lines = nativeRoutes(manifest)
   // Resolve literal sources through the ordinary router so precedence,
   // parameter substitution and redirect-cycle checks have just one owner.
   const redirects = new Map()

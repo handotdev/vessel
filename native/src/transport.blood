@@ -33,6 +33,7 @@ pub struct Connection {
     deadline: u64,
     scan: u64 = 0,
     request: RequestHead = RequestHead {},
+    form_reply: u8 = 0,
     reply: ReplyHead = ReplyHead {},
     chunks: ChunkReader = ChunkReader {},
     inbuf: std.bytes.Bytes = std.bytes.Bytes.new(),
@@ -176,12 +177,65 @@ priv fn reason(status: u16) -> str {
     "Bad Request"
 }
 
+// Only inspect a complete, validated head. An old client needs an error
+// envelope it understands, even if its renderer just died.
+// 0 = other method, 1 = document, 2 = enhanced form.
+priv fn form_format(bytes: [u8]) -> u8 {
+    if !std.bytes.starts_with(bytes, "POST ") { return 0 }
+    let at = std.bytes.find(bytes, 0, bytes.len, "\r\n") + 2
+    let nav = false
+    while at < bytes.len {
+        let stop = std.bytes.find(bytes, at, bytes.len, "\r\n")
+        if stop == at { break }
+        let colon = std.bytes.find_byte(bytes, at, stop, ':')
+        if equal(bytes[at..colon], "accept") {
+            if nav { return 1 }
+            let value = trim_field(bytes[colon + 1..stop])
+            nav = std.bytes.eq(value, "application/vnd.vessel+json") || std.bytes.eq(value, "application/vnd.bless+json")
+            if !nav { return 1 }
+        }
+        at = stop + 2
+    }
+    if nav { 2 } else { 1 }
+}
+
+test "a lost form acknowledgement needs an unambiguous response format" {
+    let header = "POST /save HTTP/1.1\r\nHost: local\r\n"
+    let json = "AcCePt: application/vnd.vessel+json\t\r\n"
+    assert form_format("$header\r\n") == 1
+    assert form_format("$header$json\r\n") == 2
+    assert form_format("$header$json$json\r\n") == 1
+    assert form_format("${header}Accept: text/html\r\n$json\r\n") == 1
+    assert form_format("${header}Accept: application/vnd.vessel+json, text/html\r\n\r\n") == 1
+    assert form_format("${header}Accept: application/vnd.bless+json\r\n\r\n") == 2
+    assert form_format("PUT /save HTTP/1.1\r\n$json\r\n") == 0
+    let c = Connection { key: 1, browser: -1, deadline: 0, form_reply: 2 }
+    new_cycle(mut c, 0)
+    assert c.form_reply == 0
+}
+
 pub fn refuse(mut c: Connection, status: u16) {
     let title = "$status ${reason(status)}"
-    let html = "<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width,initial-scale=1\"><title>$title</title><main><h1>$title</h1><a href=\"/\">Home</a></main>"
+    let uncertain = c.form_reply != 0 && (status == 502 || status == 504)
+    let json = uncertain && c.form_reply == 2
+    let heading = if uncertain { "Could not confirm your submission" } else { title }
+    let detail = "Check the page before submitting again."
+    let mime = if json { "application/json" } else { "text/html" }
+    let body = if json {
+        "{\"error\":{\"status\":$status,\"title\":\"$heading\",\"detail\":\"$detail\"}}"
+    } else {
+        let note = if uncertain { "<p>$detail</p>" } else { "" }
+        "<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width,initial-scale=1\"><title>$title</title><main><h1>$heading</h1>$note<a href=\"/\">Home</a></main>"
+    }
     c.to_client.clear()
-    c.to_client.push_str("HTTP/1.1 $title\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Bless-Engine: blood\r\nConnection: close\r\nContent-Length: ${html.len()}\r\n\r\n")
-    if !c.request.head_only && !std.bytes.starts_with(c.inbuf, "HEAD ") { c.to_client.push_str(html) }
+    c.to_client.push_str("HTTP/1.1 $title\r\n")
+    if status == 503 { c.to_client.push_str("Retry-After: 1\r\n") }
+    if uncertain { c.to_client.push_str("Vary: Accept\r\n") }
+    c.to_client.push_str("Content-Type: $mime; charset=utf-8\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Bless-Engine: blood\r\nConnection: close\r\nContent-Length: ${body.len()}\r\n\r\n")
+    // After the head is consumed inbuf holds body or pipelined bytes.
+    // Only consult it for a refusal while parsing the current head.
+    let head = c.request.head_only || (c.phase == REQUEST && std.bytes.starts_with(c.inbuf, "HEAD "))
+    if !head { c.to_client.push_str(body) }
     c.phase = CLOSING
     c.sent = 0
 }
@@ -213,6 +267,7 @@ priv fn begin_request(mut runtime: Runtime, mut c: Connection)
     let current = try { refresh(mut runtime)?; true } catch { std.sys.IoError { .. } => false }
     if !current { fail Refusal { status: 503 } }
     c.request = route_head(c.inbuf.view_range(0, end), runtime.routes, mut c.to_node)?
+    if !c.request.read { c.form_reply = form_format(c.inbuf.view_range(0, end)) }
     c.route_ns = std.sys.Clock.now() - before
     let handled = direct(runtime.routes, mut c, end)
     c.inbuf.consume(end)
@@ -298,6 +353,7 @@ priv fn new_cycle(mut c: Connection, now: u64) {
     c.scan = 0
     c.interim = 0
     c.request = RequestHead {}
+    c.form_reply = 0
     c.reply = ReplyHead {}
     c.chunks = ChunkReader {}
     // Do not retain MiB-sized upload buffers on idle keep-alive sockets.

@@ -8,7 +8,9 @@ import { testSDK } from '../../../tests/test-sdk.mjs'
 import { deliveryRoutes } from '../../../tests/delivery-routes.mjs'
 import { createDemo } from '../../../examples/delivery/create.mjs'
 
-const [label,...selection]=process.argv.slice(2)
+const [label,...args]=process.argv.slice(2)
+const live=args.includes('--no-prerender')
+const selection=args.filter(arg=>arg!=='--no-prerender')
 assert.match(label ?? '',/^[a-z0-9-]+$/,'Choose an unused label for the output directory.')
 const stage=join(root,'.work/npm-release')
 const manifest=json(join(stage,'manifest.json'))
@@ -23,7 +25,7 @@ for (const target of targets) {
     const app=join(temp,'listening-shelf')
     createDemo(app,'vessel-react')
     const bin=testSDK(app,{target})
-    command(app,['build','--standalone','--target',target,'--offline'],env,bin)
+    command(app,['build','--standalone','--target',target,'--offline',...(live?['--no-prerender']:[])],env,bin)
     const build=join(app,'.vessel/build')
     const graph=json(join(build,'manifest.json'))
     const report=json(join(build,'standalone.json'))
@@ -34,10 +36,17 @@ for (const target of targets) {
     const routes=deliveryRoutes(app,bin,graph,env)
     const dir=join(out,target)
     mkdirSync(dir)
-    renameSync(exe,join(dir,'listening-shelf'))
+    const shipped=join(dir,'listening-shelf')
+    renameSync(exe,shipped)
+    const verified=JSON.parse(command(app,['verify',shipped,'--target',target,'--json'],env,bin))
+    assert.equal(verified.verified,true)
+    assert.equal(verified.sha256,report.sha256)
+    assert.equal(verified.hostSha256,manifest.runtimes[target].hostSha256)
+    assert.equal(verified.prerenderDisabled,live)
+    assert.equal(verified.prerendered,live?0:1)
     copyFileSync(join(import.meta.dirname,'delivery-check.mjs'),join(dir,'check.mjs'))
     if (target==='darwin-arm64') copyFileSync(join(root,'examples/delivery/Start.command'),join(dir,'Start.command'))
-    const result={target,version:report.version,sha256:report.sha256,sdk:manifest.framework.integrity,
+    const result={target,verified,version:report.version,sha256:report.sha256,sdk:manifest.framework.integrity,
       runtime:manifest.runtimes[target].integrity,routes}
     writeFileSync(join(dir,'expected.json'),JSON.stringify(result,null,2)+'\n')
     console.log(target,report.sha256,Object.values(routes).map(r=>r.mode+' '+r.bytes+' B').join(', '))

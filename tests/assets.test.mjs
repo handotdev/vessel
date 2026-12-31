@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { mkdirSync,mkdtempSync,readFileSync,renameSync,rmSync,symlinkSync,truncateSync,writeFileSync } from 'node:fs'
 import { Writable } from 'node:stream'
+import { gunzipSync } from 'node:zlib'
 import { inventory,staticStore,serveStatic } from '../packages/blessjs/src/assets.mjs'
 import { writeNativeRoutes } from '../packages/blessjs/src/manifest.mjs'
 import { digest } from './support.mjs'
@@ -64,6 +65,36 @@ test('a streamed production asset keeps the identity and size from its pinned bu
   res.writeHead = status => { res.statusCode = status; return res }
   await serveStatic({method:'GET'},res,entry)
   assert.equal(res.statusCode,404)
+})
+
+test('a small production JS chunk uses its prebuilt gzip body when it saves enough bytes', async t=>{
+  const root=fixture(t)
+  const file='public/page.js'
+  const path='/_bless/page.js'
+  const original=Buffer.from('export const names = ['+'"record",'.repeat(80)+']')
+  writeFileSync(join(root,file),original)
+  const meta=inventory(path,'asset',file,root,false)
+  assert.ok(meta.bytes>=512&&meta.bytes<1024)
+  assert.ok(meta.compressed&&meta.bytes-meta.gzip>=128)
+  const item=staticStore(root,[meta],true).get(path)
+  const zipped=await readAsset(item,{'accept-encoding':'gzip'})
+  assert.equal(zipped.status,200)
+  assert.equal(zipped.fields.get('content-encoding'),'gzip')
+  assert.equal(zipped.body.length,meta.gzip)
+  assert.deepEqual(gunzipSync(zipped.body),original)
+  const plain=await readAsset(item,{'accept-encoding':'gzip;q=0'})
+  assert.equal(plain.fields.get('content-encoding'),null)
+  assert.deepEqual(plain.body,original)
+  assert.equal(inventory(path,'asset',file,root,true).compressed,undefined)
+  assert.equal(inventory('/page.js','public',file,root,false).compressed,undefined)
+  assert.equal(inventory('/page.css','asset',file,root,false).compressed,undefined)
+  writeFileSync(join(root,file),original.subarray(0,511))
+  assert.equal(inventory(path,'asset',file,root,false).compressed,undefined)
+  // A short pseudo-random payload is already close to its encoded size.
+  let seed=42
+  const noisy=Buffer.from(Array.from({length:850},()=>((seed=Math.imul(1664525,seed)+1013904223)>>>24)))
+  writeFileSync(join(root,file),noisy)
+  assert.equal(inventory(path,'asset',file,root,false).compressed,undefined)
 })
 
 async function readAsset(entry, headers = {}, method = 'GET') {

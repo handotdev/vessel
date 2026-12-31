@@ -8,6 +8,9 @@ COPY . .
 RUN npm ci --include=dev --include=optional --ignore-scripts --no-fund --no-audit
 RUN npm run build && npm prune --omit=dev --include=optional --ignore-scripts --no-fund --no-audit
 
+# Stage just the selected executable. A regular build ships an empty directory.
+RUN mkdir .vessel/executable && node -e 'const {runtime}=require("./.vessel/build/manifest.json"); if(runtime?.selected==="standalone"){const {name}=require("./.vessel/build/standalone.json"); require("node:fs").copyFileSync("dist/"+name,".vessel/executable/"+name)}'
+
 FROM base AS runtime
 ENV NODE_ENV=production PORT=80
 COPY --from=build /app/package.json ./
@@ -15,6 +18,7 @@ COPY --from=build /app/node_modules/ ./node_modules/
 # Vessel pins a private view of the build and opens a Unix socket at startup.
 RUN mkdir .vessel && chown 65532:65532 .vessel
 COPY --from=build --chown=65532:65532 /app/.vessel/build/ ./.vessel/build/
+COPY --from=build --chown=65532:65532 /app/.vessel/executable/ ./dist/
 USER 65532:65532
 EXPOSE 80
 ENTRYPOINT ["node", "node_modules/.bin/vessel", "start", "--host", "0.0.0.0"]

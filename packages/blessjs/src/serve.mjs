@@ -41,7 +41,7 @@ async function stopChild(child) {
   clearTimeout(timer)
 }
 
-export async function serve({ root, dev, engine, port: requestedPort, host, debug = false, noOpen = false, nativeReady }) {
+export async function serve({ root, dev, engine, port: requestedPort, host, debug = false, noOpen = false, nativeReady, inspectRuntime }) {
   let port = Number(requestedPort ?? 3000)
   if (requestedPort !== undefined && (!/^\d+$/.test(requestedPort) || port > 65535))
     throw new Error('Use a port from 0 to 65535.')
@@ -103,7 +103,7 @@ export async function serve({ root, dev, engine, port: requestedPort, host, debu
       if (stopping) return
       const now = Date.now()
       restarts = restarts.filter(t => now - t < 30000)
-      if (restarts.length >= 3) return fail(new Error('React renderer exited repeatedly. Inspect the app and run bless start again.'))
+      if (restarts.length >= 3) return fail(new Error('React renderer exited repeatedly. Inspect the app and try npm start again.'))
       restarts.push(now)
       console.error('Bless · React renderer exited. Restarting on the same private socket.')
       startWorker().catch(fail)
@@ -137,6 +137,9 @@ export async function serve({ root, dev, engine, port: requestedPort, host, debu
   }
   async function onBuild(manifest, changes, activation) {
     if (cancelled || stopping) return
+    if (!dev && manifest.runtime && manifest.runtime.selected !== 'node')
+      throw Error('The selected executable is unavailable. Rebuild it with npm run build.')
+    if (dev && manifest.serverInputs) inspectRuntime?.(manifest)
     if (dev) renameSync(join(directory,'manifest.json'), join(metadata,'manifest.json'))
     if (engine === 'blood') nativeRoutes = writeNativeRoutes(table, directory, manifest, nativeRoutes)
     if (runtime) return runtime.update(manifest,activation)

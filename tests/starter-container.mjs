@@ -4,17 +4,16 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { json, root } from './support.mjs'
+import { previewArchive } from '../tools/npm/preview.mjs'
 
-const preview = join(root, '.work/npm-release/preview')
-const { compact } = json(join(preview, 'manifest.json'))
+const { archive } = previewArchive('compact')
 const cwd = mkdtempSync(join(tmpdir(), 'vessel-container-'))
 const app = join(cwd, 'app')
 const image = 'vessel-starter-test:' + process.pid
 const docker = (...args) => execFileSync('docker', args, { cwd, encoding:'utf8', timeout:180000 }).trim()
 let container, built = false
 try {
-  execFileSync('tar', ['-xzf', join(preview, 'compact', compact.filename)], { cwd })
+  execFileSync('tar', ['-xzf', '-'], { cwd, input:archive })
   execFileSync(process.execPath, ['package/bin/create-vessel-app.mjs', 'app', '--no-install'], { cwd })
   const route = join(app, 'app/health/[...path]')
   mkdirSync(route, { recursive:true })

@@ -34,7 +34,9 @@ const details={
 function prepare(name) {
   const dir=join(home,name)
   const app=join(dir,'record-shop')
-  createShop(app,{actions:name!=='api',sdk:'vessel-react'})
+  // Keep the exact published actions fixture. It issued the session on
+  // the first POST. The production rehearsal reserves it on the first GET.
+  createShop(app,{actions:name!=='api',sdk:'vessel-react',reserve:false})
   if (name==='redirect') {
     // Explicitly ask for a redirect, even when the cookie is unchanged.
     const file=join(app,'lib/change.server.ts')

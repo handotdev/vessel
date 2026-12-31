@@ -1,6 +1,7 @@
 import { hash, randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, renameSync, writeFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { isNativeError, isProxy } from 'node:util/types'
 
 const key = target => hash('sha256', target, 'hex')
 export const roundMs = number => number == null ? null : Math.round(number * 1000) / 1000
@@ -10,6 +11,28 @@ export function accessLogEnabled(env = process.env) {
   if (value === undefined || value === 'off') return false
   if (value === 'json') return true
   throw new Error('Set VESSEL_ACCESS_LOG to json or off.')
+}
+
+// node:sqlite exposes result codes on native Errors. This field is advisory.
+// Never format a thrown value or inspect messages, SQL, paths or getters.
+const isError = Error.isError ?? isNativeError
+const sqliteNames = new Map([
+  [5,'SQLITE_BUSY'],[6,'SQLITE_LOCKED'],[8,'SQLITE_READONLY'],[10,'SQLITE_IOERR'],
+  [11,'SQLITE_CORRUPT'],[13,'SQLITE_FULL'],[14,'SQLITE_CANTOPEN'],
+  [19,'SQLITE_CONSTRAINT'],[26,'SQLITE_NOTADB'],
+  [266,'SQLITE_IOERR_READ'],[522,'SQLITE_IOERR_SHORT_READ'],[778,'SQLITE_IOERR_WRITE'],
+  [1034,'SQLITE_IOERR_FSYNC'],[1546,'SQLITE_IOERR_TRUNCATE'],
+  [4618,'SQLITE_IOERR_SHMOPEN'],[4874,'SQLITE_IOERR_SHMSIZE'],
+  [5130,'SQLITE_IOERR_SHMLOCK'],[5386,'SQLITE_IOERR_SHMMAP']
+])
+
+export function sqliteFailure(error) {
+  if (isProxy(error) || !isError(error)) return
+  if (Object.getOwnPropertyDescriptor(error,'code')?.value !== 'ERR_SQLITE_ERROR') return
+  const result = Object.getOwnPropertyDescriptor(error,'errcode')?.value
+  if (!Number.isInteger(result) || result < 1 || result > 0xffff) return
+  // The low byte of an extended result is the primary failure class.
+  return sqliteNames.get(result) ?? sqliteNames.get(result & 0xff)
 }
 
 // One completion record per renderer request. Only include fields from the
@@ -33,7 +56,8 @@ export function accessLog(engine, output = process.stdout) {
         method:req.method, route:event.route ?? null, kind:trace?.kind ?? 'other',
         status:res.headersSent ? res.statusCode : null, outcome,
         durationMs:roundMs(performance.now() - start), handlerMs:trace?.timings.handler,
-        cache:trace?.reuse.decision, stoppedAt:trace?.stoppedAt, dropped:dropped || undefined
+        cache:trace?.reuse.decision, stoppedAt:trace?.stoppedAt,
+        sqlite:event.sqlite, dropped:dropped || undefined
       }
       try {
         output.write(JSON.stringify(row) + '\n')

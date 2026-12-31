@@ -1,6 +1,7 @@
 // Build-time only. Nothing in the HTTP server or a generated executable
 // resolves an npm package, invokes npm or looks up a user cache.
 import { execFile } from 'node:child_process'
+import { hostChecksum } from './executable.mjs'
 import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -27,12 +28,12 @@ function check(dir, target, pin, verifyBinary) {
     const template = join(dir, 'vessel')
     if (descriptor.target !== target || descriptor.framework !== 'Vessel' || descriptor.version !== pin.version ||
         sha256(licenses) !== descriptor.licenseSha256 || !lstatSync(template).isFile() ||
-        (verifyBinary && sha256(read(template)) !== descriptor.sha256))
+        (verifyBinary && hostChecksum(template) !== descriptor.sha256))
       throw Error('Runtime checksum mismatch.')
     return { template, descriptor, licenses: licenses.toString() }
   } catch (error) {
     throw Error('Invalid Vessel runtime at ' + dir + '. ' + error.message +
-      ' Remove this cache entry and retry vessel runtime --target ' + target + '.')
+      ' Remove this cache entry and retry npx vessel runtime --target ' + target + '.')
   }
 }
 
@@ -51,15 +52,27 @@ async function install(stage, root, pin, offline) {
     // on minimal systems without tar. No PATH or tar option overrides.
     const tar = ['/usr/bin/tar','/bin/tar'].find(file => existsSync(file))
     if (tar) {
-      const file = join(stage, 'runtime.tgz')
-      writeFileSync(file, bytes, { flag:'wx', mode:0o600 })
       try {
-        await exec(tar, ['-xzf', file, 'package/runtime/vessel', 'package/runtime/host.json', 'package/runtime/licenses.txt'],
+        // Feed the exact bytes that passed SHA-512. Reopening the vendor
+        // path here would let a concurrent replacement change the input.
+        const unpack = exec(tar, ['-xzf', '-', 'package/runtime/vessel', 'package/runtime/host.json', 'package/runtime/licenses.txt'],
           { cwd:stage, env:{ PATH:'/usr/bin:/bin' }, timeout:120000 })
+        let inputError
+        const input = unpack.child.stdin
+        input?.on('error', error => { inputError = error })
+        input?.end(bytes)
+        await unpack
+        // Some readers close the pipe once the selected members are
+        // extracted. The caller checks all three files before installation.
+        if (inputError && inputError.code !== 'EPIPE') throw inputError
         return join(stage, 'package/runtime')
       } catch (error) {
-        if (!['ENOENT','EACCES','EPERM'].includes(error.code))
-          throw Error('Could not install ' + name + '. Failed to unpack the checked archive ' + archive + '.')
+        if (!['ENOENT','EACCES','EPERM'].includes(error.code)) {
+          const failure = Error('Could not install ' + name + '. Failed to unpack the checked archive ' + archive + '.')
+          if (/no space left on device/i.test(error.stderr ?? '')) failure.code = 'ENOSPC'
+          if (/disk quota exceeded/i.test(error.stderr ?? '')) failure.code = 'EDQUOT'
+          throw failure
+        }
       }
     }
   }

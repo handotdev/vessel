@@ -27,7 +27,7 @@ extern "C" JSValue vessel_timer_call(JSContext *c,JSValue fn,int64_t owner) {
 
 // Enter the application once with a single handle scope. The incoming
 // message already belongs to the worker. Retain no reference to it.
-extern "C" int vessel_dispatch(JSContext *c, JSValue handler, int64_t id,
+extern "C" int vessel_dispatch(JSContext *c, JSValue handler, int64_t id, uint64_t request_id,
     const char *route,const char *method,const char *target,
     const vessel_field *fields,size_t count,const uint8_t *body,size_t size) {
     if(!JS_IsFunction(c,handler)||count>VESSEL_MAX_FIELDS)return -1;
@@ -46,12 +46,21 @@ extern "C" int vessel_dispatch(JSContext *c, JSValue handler, int64_t id,
         std::memcpy(b->Data(),body,size);
         data=v8::Uint8Array::New(b,0,size);
     }
+    // Keep all 64 bits of the public event ID. The worker-local continuation
+    // ID above is a different value and never belongs in application code.
+    char digits[21];
+    char *end=digits+sizeof(digits);
+    *--end=0;
+    do {
+        *--end=static_cast<char>('0'+request_id%10);
+        request_id/=10;
+    } while (request_id);
     Local<Value> args[]={v8::Number::New(vm,static_cast<double>(id)),text(c,route),
-        text(c,method),text(c,target),v8::Array::New(vm,rows,count),data};
+        text(c,method),text(c,target),v8::Array::New(vm,rows,count),data,text(c,end)};
     Local<Value> result;
     RequestScope active(vm,args[0]);
     c->pending=true;
-    if(!raw(c,handler).As<v8::Function>()->Call(c->current(),v8::Undefined(vm),6,args).ToLocal(&result)){
+    if(!raw(c,handler).As<v8::Function>()->Call(c->current(),v8::Undefined(vm),7,args).ToLocal(&result)){
         failed(c,caught);
         return -1;
     }

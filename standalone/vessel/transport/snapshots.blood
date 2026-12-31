@@ -1,0 +1,58 @@
+namespace bless
+
+// This table is separate from route selection. A private request, an unlisted
+// parameter or a changed build still reaches the original application route.
+pub struct Snapshot {
+    route: str,
+    target: str,
+    build: str,
+    html: u64,
+    html_zip: u64,
+    json: u64,
+    json_zip: u64,
+}
+
+priv fn entry_number(field: str, optional: bool) -> u64 needs { Embedded } fails { std.sys.IoError } {
+    if optional && field == "0" { return 0 }
+    let id = std.num.parse_u64(field) ?? 0
+    if id < 4 || Embedded.size(id) == 0 { fail std.sys.io(.Invalid, "invalid page entry") }
+    id
+}
+
+pub fn add_snapshot(mut routes: Routes, fields: Vec<str>) needs { Embedded } fails { std.sys.IoError } {
+    if fields.len() != 9 || !fields[3].starts_with("/") || fields[4].len() != 16 ||
+        choose(routes, fields[2]) != fields[0] || pathname(fields[3]) != fields[2] {
+        fail std.sys.io(.Invalid, "invalid page metadata")
+    }
+    routes.pages.insert_str_view(fields[2], Snapshot {
+        route: fields[0].clone(), target: fields[3].clone(), build: fields[4].clone(),
+        html: entry_number(fields[5], false)?, html_zip: entry_number(fields[6], true)?,
+        json: entry_number(fields[7], false)?, json_zip: entry_number(fields[8], true)?,
+    })
+}
+
+// Consult exactly the ordinary listener's public read policy before the
+// transport strips any headers. Use the mapped writer for the body.
+pub fn serve_snapshot(routes: Routes, mut c: Connection, end: u64) -> bool needs { Embedded } {
+    if routes.pages.len() == 0 || !c.request.read || c.request.chunked || c.request.body_len != 0 { return false }
+    let .Some(page) = routes.pages.get_view_str(c.request.path) else { return false }
+    if c.request.id != page.route { return false }
+    let format = page_format(c.inbuf.view_range(0, end), page.target, page.build)
+    if format == 0 { return false }
+    let raw = if format == 2 { page.json } else { page.html }
+    let zipped = if format == 2 { page.json_zip } else { page.html_zip }
+    let item = if c.request.gzip && zipped != 0 { zipped } else { raw }
+    c.to_client.push_str("HTTP/1.1 200 OK\r\nX-Vessel-Request-Id: ${c.request_id}\r\nX-Bless-Engine: standalone\r\nX-Bless-Cache: prerender\r\nX-Content-Type-Options: nosniff\r\nContent-Type: ")
+    c.to_client.push_str(if format == 2 { "application/json" } else { "text/html" })
+    c.to_client.push_str("; charset=utf-8\r\nCache-Control: private, no-store\r\nVary: Accept, Accept-Encoding\r\n")
+    if item != raw { c.to_client.push_str("Content-Encoding: gzip\r\n") }
+    if c.request.close { c.to_client.push_str("Connection: close\r\n") }
+    c.to_client.push_str("Content-Length: ")
+    c.to_client.push_u64(Embedded.size(item))
+    c.to_client.push_str("\r\n\r\n")
+    if !c.request.head_only { c.asset = item }
+    c.outbound.clear()
+    c.phase = COMPLETE
+    c.status = 200
+    true
+}

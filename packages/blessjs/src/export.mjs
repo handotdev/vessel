@@ -151,7 +151,7 @@ async function publicPage(route, modules, path, request, params) {
     snapshot = encodeLoader(value, true, isProxy)
   }
   if (route.browser.islands) {
-    const { markup, state } = renderWidgets(modules,snapshot.data,undefined,route.browser.islands,renderToString)
+    const { markup, state } = renderWidgets(modules,snapshot.data,undefined,route.browser.islands,renderToString,route.widgetLayers)
     return { markup, state, json:snapshot.json }
   }
   return { markup:renderToString(pageTree(modules, snapshot.data)), json:snapshot.json }

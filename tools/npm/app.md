@@ -61,7 +61,7 @@ Add `vessel.config.json` at the app root to configure the server. The first matc
 }
 ```
 
-On a static host, configure redirects, slash rules and the status codes for `404.html` and `500.html` there. The standalone executable currently lacks custom error pages, catch-all routes and routing configuration.
+On a static host, configure redirects, slash rules and the status codes for `404.html` and `500.html` there. The standalone executable uses the same catch-all routes, redirects, slash rules and custom error pages as the regular server.
 
 ## Commands
 
@@ -84,7 +84,7 @@ The dev terminal shows the failing step and source location when available. To i
 
 Commit the lockfile. On another machine, run `npm ci --ignore-scripts --include=dev --include=optional` using a patched Node.js release (22.24.0 or newer) and npm 10+. Blood is bundled for Apple silicon and glibc Linux on ARM64 and x64. To use the direct Node renderer run `npm run dev -- --engine node` or `npm start -- --engine node`.
 
-The standalone executable embeds V8 and supports a subset of Node APIs. Use the ordinary build for apps that depend on native Node addons.
+The standalone executable embeds Blood, V8, public assets and opted-in prerendered pages. Use the ordinary build for Node addons, `pg`, shutdown callbacks, streaming React pages or multipart actions. Run `npx vessel explain /` to inspect a route. Build with `--standalone` to check actual server imports, then test the executable on the target machine.
 
 ## Before you deploy
 

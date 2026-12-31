@@ -12,10 +12,10 @@ mkdir -p /out obj
   grep -Fx "target: $target" MANIFEST.txt
   sha256sum --check --quiet SHA256SUMS
   # With plain IR Clang's -Oz alone does not attach size hints to functions.
-  # Keep the HTTP and poll loops free of size hints. Mark only the standard
-  # library and startup routines, after verifying the original compiler IR.
+  # Apply the same size policy to ordinary definitions in every unit.
+  # The target and original checksums above cover the unmodified Blood IR.
   for unit in *.ll; do
-    sed -i -E '/^define .*(@blood\$std\.|bless\.(supervise|spawn_renderer|stop_renderer|production|main|renderer|serve|start_renderer|bind_port|preload|load_file|read_manifest|parse_routes|owns_run|clean_run|exited|renderer_ready)[_$])/{s/ #0 \{$/ minsize optsize #0 {/;}' "$unit"
+    sed -i -E '/^define /{s/ #0 \{$/ minsize optsize #0 {/;}' "$unit"
   done
   grep -q ' minsize optsize #0 {' *.ll
   CFLAGS=$(sed -n 's/^cflags: //p' MANIFEST.txt)

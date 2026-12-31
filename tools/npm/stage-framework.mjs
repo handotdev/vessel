@@ -8,14 +8,14 @@ import { sourceFile } from '../../standalone/vessel/product.mjs'
 // adapting the public product name. Keep the original native ABI and assets.
 export const frameworkFiles = [
   'delivery.mjs', 'widget-plan.mjs', 'widget-server.mjs', 'widget-client.mjs',
-  'action.mjs', 'form-page.mjs', 'multipart.mjs', 'tree.mjs', 'static-view.mjs', 'stream-page.mjs',
+  'action.mjs', 'form-page.mjs', 'multipart.mjs', 'tree.mjs', 'list-view.mjs', 'list-shape.mjs', 'list-plan.mjs', 'static-view.mjs', 'stream-page.mjs',
   'assets.mjs', 'build.mjs', 'cache.mjs', 'client.mjs', 'compile-plugins.mjs',
   'dev.mjs', 'dev-entry.mjs', 'dev-browser-issue.mjs', 'dev-diagnostics.mjs', 'dev-issues.mjs',
   'dev-outputs.mjs', 'dev-overlay.mjs', 'dev-overlay-styles.mjs', 'explain.mjs',
   'document.mjs', 'export.mjs', 'footprint.mjs', 'index.d.ts', 'index.mjs', 'origin.mjs', 'responses.mjs', 'server-limits.mjs',
   'renderer.mjs', 'server-node.mjs', 'server.d.ts', 'shutdown.mjs',
-  'serialize.mjs', 'standalone/bundle.mjs', 'standalone/renderer.mjs', 'standalone/shared-cache.mjs',
-  'manifest.mjs', 'match.mjs', 'routes.mjs', 'routing-config.mjs', 'runtime.mjs', 'serve.mjs', 'split.mjs', 'trace.mjs'
+  'serialize.mjs', 'standalone/bundle.mjs', 'standalone/diagnostics.mjs', 'standalone/inspect.mjs', 'standalone/manifest.mjs', 'standalone/renderer.mjs', 'standalone/shims/sqlite.mjs', 'standalone/shared-cache.mjs', 'standalone/web-http.mjs',
+  'manifest.mjs', 'match.mjs', 'redirects.mjs', 'routes.mjs', 'routing-config.mjs', 'runtime.mjs', 'serve.mjs', 'split.mjs', 'trace.mjs'
 ]
 
 // Keep locations stable for diagnostics. Only drop standalone explanations
@@ -55,7 +55,17 @@ export function stageFramework(sdk) {
       const release = readFileSync(dest, 'utf8')
       if (!entry.test(code) || !entry.test(release)) throw Error('Review the standalone entry point.')
       if (!hint.test(code) || !hint.test(release)) throw Error('Review the standalone build hint.')
-      const fallback = code.match(hint)[0].replaceAll('bless ', 'vessel ')
+      // Only the registry CLI supports --runtime. The checkout wraps a
+      // frozen file dependency. Check its original hint before replacing it.
+      const checkout = name === 'vesseljs'
+      const original = code.match(hint)[0]
+      if (!original.includes('bless build and bless start')) throw Error('Review the standalone recovery commands.')
+      const fallback = original.replace('bless build and bless start',
+        checkout ? 'npm run build and npm start' : 'npx vessel build --runtime node and npm start')
+      const expected = checkout
+        ? "const fallback = 'For Node-only dependencies use vessel build and vessel start --engine node.'"
+        : fallback
+      if (expected !== release.match(hint)[0]) throw Error('Review the packaged Node recovery command.')
       const bootstrap = code.match(entry)[0]
       const define = `'process.env.NODE_ENV':'"production"'`
       if (!release.includes(define)) throw Error('Review standalone build mode defines.')
@@ -66,9 +76,9 @@ export function stageFramework(sdk) {
     if (['compile-plugins.mjs', 'footprint.mjs', 'widget-plan.mjs'].includes(file)) code = code.replaceAll("'blessjs/", "'" + name + "/")
       .replaceAll("'blessjs'", "'" + name + "'")
     // The workspace renderer already uses the standalone request optimizations.
-    if (['assets.mjs', 'manifest.mjs', 'origin.mjs', 'serve.mjs', 'explain.mjs'].includes(file))
+    if (['assets.mjs', 'manifest.mjs', 'origin.mjs', 'serve.mjs', 'explain.mjs', 'standalone/inspect.mjs'].includes(file))
       code = sourceFile('src/' + file, code)
-    if (file === 'runtime.mjs' || file === 'shutdown.mjs' || file === 'standalone/renderer.mjs') code = code.replaceAll('Bless ·', 'Vessel ·')
+    if (['runtime.mjs', 'shutdown.mjs', 'standalone/renderer.mjs', 'standalone/shims/sqlite.mjs'].includes(file)) code = code.replaceAll('Bless ·', 'Vessel ·')
     if (file === 'client.mjs') code = code.replace("'Bless'", "'Vessel'")
       .replace('application/vnd.bless+json', 'application/vnd.vessel+json')
     if (name === 'vessel-react' && file.endsWith('.mjs')) code = packagedSource(code)

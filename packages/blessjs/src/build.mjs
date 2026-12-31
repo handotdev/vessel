@@ -5,7 +5,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as esbuild from 'esbuild'
 import { readConfig } from './routing-config.mjs'
-import { discover, hash } from './routes.mjs'
+import { checkStandaloneRoutes, discover, hash } from './routes.mjs'
 import { devOutputs, refreshHistory } from './dev-outputs.mjs'
 import { outputRoot, readBuild } from './manifest.mjs'
 import { compareBuilds, contributorIndex } from './footprint.mjs'
@@ -91,6 +91,9 @@ function options(root, directory, routes, dev, policies, allRoutes, history, pre
       entryPoints: client, outdir: join(directory, 'client'),
       loader: Object.fromEntries(['.svg','.png','.jpg','.jpeg','.webp','.avif','.woff','.woff2','.ttf','.gif','.ico'].map(ext => [ext, 'file'])),
       define: { ...base.define, __BLESS_DEV__: String(dev), __VESSEL_FORMS__: String(dev || prepared.forms),
+        // Retain the basic React error boundary in every full page. Loading
+        // a custom fallback needs extra code only when app/error.tsx exists.
+        __VESSEL_ERROR_PAGE__: String(dev || allRoutes.some(route => route.special === 'error')),
         __VESSEL_STREAMS__: String(dev || prepared.streams), __VESSEL_UPLOADS__: String(dev || prepared.uploads) },
       plugins: [clientBoundary(root, pages, dev, policies, history, layouts, prepared, transformed), styles(root, true, sheets)]
     },
@@ -129,7 +132,7 @@ function graph(root, metafile) {
 }
 
 function assemble(root, dir, manifest, dev, policies, browser, node, memory, prior, pending, prepared) {
-  const { routing, budget } = readConfig(root)
+  const { routing, budget, runtime } = readConfig(root)
   const clientGraph = graph(root, browser)
   const serverGraph = graph(root, node)
   const contributors = contributorIndex(browser)
@@ -139,7 +142,7 @@ function assemble(root, dir, manifest, dev, policies, browser, node, memory, pri
   // Keep client modules in mixed apps for incoming Link navigations. In a
   // wholly static site no browser can initiate one, so don't compress, ship
   // or serve the bootstrap, any generated modules, or the navigation index.
-  const html = new Set(), islands = new Map(), plain = new Set()
+  const html = new Set(), islands = new Map(), plain = new Set(), groups = new Map()
   const sdk = relative(root,join(source,'index.mjs'))
   if (!dev) {
     const verify = contentVerifier(browser.inputs,prepared.sources)
@@ -147,14 +150,23 @@ function assemble(root, dir, manifest, dev, policies, browser, node, memory, pri
   }
   const verifyWidgets = !dev && widgetVerifier(browser.inputs,prepared.sources,sdk)
   if (!dev) for (const route of manifest.routes) {
-    if (route.kind !== 'page' || !route.layouts.every(file=>plain.has(file))) continue
+    if (route.kind !== 'page') continue
     const policy = policies.get(route.file)
     if (policy?.stream) continue
-    if (plain.has(route.file)) html.add(route.file)
-    else if (!route.special && verifyWidgets(route.file,policy?.widgets)) {
-      const entry = clientGraph.entries.get('vessel-widget:' + route.id)
-      if (entry) islands.set(route.file,entry)
+    const simple = route.layouts.every(file=>plain.has(file))
+    if (simple && plain.has(route.file)) {
+      html.add(route.file)
+      continue
     }
+    if (route.special) continue
+    const group = !simple && prepared.groups.get(route.file)?.find(({owners})=>
+      [...route.layouts,route.file].every(file=>plain.has(file) !== owners.some(item=>item.file===file)))
+    if (group) {
+      if (!group.owners.every(({file,plan})=>verifyWidgets(file,plan))) continue
+      groups.set(route.file,group)
+    } else if (!simple || !verifyWidgets(route.file,policy?.widgets)) continue
+    const entry = clientGraph.entries.get('vessel-widget:' + (group ? group.id : route.id))
+    if (entry) islands.set(route.file,entry)
   }
   const needsClient = dev || manifest.routes.some(route => route.kind === 'page' && !html.has(route.file) && !islands.has(route.file))
   let outputs = Object.keys(browser.outputs)
@@ -206,10 +218,20 @@ function assemble(root, dir, manifest, dev, policies, browser, node, memory, pri
     if (route.special && policy.action) throw new Error(`${route.file} cannot handle form submissions. Move action() to a page.`)
     if (route.special && policy.stream) throw new Error(`${route.file} cannot stream an error page. Move stream to a page.tsx file.`)
     if (policy.stream) route.stream = true
-    if (!dev && policy.omitRequest && !policy.stream && !policy.seconds) route.omitRequest = true
+    if (!dev && !policy.stream && !policy.seconds) {
+      if (policy.omitRequest) route.omitRequest = true
+      if (policy.omitHeaders) route.omitHeaders = true
+      if (policy.requestMetadata) route.requestMetadata = true
+    }
     if (!dev && policy.prerender && !route.special) route.prerender = true
     route.seconds = policy.seconds ?? null
     const island = islands.get(route.file)
+    if (policy.direct && policy.fixedPage && !route.layouts.length && html.has(route.file))
+      route.direct = true
+    if (policy.lists && (island || html.has(route.file))) {
+      route.lists = true
+      if (policy.direct && policy.fixedPage && policy.listPlan) route.listPlan = policy.listPlan
+    }
     const all = html.has(route.file) ? [] : clientGraph.closure(island ? [island] : [boot, ...entries]).filter(js)
     const used = new Set(clientGraph.inputs(files, true))
     route.serverOnly = route.serverOnly.filter(path => !used.has(path)).sort()
@@ -218,15 +240,21 @@ function assemble(root, dir, manifest, dev, policies, browser, node, memory, pri
     if (policy.action) route.browser.action = true
     if (policy.multipart) route.browser.multipart = true
     if (island) {
-      route.widgets = policy.widgets.order
+      const group = groups.get(route.file)
+      if (group) route.widgetLayers = group.owners.map(item=>item.index)
+      route.widgets = group ? group.order : policy.widgets.order
       route.browser.islands = route.widgets.length
     }
     route.js = all.map(url)
     if (!dev) route.delivery = delivery(route,policies,plain)
     route.contributors = all.length ? contributors(all, files) : []
-    if (island) for (const item of route.contributors) if (item.file === 'vessel-widget:' + route.id) {
-      item.file = route.file
-      item.chain = [route.file]
+    if (island) for (const item of route.contributors) {
+      const group = groups.get(route.file)
+      const owner = group?.owners.find(o=>item.file === 'vessel-part:' + hash(o.file))
+      if (owner || item.file === 'vessel-widget:' + (group?.id ?? route.id)) {
+        item.file = owner?.file ?? (group?.owners.length === 1 ? group.owners[0].file : route.file)
+        item.chain = [item.file]
+      }
     }
     return route
   })
@@ -281,6 +309,9 @@ function assemble(root, dir, manifest, dev, policies, browser, node, memory, pri
   compareBuilds(prior,routes,byURL)
   const build = { version: 1, footprint:1, id, dev, boot: bootstrap, index:indexURL, sections, routes, assets, routing }
   if (!dev) Object.defineProperty(build, 'browserInputs', { value: Object.keys(browser.inputs) })
+  // Retain the resolved server imports only until the decision is made.
+  // Never expose the source graph in manifests or navigation responses.
+  if (dev && runtime === 'auto') Object.defineProperty(build,'serverInputs',{value:node.inputs})
   writeFileSync(join(dir, 'manifest.json'), JSON.stringify(build, null, dev ? 0 : 2) + '\n', { mode: 0o600 })
   if (memory) Object.defineProperty(build, 'memory', { value: memory })
   return build
@@ -305,7 +336,7 @@ function shareRuntime() {
   } }
 }
 
-export function compiler(root, dir, dev = false, prior) {
+export function compiler(root, dir, dev = false, prior, select) {
   let key, contexts, sizes, discovered, runtime, bootstrap
   const materialized = new Map()
   const policies = new Map()
@@ -390,6 +421,7 @@ export function compiler(root, dir, dev = false, prior) {
       const memory = dev && devOutputs(root, dir, results.map(r => r.value), sizes, materialized)
       sizes = memory?.sizes
       const nextBuild = assemble(root, dir, manifest, dev, policies, results[0].value.metafile, results[1].value.metafile, memory, prior,pending,prepared)
+      if (select) nextBuild.runtime = select(nextBuild,results[1].value.metafile.inputs)
       // Exclude non-enumerable buffers and release the previous graph.
       prior = { ...nextBuild }
       return nextBuild
@@ -397,29 +429,55 @@ export function compiler(root, dir, dev = false, prior) {
   }
 }
 
-export async function buildApp(root, stageRelease, prepareRelease) {
+export async function buildApp(root, stageRelease, prepareRelease, {prerender=true, checkOnly=false, select} = {}) {
+  if (checkOnly && (stageRelease || !prepareRelease)) throw Error('A compatibility check needs a linker and no publisher.')
   const start = performance.now()
   const out = outputRoot(root, 'build')
   const stage = mkdtempSync(join(out, 'stage-'))
   let prior
   try { prior = readBuild(join(out,'build')) } catch { /* A missing or invalid older manifest cannot block a clean build. */ }
-  const build = compiler(root, stage, false, prior)
+  const build = compiler(root, stage, false, prior, select)
   try {
     const graph = build.run().then(manifest => ({ manifest, bundleMs: Math.round(performance.now() - start) }))
     const types = Promise.resolve().then(() => typeCheck(root))
     // The packaged standalone linker can overlap the type checker. An
     // ordinary build must pass both checks before executing any app code.
-    const linked = prepareRelease && graph.then(({manifest}) => prepareRelease(manifest), () => undefined)
+    const linked = prepareRelease && graph.then(({manifest}) => {
+      if (manifest.runtime?.selected !== 'node') return prepareRelease(manifest)
+    }, () => undefined)
     const results = await Promise.allSettled([graph, types, linked])
     const errors = results.slice(0,2).filter(r => r.status === 'rejected').map(r => diagnostic(r.reason))
     if (errors.length) throw new Error(errors.join('\n'))
     const { manifest, bundleMs } = results[0].value
+    if (manifest.runtime?.selected === 'node') {
+      // Only a positive compatibility decision can pick Node. A failed
+      // type check, linker, download or signature is always fatal.
+      stageRelease = prepareRelease = undefined
+    }
+    // The check uses the same compiler, type checker and standalone linker.
+    // Dispose the temporary stage without running app code or rotating builds.
+    if (checkOnly) {
+      if (results[2].status === 'rejected') throw results[2].reason
+      return
+    }
     // Optional targets finish packaging inside the same private build
     // stage. Publish the report and graph only after packaging succeeds.
-    if (!stageRelease && manifest.routes.some(route => route.prerender)) {
+    if (prerender && (!stageRelease || prepareRelease) && manifest.routes.some(route => route.prerender)) {
+      // Prerender only after type checking and portable dependency checks.
+      // Static export has its own traversal and must never run loaders twice.
+      if (prepareRelease) {
+        if (results[2].status === 'rejected') throw results[2].reason
+        checkStandaloneRoutes(manifest,{embeddedRouting:true})
+      }
+      const previousId = manifest.id
       const { prerenderPages } = await import('./export.mjs')
       await prerenderPages(stage, manifest)
+      // External content is part of the build ID. Relink just the embedded
+      // program so live and prebuilt pages agree on the browser contract.
+      if (prepareRelease && manifest.id !== previousId)
+        results[2].value = await prepareRelease(manifest)
     }
+    if (select) writeFileSync(join(stage,'manifest.json'), JSON.stringify(manifest,null,2)+'\n',{mode:0o600})
     const publish = await stageRelease?.(stage, manifest, results[2])
     const previous = stage + '.previous', dest = join(out, 'build')
     if (existsSync(dest)) renameSync(dest, previous)

@@ -10,7 +10,8 @@ export function packaged(directory,build) {
     if (report.build !== build.id || report.engine !== 'standalone') return
     const {target,js,blood,sqlite,curl,mbedtls,output,bytes,hostBytes,sizes,sha256,payload,packages}=report
     const largest=report.inputs.filter(item=>item.bytes>0).slice(0,6)
-    return {target,js,blood,sqlite,curl,mbedtls,output,bytes,hostBytes,sizes,sha256,payload,packages,largest}
+    return {target,js,blood,sqlite,curl,mbedtls,output,bytes,hostBytes,sizes,sha256,payload,packages,largest,
+      ...(report.prerender && {prerender:report.prerender})}
   } catch { return undefined }
 }
 

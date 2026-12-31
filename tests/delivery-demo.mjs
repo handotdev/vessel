@@ -28,8 +28,8 @@ async function publicTempo() {
   try {
     const response=await page.goto(server.url+'/tempo')
     assert.equal(response.status(),200)
-    assert.equal(response.headers()['x-bless-engine'],'blood')
-    assert.equal(response.headers()['x-bless-cache'],'prerender')
+    assert.equal(response.headers()['x-bless-engine'],packed?'blood':'standalone')
+    assert.equal(response.headers()['x-bless-cache'],meta.verified?.prerenderDisabled?'none':'prerender')
     const tap=page.getByRole('button',{name:'Tap the beat'})
     await tap.click({timeout:5500})
     await tap.press('Space')
@@ -88,7 +88,7 @@ async function check(width,javaScriptEnabled) {
       page.waitForResponse(r=>r.request().isNavigationRequest() && new URL(r.url()).pathname==='/tempo'),
       page.getByRole('link',{name:'Tap tempo'}).click()
     ])
-    if (packed) {
+    if (packed||meta.verified) {
       assert.equal(response.status(),200)
       assert.equal(response.headers()['x-bless-cache'],'none')
       assert.equal(response.headers()['cache-control'],'private, no-store')
@@ -139,7 +139,7 @@ try {
     server=await launch(file,{cwd:home,workers:4})
   }
   chrome=await chromium.launch(process.env.CHROME?{executablePath:process.env.CHROME}:{channel:'chrome'})
-  if (packed) await publicTempo()
+  if (packed||meta.verified) await publicTempo()
   for (const width of [1344,390]) for (const enabled of [true,false]) await check(width,enabled)
 } finally {
   await chrome?.close()

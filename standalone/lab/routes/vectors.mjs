@@ -6,6 +6,13 @@ export const suites=[
   ['tiny',5,700],['boundary',11,700],['threshold',12,700],['uniform',96,3000],
   ['overlap',499,6000],['language',1000,6500],['mixed',1000,7000],['long',48,800]
 ]
+// Keep the original tables available to the historical depth-index test.
+// Exercise the production lookup cutover and variable-depth cases separately.
+export const productionSuites=[
+  ...suites,['single',1,700],['one-tail',1,700],
+  ['below',15,1700],['cutover',16,1700],['above',17,1700],
+  ['tails',754,7500],['wildcards',64,2500]
+]
 const parts=['en','es','日本語','alpha','naïve','clay','a+b','2026','New York','%2F','📦','x']
 function fixture(name,count){
   const input=[['home','page','/'],['featured','page','/en/records/new'],['file','public','/tokens/cover.svg']]
@@ -13,7 +20,13 @@ function fixture(name,count){
     const id='d'+i
     const a='s'+Math.floor(i/11),b='t'+(i%11)
     let pattern
-    if(name==='uniform')pattern='/catalog/category'+i+'/item/[id]'
+    if(name==='one-tail')pattern='/café/[lang]/records/[...rest]'
+    else if(name==='wildcards')pattern='/'+Array.from({length:i+1},(_,n)=>'[p'+n+']').join('/')
+    else if(name==='tails')pattern=i===count-1?'/[...rest]':[
+      '/[lang]/'+a+'/[...rest]','/en/'+a+'/'+b+'/[item]','/en/'+a+'/[org]/[...rest]',
+      '/[region]/'+a+'/[tag]/'+b,'/'+a+'/[...slug]','/[lang]/[name]/'+b+'/[...rest]'
+    ][i%6]
+    else if(name==='uniform')pattern='/catalog/category'+i+'/item/[id]'
     else if(name==='language')pattern='/[lang]/store/[team]/dept'+i+'/[product]'
     else if(name==='long')pattern='/[user]'+'/a'.repeat(32)+'/n'+i+'/[group]/[id]'
     else if(name==='overlap')pattern=[
@@ -40,6 +53,10 @@ export function vectors([name,count,total]){
   for(let i=0;paths.length<total;i++){
     const rule=routes[3+(i<count?i:random(count))]
     let target=rule.pattern.replace(/\[\w+\]/g,()=>encodeURIComponent(parts[random(parts.length)]))
+    if(target.includes('[...')){
+      const tail=Array.from({length:1+i%5},()=>encodeURIComponent(parts[random(parts.length)]))
+      target=target.replace(/\[\.\.\.\w+\]/,tail.join('/'))
+    }
     if(i>=count)switch(i%9){
       case 0:target+='/missing';break
       case 1:target=target.slice(0,target.lastIndexOf('/'));break

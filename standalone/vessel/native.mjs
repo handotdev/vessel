@@ -57,6 +57,7 @@ function mac({study,lib,cmd,record,defines}){
   }
   // Build from the pinned source on every link, never a cached compact VM object.
   record(join(work,'download/sqlite-amalgamation-3550000/sqlite3.c'))
+  record(join(work,'download/sqlite-amalgamation-3550000/sqlite3.h'))
   const sqliteSource=cmd('env','CC=clang','sh',record(join(lab,'sqlite.sh')),work,'sqlite')
   assert.equal(sqliteSource,digest(join(study,'sqlite/sqlite3.c')))
   cmd('ar','rcs','lib/libvm.a','sqlite/sqlite3.o')
@@ -68,7 +69,8 @@ function mac({study,lib,cmd,record,defines}){
     return name
   })
   const cpp=['-std=c++20','-O3','-fno-exceptions','-fno-rtti','-mmacosx-version-min=15.0',
-    '-Wall','-Wextra','-Werror','-isystem',join(v8,'v8-158.1.0/v8/include'),...defines]
+    '-Wall','-Wextra','-Werror','-isystem',join(v8,'v8-158.1.0/v8/include'),
+    '-isystem',join(work,'download/sqlite-amalgamation-3550000'),...defines]
   for(const f of ['libv8.a','libtemporal.a'])copy(record(join(v8,f)),join(lib,f))
   cmd('clang++',...cpp,'-c','chromium.cc','-o','chromium.o')
   cmd('ar','rcs','lib/libbridge.a',...objects,'chromium.o')
@@ -117,7 +119,7 @@ export function buildHost(run,target,variant){
     .replace('"bridge"','"bridge", "v8", "temporal", "c++"')
   const code={}
   const dest=make(join(study,'src'))
-  for(const f of ['chunks.blood','routes.blood','http.blood'])code[f]=text(record('native/src/'+f))
+  for(const f of ['chunks.blood','routes.blood','http.blood','listen.blood'])code[f]=text(record('native/src/'+f))
   for(const f of readdirSync('standalone/native/src').filter(n=>n.endsWith('.blood')).sort()){
     const content=text(record('standalone/native/src/'+f))
     code[f]=f==='server.blood'?server(content):content
@@ -132,6 +134,20 @@ export function buildHost(run,target,variant){
   if(variant!=='base')specialize(bridge,['headers','values'].includes(variant)?variant:'fast',record)
   const read=name=>text(record(join(here,'v8',name)))
   const wire=transfers.includes(variant)?'wired':variant
+  if(wire==='wired'){
+    // Keep preparation, stepping errors, statement cleanup and accounting in
+    // the C driver. Let V8 construct a whole result with local handles.
+    bridge['chromium.cc']+='\n'+read('rows.cc')
+    const db=replace(bridge['database.c'],/static JSValue column\([^]*?(?=static JSValue results\()/,
+      'extern JSValue vessel_read_rows(JSContext *,sqlite3_stmt *,bool,JSValue (*)(JSContext *,int));\n')
+    bridge['database.c']=replace(db,/    JSValue rows = all \?[^]*?    return sql_error\(ctx,rc\);/,
+      '    return vessel_read_rows(ctx,stmt,all,sql_error);')
+    // The public read policy must run on the unmodified validated request.
+    // Keep the ordinary listener's policy and its tests verbatim.
+    const policy=text(record('native/src/prerender.blood'))
+    code['public-read.blood']=replace(policy,/^[\s\S]*?(?=\/\/ These exact transport fields)/,'namespace bless\n\n')
+    assert(code['public-read.blood'].includes('pub fn page_format('))
+  }
   const active=transports.includes(wire)?'core':wire
   directCalls(bridge,read,['clock','core'].includes(active),['dispatch','core'].includes(active))
   delivery(bridge,read,variant)

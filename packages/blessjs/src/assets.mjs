@@ -46,7 +46,10 @@ export function inventory(path, kind, file, directory, dev) {
     contents = readFileSync(absolute)
     const compressed = gzipSync(contents, { level: 6 })
     entry.gzip = compressed.length
-    if (bytes >= 1024 && compressed.length < bytes) {
+    // A navigation can load several short JS chunks. We already paid for
+    // gzip to report its size. Keep the smaller body only for a useful win.
+    const chunk = kind === 'asset' && type === types['.js'] && bytes >= 512 && bytes - compressed.length >= 128
+    if (chunk || (bytes >= 1024 && compressed.length < bytes)) {
       entry.compressed = file + '.bless-gzip'
       writeFileSync(join(directory, entry.compressed), compressed)
     }

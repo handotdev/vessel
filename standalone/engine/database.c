@@ -277,6 +277,26 @@ static NATIVE(db_wal) {
     return JS_UNDEFINED;
 }
 
+// A fixed lock request, never caller SQL. Returning false is safe only
+// before a transaction exists. Preserve the configured connection wait,
+// request deadline and normal statement and commit error reporting.
+static NATIVE(db_try_begin) {
+    REQUIRE(1);
+    struct engine *e=JS_GetContextOpaque(ctx);
+    int index=handle(ctx,argv[0],false);
+    if (index<0) return JS_EXCEPTION;
+    sqlite3 *db=e->db[index];
+    const bool idle=sqlite3_get_autocommit(db);
+    int rc=sqlite3_exec(db,"BEGIN IMMEDIATE",NULL,NULL,NULL);
+    track_transaction(e,index);
+    if (rc==SQLITE_OK) return JS_NewBool(ctx,true);
+    if (idle && (rc & 255)==SQLITE_BUSY && sqlite3_get_autocommit(db) && !expired(e)) {
+        ++e->db_write_deferrals;
+        return JS_NewBool(ctx,false);
+    }
+    return sql_error(ctx,rc);
+}
+
 static NATIVE(db_exec) {
     REQUIRE(2);
     struct engine *e=JS_GetContextOpaque(ctx);
@@ -430,6 +450,7 @@ void register_database(JSContext *ctx, JSValue obj) {
     register_function(ctx,obj,"dbClose",db_close,1);
     register_function(ctx,obj,"dbExec",db_exec,2);
     register_function(ctx,obj,"dbWal",db_wal,1);
+    register_function(ctx,obj,"dbTryBegin",db_try_begin,1);
     register_function(ctx,obj,"dbTransaction",db_transaction,1);
     register_function(ctx,obj,"dbQuery",db_query,4);
 }

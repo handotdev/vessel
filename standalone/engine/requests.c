@@ -185,6 +185,18 @@ static bool incomplete(JSContext *ctx,struct request *r,int status) {
     JS_ThrowPlainError(ctx,"Unfinished synchronous SQLite transaction");
     return true;
 }
+// The configured public target survived redirect resolution. Blood still
+// owns the original decoded path. JS cannot specify a path or payload index.
+static NATIVE(public_file) {
+    REQUIRE(1);
+    struct request *r=lookup(ctx,argv[0]);
+    if (!r) return JS_UNDEFINED;
+    if (r->streaming || strcmp(r->route,"__check") || (strcmp(r->method,"GET") && !r->head))
+        return JS_ThrowTypeError(ctx,"Expected a pending public read");
+    r->status=200;
+    finish(ctx,r,PUBLIC_FILE,NULL);
+    return JS_UNDEFINED;
+}
 static NATIVE(respond) {
     REQUIRE(4);
     struct request *r=lookup(ctx,argv[0]);
@@ -296,6 +308,7 @@ static NATIVE(trace_request) {
 }
 void register_responses(JSContext *ctx, JSValue obj) {
     register_function(ctx,obj,"respond",respond,4);
+    register_function(ctx,obj,"publicFile",public_file,1);
     register_function(ctx,obj,"start",start_stream,3);
     register_function(ctx,obj,"write",write_chunk,3);
     register_function(ctx,obj,"end",end_stream,1);
