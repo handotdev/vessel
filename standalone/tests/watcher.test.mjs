@@ -38,7 +38,14 @@ test('late rename for the same inode after a direct write does not schedule a se
     fs.mkdirSync(output,{recursive:true})
     close=await development(project,output,async manifest=>{builds.push(manifest.id)})
     await built(1)
-    const notify=()=>handlers.get(app).deliver('rename','page.tsx')
+    // macOS delivers filenames relative to a single project stream.
+    // Other platforms watch each top-level directory independently.
+    const tree=process.platform==='darwin'
+    const notify=()=>{
+      const watcher=handlers.get(tree?project:app)
+      assert.ok(watcher,'Missing directory discovery watcher')
+      watcher.deliver('rename',tree?'app/page.tsx':'page.tsx')
+    }
     const replace=n=>{
       fs.writeFileSync(join(project,'temp'),source(n))
       fs.renameSync(join(project,'temp'),script)
