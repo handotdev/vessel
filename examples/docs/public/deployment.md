@@ -98,7 +98,7 @@ Visit the `.pages.dev` URL. Repeat the last command after each export. If you la
 
 ## Compare build support
 
-The regular server runs your app on Node.js with either HTTP engine. A static export writes files for a host to serve. A standalone build packages the app and its runtime in one executable.
+This table covers `0.2.0-alpha.32`. The regular server runs your app on Node.js with either HTTP engine. A static export writes files for a host to serve. A standalone build packages the app and its runtime in one executable. See [unreleased executable changes](https://vesseljs.com/deployment#part-4) below.
 
 | Routing | Server | Static | Standalone |
 | --- | --- | --- | --- |
@@ -223,7 +223,11 @@ Test by sending a write to one process and watching the other. Check that a retr
 
 ## Build one executable
 
-The standalone build rejects catch-all routes, redirect rules, non-default `trailingSlash` settings, custom error pages, [multipart actions](https://vesseljs.com/data#uploads), [streaming pages](https://vesseljs.com/rendering#streaming) and [shutdown hooks](https://vesseljs.com/deployment#shutdown). If you use any of these, run `npm run build` and `npm start` with a [regular server](https://vesseljs.com/deployment#part-2).
+Use the [regular server](https://vesseljs.com/deployment#part-2) for catch-all routes, redirects, trailing slash rules and custom error pages on `0.2.0-alpha.32`.
+
+Unreleased changes add these routing features to the executable. You can also opt public pages into [prerendering](https://vesseljs.com/deployment#mixed-pages). A request with a session cookie still runs the loader. Rebuild the executable to refresh the public copy.
+
+Keep [multipart actions](https://vesseljs.com/data#uploads), [streaming React pages](https://vesseljs.com/rendering#streaming), [shutdown hooks](https://vesseljs.com/deployment#shutdown) and Node.js database drivers such as `pg` on the regular server. Run `npm run build` and `npm start`. The unreleased build explains which route or import needs Node.js.
 
 The experimental executable packages Blood, V8, routes, browser code and public assets. Use Node.js and npm to build it. The target machine needs compatible system libraries and no Node installation.
 

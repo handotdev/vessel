@@ -121,7 +121,7 @@ export default function Guide({ data }: PageProps<typeof load>) {
 }
 ```
 
-A regular server matches new paths on request. For [static export](https://vesseljs.com/deployment#export), `generateStaticParams()` lists the paths to build. The [standalone build](https://vesseljs.com/deployment#part-4) rejects catch-all routes.
+A regular server matches new paths on request. For [static export](https://vesseljs.com/deployment#export), `generateStaticParams()` lists the paths to build. The [standalone build](https://vesseljs.com/deployment#part-4) in `0.2.0-alpha.32` rejects catch-all routes. The unreleased executable also matches these paths at request time.
 
 ## Redirect URLs and handle errors
 

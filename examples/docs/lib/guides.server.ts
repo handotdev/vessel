@@ -81,7 +81,7 @@ const pages: Record<string,Section[]> = {
       "A catch-all folder such as `[...slug]` matches one or more segments. At `/docs/guides/routing`, `params.slug` is `[\"guides\", \"routing\"]`. Add `app/docs/page.tsx` separately to serve `/docs`.",
       "The second type argument in `LoadContext<never, \"slug\">` names the array parameter. Open `/docs/guides/routing` after saving this page. You should see “guides / routing”."
     ], examples:[code(samples.catchAll,"app/docs/[...slug]/page.tsx")],
-      after:"A regular server matches new paths on request. For [static export](/deployment#export), `generateStaticParams()` lists the paths to build. The [standalone build](/deployment#part-4) rejects catch-all routes." },
+      after:"A regular server matches new paths on request. For [static export](/deployment#export), `generateStaticParams()` lists the paths to build. The [standalone build](/deployment#part-4) in `0.2.0-alpha.32` rejects catch-all routes. The unreleased executable also matches these paths at request time." },
     { id:"redirects", title:"Redirect URLs and handle errors", text:[
       "With the [catch-all page](#catch-all) in place, add these rules beside `package.json`. Visit `/old/guides/routing?q=blue`. The server redirects to `/docs/guides/routing?q=blue` and preserves the query.",
       "The first matching redirect runs before slash rules, public files and pages. Set `permanent` to true for 308 or omit it for 307. Set `trailingSlash` to `always` or `never` to enforce one form. The default, `ignore`, accepts either."
@@ -178,6 +178,10 @@ const pages: Record<string,Section[]> = {
       "Create `app/about/page.tsx`. Only the vote button needs state. Vessel starts React for this control and leaves the rest of the article as HTML."
     ], examples:[code(samples.vote,"app/about/page.tsx")],
       after:"Keep the control as the only child of a stable element such as `aside`. Pass simple values from a loader or literal props. Independent controls can’t share React context." },
+    { id:"layout-controls", title:"Share a control across pages", text:[
+      "In the next release, you can put a cart button in `app/layout.tsx`. Make it the only child of its own container, for example `<aside><CartButton /></aside>`. Keep its hooks inside `CartButton`. Render `{children}` once outside any condition or loop.",
+      "Pages can share the same script for that button. A direct visit sends just the control props for hydration. Run `npx vessel explain /` after building to see which controls hydrate. Hooks in the layout itself still require full hydration."
+    ] },
     { id:"full", title:"Share state across the page", text:[
       "When controls must coordinate, lift their state into the page or a shared layout. Use hooks and event handlers directly, as the starter does at `/`.",
       "For a control that needs React, call `const ready = useHydrated()` and set `disabled={!ready}`. The hook returns false in the initial HTML and true once the component can handle input. Leave native links and server action forms usable immediately.",
@@ -292,7 +296,7 @@ const pages: Record<string,Section[]> = {
     ], examples:[shell("npx wrangler login\nnpx wrangler pages project create\nnpx wrangler pages deploy ./dist")],
       after:"Visit the `.pages.dev` URL. Repeat the last command after each export. If you later want Git integration, create a new Pages project. [Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/) projects can’t switch to Git." },
     { id:"builds", title:"Compare build support", divider:true, text:[
-      "The regular server runs your app on Node.js with either HTTP engine. A static export writes files for a host to serve. A standalone build packages the app and its runtime in one executable."
+      "This table covers `0.2.0-alpha.32`. The regular server runs your app on Node.js with either HTTP engine. A static export writes files for a host to serve. A standalone build packages the app and its runtime in one executable. See [unreleased executable changes](#part-4) below."
     ], comparison:{
       label:"Routing support by build",
       headings:["Routing","Server","Static","Standalone"],
@@ -365,7 +369,9 @@ const pages: Record<string,Section[]> = {
       "Test by sending a write to one process and watching the other. Check that a retry has no extra effect and that reconnecting shows the most recent committed revision."
     ] },
     { id:"part-4", title:"Build one executable", text:[
-      "The standalone build rejects catch-all routes, redirect rules, non-default `trailingSlash` settings, custom error pages, [multipart actions](/data#uploads), [streaming pages](/rendering#streaming) and [shutdown hooks](#shutdown). If you use any of these, run `npm run build` and `npm start` with a [regular server](#part-2).",
+      "Use the [regular server](#part-2) for catch-all routes, redirects, trailing slash rules and custom error pages on `0.2.0-alpha.32`.",
+      "Unreleased changes add these routing features to the executable. You can also opt public pages into [prerendering](#mixed-pages). A request with a session cookie still runs the loader. Rebuild the executable to refresh the public copy.",
+      "Keep [multipart actions](/data#uploads), [streaming React pages](/rendering#streaming), [shutdown hooks](#shutdown) and Node.js database drivers such as `pg` on the regular server. Run `npm run build` and `npm start`. The unreleased build explains which route or import needs Node.js.",
       "The experimental executable packages Blood, V8, routes, browser code and public assets. Use Node.js and npm to build it. The target machine needs compatible system libraries and no Node installation.",
       "Browser npm packages work as usual. Server packages must link into the executable and use supported APIs. For native Node addons or unsupported imports, run `npm run build` and `npm start`. Both regular listeners run your app in Node.js.",
       "The first standalone build downloads and verifies the runtime for the selected target. Normal installs skip these downloads. To prepare for an offline Linux build, run `npx vessel runtime --target linux-x64` while connected, then build with `--standalone --target linux-x64 --offline` after installing dependencies.",
