@@ -125,7 +125,11 @@ The default listener and the [direct Node adapter](../packages/blessjs/src/asset
 
 For a single stored representation, look for `Accept-Ranges: bytes` and a strong ETag. [The range parser](src/range.blood) accepts one closed, open-ended or suffix byte range on GET. A valid selection returns 206 with an inclusive `Content-Range`. An unsatisfiable range on a nonempty file returns 416 with the total size. Empty files, unsupported units and multiple ranges get the ordinary response. To resume safely, send the exact strong ETag in [If-Range](https://www.rfc-editor.org/rfc/rfc9110.html#section-13.1.5). Weak tags, dates, multiple guards and stale tags select the complete representation.
 
-The [listener check](static-check.mjs) needs no renderer and includes cancellation and file replacement during a partial transfer. The [rollout test](../tests/rollout.mjs) changes the bytes at one URL while keeping the file size fixed. This feature applies to public files in the regular server. Versioned bundles, prerendered pages, development and standalone have separate handling.
+The [listener check](static-check.mjs) needs no renderer and includes cancellation and file replacement during a partial transfer. The [rollout test](../tests/rollout.mjs) changes the bytes at one URL while keeping the file size fixed. The same [range and validator rules](src/range.blood) also apply to public files in the packaged executable.
+
+During packaging, Vessel checks each stored public file against its build digest. The [standalone listener](../standalone/vessel/transport/downloads.blood) uses a tag derived from the original bytes. Tags can differ across runtimes. After a rollout, append only a 206 response with the expected offset. Restart from the full body on 200.
+
+Run `node tests/prerender-archive.mjs --packed` and `node tests/standalone-routing.mjs --linux` with the local package set. The [shared checks](../tests/public-downloads.mjs) compare bytes across the three servers, including responses queued behind a paused transfer. Versioned browser bundles, prerendered pages and development files keep their existing cache rules.
 
 ### Fresh connections
 

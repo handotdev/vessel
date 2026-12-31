@@ -24,6 +24,12 @@ Use the same `npm run build` and `npm start` commands for both results.
 - Other shoppers can read while a save waits for SQLite. In a [local lock test](native/experiments/phase2/EVIDENCE.md#reading-while-a-save-waits), eight reads went from 444-497 ms to 1.1-6.7 ms. The example only retries admission before the transaction starts. Standalone exposes `tryBeginImmediate()` and reports `dbWriteDeferrals` separately from busy errors.
 - Standalone gains catch-all routes, redirects, trailing slash rules and custom error pages. Use the regular server for streaming React, multipart actions, shutdown callbacks and unsupported server packages.
 
+## Resume public downloads
+
+- Standalone can serve a single byte range from an embedded video, PDF or other public file with one stored representation. Blood sends the requested slice directly from the executable.
+- A matching `If-None-Match` can return 304 with no body. To continue a partial download, send the original strong ETag in `If-Range`. If the file changes, replace the old bytes with the complete 200 response.
+- Files with a precompressed copy keep one weak ETag and use whole responses. [Check your deployment](examples/docs/public/deployment.md#resume-a-public-download) before relying on range support.
+
 ## Startup, shutdown and workers
 
 - Standalone prints the URL after binding the socket, including the actual port selected with `--port 0`. A busy fixed port produces an error with recovery instructions.

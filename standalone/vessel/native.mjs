@@ -144,6 +144,7 @@ export function buildHost(run,target,variant){
       '    return vessel_read_rows(ctx,stmt,all,sql_error);')
     // The public read policy must run on the unmodified validated request.
     // Keep the ordinary listener's policy and its tests verbatim.
+    code['range.blood']=text(record('native/src/range.blood'))
     const policy=text(record('native/src/prerender.blood'))
     code['public-read.blood']=replace(policy,/^[\s\S]*?(?=\/\/ These exact transport fields)/,'namespace bless\n\n')
     assert(code['public-read.blood'].includes('pub fn page_format('))

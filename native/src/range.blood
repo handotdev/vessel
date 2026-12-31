@@ -24,6 +24,22 @@ priv fn byte_position(digits: [u8], total: u64) -> Option<u64> {
     .Some(n)
 }
 
+// Positions beyond EOF both saturate to total. Keep the difference between
+// a reversed interval (ignore it) and a well-formed interval past EOF (416).
+priv fn reversed_positions(first: [u8], last: [u8]) -> bool {
+    let a: u64 = 0
+    let b: u64 = 0
+    while a < first.len && first[a] == '0' { a += 1 }
+    while b < last.len && last[b] == '0' { b += 1 }
+    if first.len - a != last.len - b { return first.len - a > last.len - b }
+    while a < first.len {
+        if first[a] != last[b] { return first[a] > last[b] }
+        a += 1
+        b += 1
+    }
+    false
+}
+
 priv fn byte_range(value: [u8], total: u64) -> ByteRange {
     if total == 0 || value.len < 8 || !equal(value[0..6], "bytes=") { return ByteRange {} }
     let split = std.bytes.find_byte(value, 6, value.len, '-')
@@ -37,7 +53,9 @@ priv fn byte_range(value: [u8], total: u64) -> ByteRange {
     let end = total
     if split + 1 < value.len {
         let .Some(last) = byte_position(value[split + 1..value.len], total) else { return ByteRange {} }
-        if last < first { return ByteRange {} }
+        if last < first || (first == total && reversed_positions(value[6..split], value[split + 1..value.len])) {
+            return ByteRange {}
+        }
         if last < total { end = last + 1 }
     }
     if first == total { return ByteRange { present: true } }
@@ -56,7 +74,139 @@ test "byte positions are bounded before arithmetic, including suffixes" {
     for text in ["bits=0-1", "bytes=-", "bytes=3-1", "bytes=1-2,5-", "bytes=0-99999999999x"] {
         assert !byte_range(text, 10).present
     }
+    assert !byte_range("bytes=0012-11", 10).present
+    assert !byte_range("bytes=999999999999999999999-999999999999999999998", 10).present
+    assert byte_range("bytes=0012-12", 10).present
+    assert byte_range("bytes=12-00013", 10).present
     assert !byte_range("bytes=0-0", 0).present
     assert byte_range("bytes=0-0", 10).end == 1
     assert byte_range("bytes=-9999999999999999999999", 10).first == 0
+}
+
+// A comma inside a quoted opaque tag is data. Validate the whole list even
+// after a match. A malformed value must not turn a fresh 200 into a 304.
+priv fn tag_matches(value: [u8], tag: str, allow_weak: bool) -> bool {
+    if std.bytes.eq(value, "*") || std.bytes.eq(value, tag) { return true }
+    let i: u64 = 0
+    let hit = false
+    while i < value.len {
+        let b = value[i]
+        if b == ' ' || b == '\t' || b == ',' { i += 1; continue }
+        let weak = i + 1 < value.len && b == 'W' && value[i + 1] == '/'
+        if weak { i += 2 }
+        if i >= value.len || value[i] != '"' { return false }
+        let start = i
+        i += 1
+        while i < value.len && value[i] != '"' {
+            if value[i] < 33 || value[i] == 127 { return false }
+            i += 1
+        }
+        if i == value.len { return false }
+        i += 1
+        if (allow_weak || !weak) && std.bytes.eq(value[start..i], tag) { hit = true }
+        while i < value.len && (value[i] == ' ' || value[i] == '\t') { i += 1 }
+        if i < value.len && value[i] != ',' { return false }
+    }
+    hit
+}
+
+priv struct Conditions {
+    match_seen: bool = false,
+    if_match: std.bytes.Bytes = std.bytes.Bytes.new(),
+    none_seen: bool = false,
+    if_none_match: std.bytes.Bytes = std.bytes.Bytes.new(),
+    range: ByteRange = ByteRange {},
+    range_seen: bool = false,
+    if_range_seen: bool = false,
+    ignore_range: bool = false,
+}
+
+// Only inspect these fields for a pinned file. request_head has already
+// validated and bounded this complete header, including duplicate lines.
+priv fn conditions(bytes: [u8], tag: str, total: u64) -> Conditions {
+    let result = Conditions {}
+    let at = std.bytes.find(bytes, 0, bytes.len, "\r\n") + 2
+    while at < bytes.len {
+        let stop = std.bytes.find(bytes, at, bytes.len, "\r\n")
+        if stop == at { break }
+        let colon = std.bytes.find_byte(bytes, at, stop, ':')
+        let name = bytes[at..colon]
+        if equal(name, "if-none-match") {
+            if result.none_seen { result.if_none_match.push_byte(',') }
+            result.none_seen = true
+            result.if_none_match.push_bytes(trim_field(bytes[colon + 1..stop]))
+        } else if equal(name, "if-match") {
+            if result.match_seen { result.if_match.push_byte(',') }
+            result.match_seen = true
+            result.if_match.push_bytes(trim_field(bytes[colon + 1..stop]))
+        } else if total > 0 && equal(name, "range") {
+            if result.range_seen { result.ignore_range = true }
+            result.range_seen = true
+            result.range = byte_range(trim_field(bytes[colon + 1..stop]), total)
+        } else if total > 0 && equal(name, "if-range") {
+            // No Last-Modified date. Only a single exact strong tag works.
+            if result.if_range_seen || !std.bytes.eq(trim_field(bytes[colon + 1..stop]), tag) {
+                result.ignore_range = true
+            }
+            result.if_range_seen = true
+        }
+        at = stop + 2
+    }
+    result
+}
+
+// Both HTTP listeners choose the same response from one validated head.
+// For a partial reply end is exclusive. Do not retain any request bytes
+// across a renderer check or a blocked write.
+@derive(Copy)
+pub struct PublicReply {
+    status: u64 = 200,
+    first: u64 = 0,
+    end: u64 = 0,
+}
+
+@derive(Copy)
+pub struct PublicRepresentation {
+    strong: bool,
+    head: bool,
+    total: u64,
+}
+
+pub fn public_reply(bytes: [u8], tag: str, file: PublicRepresentation) -> PublicReply {
+    let cond = conditions(bytes, tag, if file.strong && !file.head { file.total } else { 0 })
+    if cond.match_seen && !std.bytes.eq(cond.if_match, "*") && (!file.strong || !tag_matches(cond.if_match, tag, false)) {
+        return PublicReply { status: 412 }
+    }
+    if cond.none_seen && tag_matches(cond.if_none_match, tag, true) { return PublicReply { status: 304 } }
+    if !cond.range.present || cond.ignore_range { return PublicReply {} }
+    if cond.range.end == 0 { return PublicReply { status: 416 } }
+    PublicReply { status: 206, first: cond.range.first, end: cond.range.end }
+}
+
+test "the same request preconditions apply to mapped and regular files" {
+    let tag = "\"current\""
+    let start = "GET /clip HTTP/1.1\r\nHost: local\r\nRange: bytes=2-6\r\n"
+    let ok = "${start}If-Range: $tag\r\n\r\n"
+    let file = PublicRepresentation { strong: true, head: false, total: 12 }
+    let tiny = PublicRepresentation { strong: true, head: false, total: 1 }
+    let partial = public_reply(ok, tag, file)
+    assert partial.status == 206 && partial.first == 2 && partial.end == 7
+    assert public_reply(ok, tag, tiny).status == 416
+    assert public_reply(ok, tag, PublicRepresentation { strong: false, head: false, total: 12 }).status == 200
+    assert public_reply(ok, tag, PublicRepresentation { strong: true, head: true, total: 12 }).status == 200
+    assert public_reply("${start}If-None-Match: W/$tag\r\n\r\n", tag, tiny).status == 304
+    assert public_reply("${start}If-Match: W/$tag\r\nIf-None-Match: *\r\n\r\n", tag, tiny).status == 412
+    assert public_reply("${start}Range: bytes=5-\r\n\r\n", tag, file).status == 200
+    assert public_reply("${start}If-Range: \"old\"\r\n\r\n", tag, file).status == 200
+}
+
+test "conditional public reads require one complete list" {
+    for value in ["*", "\"abc\"", "W/\"abc\"", "\"a,b\", W/\"abc\", \"c\"", ",,\"abc\","] {
+        assert tag_matches(value, "\"abc\"", true)
+    }
+    for value in ["", "\"ABC\"", "w/\"abc\"", "\"abc\" junk", "\"abc\",*", "\"a,\"abc\"", "bad,\"abc\""] {
+        assert !tag_matches(value, "\"abc\"", true)
+    }
+    assert !tag_matches("W/\"abc\"", "\"abc\"", false)
+    assert tag_matches("W/\"abc\", \"abc\"", "\"abc\"", false)
 }

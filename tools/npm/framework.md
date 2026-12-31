@@ -155,7 +155,7 @@ Add `app/404.tsx` and `app/error.tsx` to render failures with `ErrorPageProps`. 
 
 ## Resume public downloads
 
-For a file such as `public/clip.mp4`, the regular production server advertises `Accept-Ranges: bytes` and a strong ETag. Send one `Range` on GET. To continue a download, send the original ETag in `If-Range`. Append only a 206 response with the expected offset. A 200 response contains the whole file. Files with a precompressed copy use a weak ETag and whole responses.
+For a file such as `public/clip.mp4`, the regular production server and the standalone executable advertise `Accept-Ranges: bytes` and a strong ETag. Send one `Range` on GET. To continue a download, send the original ETag in `If-Range`. Append only a 206 response with the expected offset. A 200 response contains the whole file. Files with a precompressed copy use a weak ETag and whole responses.
 
 ## Choose the production runtime
 

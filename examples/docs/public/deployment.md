@@ -132,7 +132,9 @@ Put a video in `public/clip.mp4`. Run `npm run build` and `npm start`. From `0.2
 
 Run `curl -sS -H 'Range: bytes=0-1023' http://localhost:3000/clip.mp4 -o clip.part -D -`. For a file larger than 1 KiB, expect `206 Partial Content` and a 1,024-byte body. To continue, send `Range: bytes=1024-` with the original ETag in `If-Range`. If the server returns 200, replace the earlier download with the complete response.
 
-Look for `Accept-Ranges: bytes`. The regular server supports one byte range per request on public files without a precompressed copy. Your CDN or static host may handle ranges separately.
+Look for `Accept-Ranges: bytes` and a strong ETag. Append only a 206 response whose `Content-Range` starts at the requested offset. A file with a precompressed copy uses a weak ETag and whole responses. Your CDN or static host may handle ranges separately.
+
+The regular server supports one byte range per GET. An unreleased standalone build adds the same behavior for embedded public files. An executable built with `0.2.0-alpha.33` still sends the whole file. An ETag can change when you switch servers.
 
 ## Prerender pages and feeds
 

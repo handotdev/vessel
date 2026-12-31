@@ -51,6 +51,7 @@ export function inventory(path, kind, file, directory, dev) {
     const chunk = kind === 'asset' && type === types['.js'] && bytes >= 512 && bytes - compressed.length >= 128
     if (chunk || (bytes >= 1024 && compressed.length < bytes)) {
       entry.compressed = file + '.bless-gzip'
+      if (kind === 'public') entry.gzipDigest = publicDigest(absolute,compressed)
       writeFileSync(join(directory, entry.compressed), compressed)
     }
   }
@@ -188,7 +189,15 @@ function byteRange(value, size) {
   const start = Math.min(Number(first),size)
   const through = last ? Math.min(Number(last),size) : size
   if (through < start) return
-  if (start === size) return null
+  if (start === size) {
+    // Even beyond EOF, distinguish a reversed interval from a valid one.
+    // Both positions can have more digits than Number can represent.
+    if (last) {
+      const a = first.replace(/^0+/,''), b = last.replace(/^0+/,'')
+      if (a.length > b.length || (a.length === b.length && a > b)) return
+    }
+    return null
+  }
   return [start,through === size ? size : through+1]
 }
 
@@ -259,7 +268,7 @@ export async function serveStatic(req, res, entry) {
       if (strong) res.setHeader('Accept-Ranges', 'bytes')
       const required = req.headers?.['if-match']
       if (required !== undefined && required !== '*' && (!strong || !matches(required,tag,false)))
-        return res.writeHead(412, { 'Cache-Control': 'no-store' }).end()
+        return res.writeHead(412, { 'Cache-Control': 'no-store', 'Content-Length':0 }).end()
       const condition = req.headers?.['if-none-match']
       if (condition !== undefined && matches(condition,tag,true)) return res.writeHead(304).end()
       if (strong && req.method === 'GET' && req.headers?.range !== undefined &&
