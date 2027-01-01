@@ -39,6 +39,16 @@ export async function checkRuntimes({ app, bin, env, fetched, release }) {
   const run = (args, extra = {}) => execute(process.execPath, [bin, ...args], {
     cwd: app, env: { ...env, VESSEL_RUNTIME_CACHE: cache, ...extra }, timeout: 90000
   })
+  for (const [target, item] of Object.entries(runtimes)) {
+    const flags = target === local ? [] : ['--target', target]
+    const report = await run(['--version', '--json', ...flags])
+    assert.deepEqual(JSON.parse(report.stdout), {
+      version:framework.version, node:process.versions.node, target, blood:pinned.blood,
+      listenerSha256:pinned.listeners[target],
+      standalone:{ version:item.version, source:'on-demand', name:item.name }
+    })
+  }
+  assert.deepEqual(downloaded(), [], 'Version reporting fetched a standalone runtime')
   const build = ['build', '--standalone']
   const read = () => json(join(app, '.vessel/build/standalone.json'))
   const dest = join(app, 'dist/my-app')
