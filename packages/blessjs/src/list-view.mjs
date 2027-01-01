@@ -61,6 +61,20 @@ export function renderDocumentBody(components, data, render) {
   return '<div id="bless">' + html + '</div>'
 }
 
+// Fill the text around a list once per render. Missing fields and empty
+// neighbors must keep React's normal child and text separator behavior.
+function pageText(parts, data, tail) {
+  let result = ''
+  for (const part of parts) {
+    if (!Object.hasOwn(data,part.key)) return
+    const value = data[part.key]
+    if (typeof value !== 'number' &&
+        (typeof value !== 'string' || value === '' && part.neighbor)) return
+    result += part.before + escape(value)
+  }
+  return result + tail
+}
+
 // The caller passes the private, validated loader snapshot. A different
 // shape on a later request can still fall back to the original component.
 // Never interpret a value as a tag, attribute name or markup.
@@ -70,9 +84,13 @@ export function renderListPlan(plan, data, documentRoot = false) {
   if (!data || !Object.hasOwn(data,plan.source) ||
       Array.prototype.map !== standardMap || Number.prototype.toFixed !== standardFixed) return
   const items = data[plan.source]
-  if (!Array.isArray(items) || items.length < 4) return
+  // A whole document can write the empty container or any number of rows.
+  // In a layout, keep small lists with React to avoid an extra wrapper.
+  if (!Array.isArray(items) || (!documentRoot && items.length < 4)) return
   const fields = plan.fields
-  let html = plan.before
+  let html = plan.leading ? pageText(plan.leading,data,plan.before) : plan.before
+  const after = plan.trailing ? pageText(plan.trailing,data,plan.after) : plan.after
+  if (html === undefined || after === undefined) return
   for (let i = 0; i < items.length; i++) {
     const row = items[i]
     if (!row || typeof row !== 'object' || Array.isArray(row)) return
@@ -101,8 +119,8 @@ export function renderListPlan(plan, data, documentRoot = false) {
   // A compiler-checked, attribute-free root can be the whole page.
   // Keep React in charge of layout composition and interactive roots.
   if (documentRoot)
-    return '<div id="bless"><' + plan.root + '>' + html + plan.after + '</' + plan.root + '></div>'
-  return createElement(plan.root,{dangerouslySetInnerHTML:{__html:html+plan.after}})
+    return '<div id="bless"><' + plan.root + '>' + html + after + '</' + plan.root + '></div>'
+  return createElement(plan.root,{dangerouslySetInnerHTML:{__html:html+after}})
 }
 
 export function compactLists(view, depth = 0) {

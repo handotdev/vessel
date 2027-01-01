@@ -72,6 +72,87 @@ function expectedList(entries){
       h('small',null,row.id,' · ',row.genre),h('time',null,row.genre,row.label,' today'))))))
 }
 
+// Both the plain document and the shared interactive layout can have a
+// public snapshot. Mix guests and several members on the very same URL.
+const readers=['reader','shared/reader']
+const visits=['guest','amber','violet','empty','none','zero','one','pair','short','amber','guest']
+let memberChecks=0
+function readerFixture(kind){
+  const folder=join(app,'app',kind)
+  mkdirSync(folder,{recursive:true})
+  writeFileSync(join(folder,'page.tsx'),`
+    import type {LoadContext,PageProps} from 'vessel-react'
+    export const prerender = true
+    export function load({request}:LoadContext){
+      const member=request.headers.get('cookie')?.split('=')[1]??'guest'
+      const title=member==='none'?null:'shelf-'+member+${JSON.stringify(caption)}
+      const count=['zero','one','pair','short'].indexOf(member)
+      const entries=Array.from({length:count<0?24:count},(_,i)=>({id:i,name:'record-'+member+'-'+i}))
+      return {title,entries,total:entries.length,owner:member==='empty'?'':'owner-'+member}
+    }
+    export default function Shelf({data}:PageProps<typeof load>){
+      return <section>
+        <h1>{data.title}</h1>
+        <ol>{data.entries.map(row=><li key={row.id}>{row.name}</li>)}</ol>
+        <footer>{data.owner} · {data.total}</footer>
+      </section>
+    }
+  `)
+}
+
+async function checkReaders(server,engine,manifest,nav){
+  for(const kind of readers){
+    const path='/'+kind
+    const route=manifest.routes.find(r=>r.pattern===path)
+    assert.equal(route.listPlan?.source,'entries',path+' should compile the rows')
+    assert.deepEqual(route.listPlan.leading.map(f=>f.key),['title'])
+    assert.deepEqual(route.listPlan.trailing.map(f=>f.key),['owner','total'])
+    assert(!('listPlan' in route.browser))
+    if(kind==='reader')assert.deepEqual(route.js,[])
+    else assert.equal(route.browser.islands,1)
+    async function visit(member){
+      const guest=member==='guest'
+      const headers=guest?{}:{cookie:'member='+member}
+      const title=member==='none'?null:'shelf-'+member+caption
+      const total=({zero:0,one:1,pair:2,short:3})[member]??24
+      const entries=Array.from({length:total},(_,id)=>({id,name:'record-'+member+'-'+id}))
+      const owner=member==='empty'?'':'owner-'+member
+      for(const format of ['html','data','head']){
+        const response=await server.get(path,{method:format==='head'?'HEAD':'GET',
+          headers:{...headers,...(format==='data'?nav:{accept:'text/html'})}})
+        assert.equal(response.status,200)
+        assert.equal(response.headers.get('x-bless-engine'),engine)
+        assert.equal(response.headers.get('x-bless-cache'),guest?'prerender':'fresh')
+        assert.equal(response.headers.get('set-cookie'),null)
+        assert.match(response.headers.get('cache-control'),/no-store/)
+        if(format==='data'){
+          const result=await response.json()
+          assert.equal(result.build,manifest.id)
+          assert.deepEqual(result.data,{title,entries,total,owner})
+          assert(!('listPlan' in result.route))
+        }else if(format==='head')assert.equal(await response.text(),'')
+        else{
+          const html=await response.text()
+          const expected=renderToString(h('section',null,h('h1',null,title),
+            h('ol',null,entries.map(item=>h('li',{key:item.id},item.name))),
+            h('footer',null,owner,' · ',total)))
+          assert.ok(html.includes(expected),engine+' '+kind+' '+member)
+          if(kind==='reader')assert.doesNotMatch(html,/<script/)
+          else assert.match(html,/data-vessel-root="0"><button>0<\/button>/)
+          assert.doesNotMatch(html,/<script>literal|listPlan/)
+          for(const other of visits)if(other!==member){
+            for(const word of ['shelf-','record-','owner-'])assert(!html.includes(word+other))
+          }
+        }
+        memberChecks++
+      }
+    }
+    await visit(visits[0])
+    await Promise.all(visits.slice(1,-1).map(visit))
+    await visit(visits.at(-1))
+  }
+}
+
 async function check(server,engine,manifest){
   async function read(path,headers={},method='GET',status=200){
     const response=await server.get(path,{method,headers})
@@ -131,6 +212,7 @@ async function check(server,engine,manifest){
         assert.deepEqual(await (await read(path,{...nav,'x-vessel-build':'old'})).json(),{reload:true})
       }
     }
+    await checkReaders(server,engine,manifest,nav)
   } finally {await server.stop()}
 }
 
@@ -139,6 +221,7 @@ try {
   copyFileSync(join(root,'tests/fixture/tsconfig.json'),join(app,'tsconfig.json'))
   cases.forEach(fixture)
   lists.forEach(listFixture)
+  readers.forEach(readerFixture)
   const dir=join(app,'.vessel/build')
   command(app,['build'],env,bin)
   const manifest=json(join(dir,'manifest.json'))
@@ -161,5 +244,7 @@ try {
   assert.deepEqual(readdirSync(cwd),['library'])
   await check(await launch(exe,{cwd,env:{}}),'standalone',output)
   assert.equal(count,204)
+  assert.equal(memberChecks,198)
+  console.log('Verified',memberChecks,'guest and member list responses across layouts and engines')
   console.log('Verified',count,'packed HTML, HEAD, navigation, reload and error responses on three servers')
 } finally {rmSync(home,{recursive:true,force:true})}

@@ -49,7 +49,7 @@ test('a fixed row shape never extends the set of allowed JSX expressions',()=>{
     ['<time>{row.year}</time>','<span>{row.name && row.year}</span>'],
     ['<time>{row.year}</time>','<span>{data.entries.map(other=><b>{other.id}</b>)}</span>'],
     ['<time>{row.year}</time>','<span data-x={row.name} data-x={row.year}/>'],
-    ['<h1>Library</h1>','<h1>{data.title}</h1>'],['<h1>Library</h1>','<h1>&lt;Layout&gt;</h1>'],
+    ['<h1>Library</h1>','<h1>{data.title.text}</h1>'],['<h1>Library</h1>','<h1>&lt;Layout&gt;</h1>'],
     ['<h1>Library</h1>','<h1>&#10;</h1>'],['<section>','<section className="heading">'],
     ['<ul className="list">','<ul className="list">before'],
     ['row.rate / 100','row.rate / 0'],['row.rate / 100','row.rate / row.id'],
@@ -81,6 +81,76 @@ test('empty, short or unexpected row values return control to the same page',()=
   assert(keyOnly && !keyOnly.fields.some(f=>f.key==='id'))
   assert.equal(renderListPlan(keyOnly,{entries:[...data.entries,{...row(1),id:{}}]}),undefined)
   assert.equal(renderListPlan(plan,{entries:[...data.entries,{...row('test'),rate:null}]}),undefined)
+})
+
+const title=page.replace('<h1>Library</h1>','<h1>{data.title}</h1>')
+const personal=title.replace('<ul className="list">','<h2>{data.label} #{data.count}</h2><ul className="list">')
+  .replace('</section>','<footer>{data.count}{data.label} total</footer></section>')
+
+test('text around a list comes only from this single render of checked loader data',()=>{
+  const fixed=compileView(page)
+  assert(!Object.hasOwn(fixed,'leading')&&!Object.hasOwn(fixed,'trailing'))
+  const heading=compileView(title)
+  assert(heading)
+  assert.equal(renderListPlan(heading,data),undefined)
+  assert.equal(renderListPlan(heading,{...data,title:null}),undefined)
+  const plan=JSON.parse(JSON.stringify(compileView(personal)))
+  const initial=JSON.stringify(plan)
+  for(const label of ['shelf-a','shelf-b',0,'"<script>text</script>',-1,'shelf-a']){
+    const input={...data,title:'Name '+label,label,count:0}
+    const html=renderListPlan(plan,input,true)
+    assert.equal(typeof html,'string')
+    assert(html.includes(render(h('h2',null,label,' #',0))))
+    assert(html.includes(edge(h('footer',null,0,label,' total'))))
+    assert(!html.includes('<script>'))
+    assert.equal(JSON.stringify(plan),initial)
+  }
+  const ok={...data,title:'',label:'caption',count:1}
+  assert(renderListPlan(plan,ok,true).includes('<h1></h1>'))
+  const headings=Object.create({get title(){throw Error('inherited field')}})
+  Object.assign(headings,data,{label:'name',count:1})
+  assert.equal(renderListPlan(plan,headings,true),undefined)
+  for(const key of ['title','label','count']){
+    for(const unexpected of [undefined,null,false,true,{},[],['name']]){
+      for(const root of [false,true])assert.equal(renderListPlan(plan,{...ok,[key]:unexpected},root),undefined)
+    }
+  }
+  for(const key of ['label','count'])assert.equal(renderListPlan(plan,{...ok,[key]:''},true),undefined)
+  const trailingOnly=compileView(page.replace('</section>','<p>{data.total}</p></section>'))
+  assert(trailingOnly)
+  assert(renderListPlan(trailingOnly,{...data,total:0},true).includes('<p>0</p>'))
+  assert.equal(renderListPlan(trailingOnly,data,true),undefined)
+})
+
+test('a complete document keeps short lists on the checked path and layouts keep the original page',()=>{
+  const plan=compileView(personal)
+  const reader={title:'Ada & Lee',label:'"new"',count:0}
+  for(let count=0;count<4;count++){
+    const input={...reader,count,entries:Array.from({length:count},(_,i)=>row('LP <'+i+'>',i))}
+    assert.equal(renderListPlan(plan,input),undefined)
+    assert.equal(typeof renderListPlan(plan,input,true),'string')
+    assert.equal(renderListPlan(plan,{...input,label:''},true),undefined)
+    if(count){
+      const bad=[...input.entries.slice(0,-1),row(null)]
+      assert.equal(renderListPlan(plan,{...input,entries:bad},true),undefined)
+    }
+  }
+})
+
+test('the extra text slots stay bounded and do not accept arbitrary page expressions',()=>{
+  const slots=n=>'<p>{data.title}</p>'.repeat(n)
+  const source=n=>page.replace('<h1>Library</h1>',slots(16)).replace('</section>',slots(n)+'</section>')
+  assert(compileView(source(16)))
+  assert(!compileView(source(17)))
+  for(const bad of ['{data.title.name}','{data["title"]}','{data.title?.text}','{data.title ?? "book"}',
+    '{data.title.toString()}','{data.value.toFixed(2)}','{data.entries.length}','{data.constructor}',
+    '{data.title && data.name}','{data.title + "suffix"}','{data.title}{data.entries.map(r=><span>{r.name}</span>)}']){
+    assert(!compileView(title.replace('{data.title}',bad)),bad)
+    assert(!compileView(title.replace('</section>','<p>'+bad+'</p></section>')),bad)
+  }
+  assert(!compileView(title.replace('<h1>','<h1 title={data.title}>')))
+  assert(!compileView(title.replace('<h1>','<h1 data-id={data.title}>')))
+  assert(!compileView(title.replace('>{row.name}</strong>','>{data.label}</strong>')))
 })
 
 const mixed=page.replace('<time>{row.year}</time>',
@@ -134,6 +204,10 @@ test('the packed shape matches real compiled JSX on both React server builds',as
   }
   put('page.tsx',head+page)
   put('mixed/page.tsx',head+mixed)
+  put('personal/page.tsx',head+personal)
+  put('shared/personal/page.tsx',head+personal)
+  put('changed/page.tsx',head.replace('return','Library=()=> <h1>Changed</h1>;return')+personal)
+  put('submit/page.tsx','export function action(){return {ok:true}}\n'+head+personal)
   const counter="import {useState} from 'react'\nfunction Counter(){const [n]=useState(0);return <button>{n}</button>}\n"
   put('shared/layout.tsx',counter+'export default function Layout({children}){return <main><aside><Counter/></aside>{children}</main>}')
   put('shared/page.tsx',head+page)
@@ -149,7 +223,7 @@ test('the packed shape matches real compiled JSX on both React server builds',as
     try {
       const {routes}=await build.run()
       const selected=routes.filter(route=>route.listPlan)
-      assert.deepEqual(selected.map(route=>route.pattern).sort(),dev?[]:['/','/mixed','/shared'])
+      assert.deepEqual(selected.map(route=>route.pattern).sort(),dev?[]:['/','/mixed','/personal','/shared','/shared/personal'])
       for (const route of routes)assert(!Object.hasOwn(route.browser,'listPlan'))
       if(dev)continue
       const values=[-1,0,1e-7,0.1234,1e25,'','\r\n\u0000','🍋','\udfff','\ud800','&lt;','a "quote"',
@@ -157,9 +231,24 @@ test('the packed shape matches real compiled JSX on both React server builds',as
       for (const route of selected){
         const modules=await Promise.all(route.server.map(f=>import(pathToFileURL(join(out,f)).href)))
         const plan=JSON.parse(JSON.stringify(route.listPlan))
+        for(let count=0;count<4;count++){
+          const data={title:'"Shelf" & more',label:'<A>',count,
+            entries:Array.from({length:count},(_,i)=>row('雪 & '+i,i))}
+          assert.equal(renderListPlan(plan,data),undefined)
+          if(!route.pattern.startsWith('/shared')){
+            const tree=h('div',{id:'bless'},h(modules[0].default,{data}))
+            for(const renderString of [render,edge])
+              assert.equal(renderListPlan(plan,data,true),renderString(tree))
+          }
+        }
         for (const renderString of [render,edge])for(const a of values)for(const b of values){
-          const data={entries:[row(a,1),row(b,2),{...row(a),id:b,rate:-0.25},{...row(b),id:a,rate:1.5e24}]}
+          const data={title:a,label:b,count:0,entries:[row(a,1),row(b,2),{...row(a),id:b,rate:-0.25},{...row(b),id:a,rate:1.5e24}]}
           const view=renderListPlan(plan,data)
+          if(route.pattern.endsWith('/personal')&&b===''){
+            assert.equal(view,undefined)
+            assert.equal(renderListPlan(plan,data,true),undefined)
+            continue
+          }
           if(route.pattern==='/mixed'&&(a===''||b==='')){
             assert.equal(view,undefined)
             assert.equal(renderListPlan(plan,data,true),undefined)
@@ -168,7 +257,7 @@ test('the packed shape matches real compiled JSX on both React server builds',as
             continue
           }
           assert(view)
-          if (route.pattern!=='/shared') {
+          if (!route.pattern.startsWith('/shared')) {
             const html=renderString(view)
             assert.equal(html,renderString(h(modules[0].default,{data})))
             const expected=renderString(h('div',{id:'bless'},h(modules[0].default,{data})))

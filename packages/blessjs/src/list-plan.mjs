@@ -23,6 +23,9 @@ export function listPlan(ast, source) {
   }
   if (root?.type !== 'JSXElement' || root.openingElement.attributes.length) return
   let html = '', row, plan
+  // A page may print the visitor's name before a list or totals after it.
+  // Store only literal markup and property names in the build manifest.
+  const leading = [], trailing = []
   // An insertion may read one property or format a number with a
   // literal precision. Text boundaries use React's separator comment.
   function insert(expr, neighbor) {
@@ -112,19 +115,30 @@ export function listPlan(ast, source) {
         text = true
         previous = undefined
       } else if (child.type === 'JSXExpressionContainer') {
-        if (!row) {
-          if (children.length!==1 || child.expression.type !== 'CallExpression' || !repeat(child.expression)) return false
-        } else {
-          separator()
+        if (!row && child.expression.type === 'CallExpression') {
+          if (children.length !== 1 || !repeat(child.expression)) return false
+          continue
+        }
+        separator()
+        if (row) {
           if (!insert(child.expression,text)) return false
           previous = plan.fields.at(-1)
-          text = true
+        } else {
+          const key = field(child.expression,'data')
+          if (!key || leading.length + trailing.length >= 32) return false
+          previous = {key,neighbor:text,before:html}
+          if (plan) trailing.push(previous)
+          else leading.push(previous)
+          html = ''
         }
+        text = true
       } else return false
     }
     if (node !== root) html += '</'+name.name+'>'
     return true
   }
   if (!element(root) || !plan) return
+  if (leading.length) plan.leading = leading
+  if (trailing.length) plan.trailing = trailing
   return {...plan,root:root.openingElement.name.name,after:html}
 }
