@@ -53,6 +53,12 @@ export default function Article() {
 
 Keep the control as the only child of a stable element such as `aside`. Pass simple values from a loader or literal props. Independent controls can’t share React context.
 
+## Share a control across pages
+
+Put a cart button in `app/layout.tsx`. Make it the only child of its own container, for example `<aside><CartButton /></aside>`. Keep its hooks inside `CartButton`. Render `{children}` once outside any condition or loop.
+
+Pages can share the same script for that button. A direct visit sends just the control props for hydration. Run `npx vessel explain /` after building to see which controls hydrate. Hooks in the layout itself still require full hydration.
+
 ## Share state across the page
 
 When controls must coordinate, lift their state into the page or a shared layout. Use hooks and event handlers directly, as the starter does at `/`.

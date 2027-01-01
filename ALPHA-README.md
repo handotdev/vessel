@@ -2,7 +2,7 @@
 
 > **Archived guide · Bless**
 >
-> For a new app, run `npx create-vessel-app@latest my-app` and follow the [Vessel quick start](README.md#create-an-app). These instructions use the [original checkout at `924a60b`](https://github.com/handotdev/vessel/blob/924a60bd74be6e5cdc3d5d73280c4bf2f3ce73b3/README.md).
+> For a new app, run `npx create-vessel-app@latest my-app` and follow the [Vessel Quickstart](README.md#create-an-app). These instructions use the [original checkout at `924a60b`](https://github.com/handotdev/vessel/blob/924a60bd74be6e5cdc3d5d73280c4bf2f3ce73b3/README.md).
 
 **Bless is a full-stack React framework.** Read from SQLite and call `useState` in the same TypeScript file. The query stays on the server. Run `bless explain` to see what reached the browser and how long it took.
 

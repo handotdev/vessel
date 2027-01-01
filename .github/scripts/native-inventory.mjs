@@ -15,14 +15,16 @@ const production = join(root, 'standalone/production')
 
 // Continue querying the full upstream tag. The three V8 builds apply
 // https://github.com/sqlite/sqlite/commit/7d7f091ddeed8278646a999fd3c3e97cd189031a
+// https://github.com/sqlite/sqlite/commit/318e80e8f8a1c16476597e17ad268405f91e638c
+// https://github.com/sqlite/sqlite/commit/d2708a67f8a10270ad563b2f21933a4caf580bcb
 // in standalone/lab/hosts/sqlite.sh and record the patched amalgamation hash.
 // The packed tests also verify JSON, disabled optional modules and omitted
 // extension loading in each executable before publication.
-const patchedSQLite = 'e701c9c33d6e2edae0aef8cc7e2130ac306fdd2acc35ae03a517f41926a3cae7'
+const patchedSQLite = '31500f105439d7e1067091e7a2009acc447bd8708486a1d15964491394d48b22'
 const reviewedHosts = {
-  'darwin-arm64': '06660296b5a3b095bf4721ee901c38b6e180e3d62206d0a722f2dd28ed001e49',
-  'linux-arm64': 'c7ce5bd6e47bbc0f0888a3bcd4dcd8d22bca39c544323477ef4f852fa9bf2243',
-  'linux-x64': '68c2b61731e02a90fbaadc22be4396e708402af094b02ee12a55b6cf6f0f955f'
+  'darwin-arm64': '2b7b39a20dd4a9f6874b0b64557e8a19f198be4b2271b2a81f1fb9994637a1e2',
+  'linux-arm64': '55252733b5f878c003de0c101b7f8a1d27e5c2b076625ecf4f2dbb87ea75b5ee',
+  'linux-x64': '035c88b49b63c11db5d65f6ab00f4a10e795d948237045c363c29ed2e9e77b4c'
 }
 const fts5 = new Set([
   'CVE-2026-152923', 'CVE-2026-154739', 'CVE-2026-154740', 'CVE-2026-154741',
@@ -34,10 +36,12 @@ function sqliteDecision(query, hosts, id) {
       query.version !== 'version-3.55.0' || Object.keys(hosts).length !== targets.length) return 'block'
   for (const target of targets) {
     const host = hosts[target]
-    if (host?.target !== target || host.version !== '0.2.0-alpha.5' || host.sqlite !== '3.55.0' ||
+    if (host?.target !== target || host.version !== '0.2.0-alpha.17' || host.blood !== '0.0.30' || host.sqlite !== '3.55.0' ||
         host.sqliteSource !== patchedSQLite || host.sha256 !== reviewedHosts[target]) return 'block'
   }
   if (id === 'CVE-2026-162312') return 'backported-json-fix'
+  if (id === 'CVE-2026-162442') return 'backported-expression-depth-fix'
+  if (id === 'CVE-2026-162672') return 'backported-shadow-table-fix'
   if (id === 'CVE-2026-162305') return 'requires-rtree-capability-checks'
   if (id === 'CVE-2026-162307') return 'requires-fts3-fts4-capability-checks'
   return fts5.has(id) ? 'requires-fts5-capability-checks' : 'block'
@@ -136,15 +140,28 @@ function affectsBlood(version, entry) {
   return bounds.every(Boolean)
 }
 
-async function bloodAdvisories(query, request) {
+async function bloodAdvisories(query, request, token) {
   assert.match(query.version, /^v\d+\.\d+\.\d+$/)
   const version = query.version.slice(1).split('.').map(BigInt)
   const endpoint = 'https://api.github.com/repos/anomalyco/blood/security-advisories?per_page=100'
   const seen = new Set(), matches = []
   let url = endpoint
   for (;;) {
-    const response = await request(url, { redirect:'error', signal:AbortSignal.timeout(30000) })
-    assert.equal(response.status, 200, 'Blood advisory lookup failed with HTTP ' + response.status)
+    // Send the workflow token only to the fixed GitHub endpoint. A failed
+    // check blocks the build even when the public API is rate limited.
+    const response = await request(url, {
+      redirect: 'error', signal: AbortSignal.timeout(30000),
+      headers: token ? { authorization: 'Bearer ' + token } : undefined
+    })
+    if (response.status !== 200) {
+      const quota = []
+      for (const name of ['x-ratelimit-remaining', 'x-ratelimit-reset', 'retry-after']) {
+        const value = response.headers.get(name)
+        if (/^\d{1,12}$/.test(value)) quota.push(name + '=' + value)
+      }
+      const detail = quota.length ? ' (' + quota.join(', ') + ')' : ''
+      throw Error('Blood advisory lookup failed with HTTP ' + response.status + detail)
+    }
     const records = await response.json()
     assert(Array.isArray(records) && records.length, 'Missing Blood advisory records')
     for (const { ghsa_id:id, state, withdrawn_at, vulnerabilities, updated_at } of records) {
@@ -169,7 +186,7 @@ async function bloodAdvisories(query, request) {
       break
     }
     // GitHub's next link can use a numeric repository ID. Use just its cursor
-    // and always fetch the original repository without credentials or filters.
+    // and always fetch the original repository without additional filters.
     const page = new URL(next[1])
     const cursor = page.searchParams.get('after')
     assert(page.origin === 'https://api.github.com' && cursor, 'Unexpected Blood advisory page')
@@ -180,7 +197,7 @@ async function bloodAdvisories(query, request) {
   return matches
 }
 
-export async function audit({ hosts, queries }, request = fetch) {
+export async function audit({ hosts, queries }, request = fetch, githubToken) {
   const response = await request('https://api.osv.dev/v1/querybatch', {
     method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30000),
     headers: { 'content-type': 'application/json' }, body: JSON.stringify({ queries })
@@ -198,7 +215,7 @@ export async function audit({ hosts, queries }, request = fetch) {
       Object.keys(row).every(k => k === 'vulns') &&
       (!('vulns' in row) || Array.isArray(row.vulns)), 'Incomplete or unexpected OSV result')
     const query = queries[i]
-    if (query.package?.name === bloodRepo) matches.push(...await bloodAdvisories(query, request))
+    if (query.package?.name === bloodRepo) matches.push(...await bloodAdvisories(query, request, githubToken))
     for (const { id, modified } of row.vulns ?? []) {
       assert.match(id, /^[A-Za-z0-9_.:-]+$/)
       matches.push({ id, modified, query, url: 'https://osv.dev/vulnerability/' + id,
@@ -211,7 +228,7 @@ export async function audit({ hosts, queries }, request = fetch) {
 if (process.argv[1] === import.meta.filename) {
   const report = inventory()
   if (process.argv[2] === '--audit') {
-    report.matches = await audit(report)
+    report.matches = await audit(report, fetch, process.env.VESSEL_ADVISORY_TOKEN)
     report.checkedAt = new Date().toISOString()
     console.error('Queried ' + report.queries.length + ' public native inputs. OSV and Blood advisory matches: ' + report.matches.length)
     for (const m of report.matches) {

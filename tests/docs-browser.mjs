@@ -523,9 +523,15 @@ export async function checkBrowser(origin, paths, boot) {
           for (const table of ['#stress-18', '#connections-19'])
             assert.deepEqual(await page.locator(table + ' th[scope="row"]').allTextContents(), ['32', '64', '128', '256'])
           assert.equal(await page.locator('#downloads a[href="/benchmarks-stress-18.json"][download]').count(), 1)
+          assert.equal(await page.locator('#downloads a[href="/benchmarks-layout-33.json"][download]').count(), 1)
+          assert.equal(await page.locator('#downloads a[href="/benchmarks-scripting-35.json"][download]').count(), 1)
+          assert.deepEqual(await page.locator('#browser #scripting-35 tbody td').allTextContents(),
+            ['7', '0', '15,905', '0', '8', '8', '240,082', '240,170'])
+          assert.deepEqual(await page.locator('#browser #layout-33 th[scope="row"]').allTextContents(),
+            ['Shared layout', 'Inside page', 'No counter'])
         }
-        // SDK changes, static exports and package sizes also use non-framework row labels.
-        const labels = page.locator('.result[data-series], [data-engine], .facts th[scope="row"]:not(#release th, #static-export th, #package-versions th, #stress-18 th, #connections-19 th)')
+        // Only framework comparison rows carry logos.
+        const labels = page.locator('.result[data-series], [data-engine], .facts th[scope="row"]:not(#release th, #static-export th, #package-versions th, #stress-18 th, #connections-19 th, #layout-33 th, #scripting-35 th)')
         const marks = await labels.evaluateAll(rows => rows.map(row => {
           const logo = row.querySelector('.frameworkLogo[aria-hidden="true"]')
           if (!logo || !logo.offsetWidth || !logo.offsetHeight) return null
@@ -596,7 +602,7 @@ export async function checkBrowser(origin, paths, boot) {
     await page.keyboard.press('Escape')
     const token = await page.evaluate(() => window.guideSession = Math.random())
     for (const [selector, path, heading] of [
-      ['.readDocs', '/start', 'Quick start'],
+      ['.readDocs', '/start', 'Quickstart'],
       ['#part-1 a[href="/migration"]', '/migration', 'Migration'],
       ['a.next', '/routing', 'Routing'],
       ['a.next', '/data', 'Data & forms'],

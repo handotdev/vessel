@@ -157,7 +157,13 @@ export function staticView(ast, layout = false, {loader=false, action=false, wid
   function visit(node, scope, form, fixed = true) {
     if (node.type === 'JSXText') return true
     if (node.type === 'JSXExpressionContainer') {
-      if (layout && node.expression.type === 'Identifier' && node.expression.name === 'children') return ++slots === 1
+      if (layout && node.expression.type === 'Identifier' && node.expression.name === 'children') {
+        // A conditional or mapped slot could omit, reorder or repeat all
+        // the controls inside it. Require one statically positioned slot.
+        if (!fixed) return false
+        if (widgets) widgets.slot = widgets.order.length
+        return ++slots === 1
+      }
       return node.expression.type === 'JSXEmptyExpression' || child(node.expression,scope,form)
     }
     if (node.type === 'JSXElement') {

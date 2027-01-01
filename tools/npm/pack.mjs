@@ -94,7 +94,7 @@ try {
   pkg.license = 'MIT'
   save(join(sdk, 'package.json'), pkg)
   for (const file of files(join(sdk, 'src'))) renameImports(join(sdk, 'src', file))
-  copyFileSync(join(import.meta.dirname, 'framework.md'), join(sdk, 'README.md'))
+  copyFileSync(join(root, 'README.md'), join(sdk, 'README.md'))
   // Reconstruct and verify the current native files in the disposable SDK.
   const native = stageNative(sdk)
   cpSync(join(import.meta.dirname, 'sdk'), sdk, { recursive: true })

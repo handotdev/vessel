@@ -101,11 +101,15 @@ function snapshotJSON(value, branches) {
 // For request-local HTML only, hand React the same validated values without
 // parsing the JSON again. Restore ordinary JSON.parse prototypes only AFTER
 // encoding. Shared loads and navigations retain just the immutable bytes.
-export function encodeLoader(value, renderHere, isProxy) {
+export function encodeLoader(value, renderHere, isProxy, needsJSON = true) {
   const records = renderHere ? [] : undefined
-  const plan = node22 && isProxy ? { branches:null } : undefined
+  // A direct HTML response without a page snapshot needs only the validated
+  // copy. No original loader object, getter or JSON hook reaches the view.
+  const encode = needsJSON || !renderHere
+  const plan = encode && node22 && isProxy ? { branches:null } : undefined
   const data = validatedCopy(value, records, isProxy, plan)
-  const json = plan && (plan.branches || largeText(data)) ? snapshotJSON(data, plan.branches) : JSON.stringify(data)
+  const json = !encode ? undefined :
+    plan && (plan.branches || largeText(data)) ? snapshotJSON(data, plan.branches) : JSON.stringify(data)
   if (!records) return { json, data: undefined }
   for (let i = 0; i < records.length; i++) {
     const record = records[i]

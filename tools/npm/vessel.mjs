@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, lstatSync, readFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import { parseArgs } from 'node:util'
 import { clean, elapsed, err, out } from './terminal.mjs'
@@ -61,7 +61,11 @@ function help(command) {
     ['--concurrency <n>', 'Render 1 to 16 paths at a time per route (default 1)']
   ])
   if (!command || command === 'explain') out.group('Inspection', [['--json', 'Print machine-readable route data']])
-  if (!command) out.group('General', [['-h, --help', 'Show command help'], ['-v, --version', 'Print the installed version']])
+  if (!command) out.group('General', [
+    ['-h, --help', 'Show command help'],
+    ['-v, --version', 'Print the installed version'],
+    ['--version --json', 'Check the listener and show the Blood and runtime versions']
+  ])
   out.write('  ' + out.muted('https://vesseljs.com/' + ({ explain: 'debugging', build: 'deployment', start: 'deployment' }[command] ?? 'start')) + '\n')
 }
 
@@ -132,7 +136,7 @@ async function build(values) {
   if (values.engine !== undefined || values.host !== undefined || values.port !== undefined)
     throw Error(values.standalone
       ? 'A standalone build embeds its own server. Set --host and --port when running the executable.'
-      : 'Both HTTP listeners use the same build. Set --engine, --host or --port with vessel start.')
+      : 'Both HTTP listeners use the same build. Set --engine, --host or --port with npx vessel start.')
   header(values.standalone ? 'Standalone build' : labels.build)
   if (values.standalone) {
     const { buildStandalone } = await import('../src/standalone/package.mjs')
@@ -155,7 +159,7 @@ async function build(values) {
   const pages = manifest.prerendered?.length
   if (pages) out.write('  Prerendered ' + pages + ' public ' + (pages === 1 ? 'path' : 'paths'))
   if (!out.interactive) {
-    console.log(`✦ Vessel · ${count} · ${totalMs} ms\n  Bundle ${bundleMs} ms and type check ${typeMs} ms ran in parallel.\n  Ready in .vessel/build · vessel start`)
+    console.log(`✦ Vessel · ${count} · ${totalMs} ms\n  Bundle ${bundleMs} ms and type check ${typeMs} ms ran in parallel.\n  Ready in .vessel/build · npm start`)
     return
   }
   out.success('Built ' + count, totalMs)
@@ -183,6 +187,46 @@ async function inspect(path, json) {
   out.write('')
 }
 
+// Only the explicit JSON report reads or hashes native files. It describes
+// the SDK's build inputs, independently of any app, cache or running server.
+async function versionReport(target = process.platform + '-' + process.arch) {
+  const { createHash } = await import('node:crypto')
+  function read(file) {
+    try {
+      return JSON.parse(readFileSync(new URL(file, import.meta.url)))
+    } catch {
+      throw Error('Cannot read native metadata. Reinstall Vessel from your lockfile.')
+    }
+  }
+  const { blood, runtime, listeners } = read('./native.json')
+  if (!blood || !runtime || !listeners) throw Error('Incomplete native metadata. Reinstall Vessel from your lockfile.')
+  if (!Object.hasOwn(listeners, target) || !/^[a-z0-9]+-[a-z0-9]+$/.test(target))
+    throw Error('Use --target ' + Object.keys(listeners).join(', ') + ' to inspect a supported listener.')
+  const file = new URL('./vessel-' + target, import.meta.url)
+  let listenerSha256
+  try {
+    const stat = lstatSync(file)
+    if (stat.isFile() && (stat.mode & 0o111))
+      listenerSha256 = createHash('sha256').update(readFileSync(file)).digest('hex')
+  } catch {
+    // Avoid disclosing the installation path in the diagnostic.
+  }
+  if (!listenerSha256 || listenerSha256 !== listeners[target])
+    throw Error('Cannot verify the ' + target + ' listener. Reinstall Vessel from your lockfile.')
+  const standalone = { version:runtime, source:onDemand ? 'on-demand' : 'bundled' }
+  if (onDemand) {
+    const pin = read('./runtimes.json')[target]
+    if (pin?.name !== 'vessel-react-runtime-' + target || pin.version !== runtime)
+      throw Error('Invalid standalone runtime pin. Reinstall Vessel from your lockfile.')
+    standalone.name = pin.name
+  } else {
+    const host = read('./standalone/' + target + '/host.json')
+    if (host.target !== target || host.blood !== blood || host.version !== runtime)
+      throw Error('Invalid bundled runtime pin. Reinstall Vessel from your lockfile.')
+  }
+  return { version, node:process.versions.node, target, blood, listenerSha256, standalone }
+}
+
 async function main() {
   const { positionals: [command, ...args], values } = parseArgs({ allowPositionals: true, options: {
     port: { type: 'string', short: 'p' }, host: { type: 'string' }, engine: { type: 'string' },
@@ -191,13 +235,13 @@ async function main() {
     standalone: { type: 'boolean' }, target: { type: 'string' }, 'no-open': { type: 'boolean' }, debug: { type: 'boolean' },
     concurrency: { type: 'string' }
   } })
-  if (values.version) return console.log(version)
+  if (values.version) return console.log(values.json ? JSON.stringify(await versionReport(values.target)) : version)
   if (!command || command === 'help') return help()
-  if (!Object.hasOwn(commands, command)) throw Error(`Unknown command "${command}". Run vessel --help.`)
+  if (!Object.hasOwn(commands, command)) throw Error(`Unknown command "${command}". Run npx vessel --help.`)
   if (values.help) return help(command)
   if (command === 'runtime') {
     if (args.length || Object.keys(values).some(key => !['target','offline'].includes(key)))
-      throw Error('Use vessel runtime [--target PLATFORM] [--offline].')
+      throw Error('Use npx vessel runtime [--target PLATFORM] [--offline].')
     header(labels.runtime)
     const { runtime } = await import('../src/standalone/runtime.mjs')
     const { descriptor } = await runtime(root, values.target, { offline: values.offline })
@@ -207,15 +251,15 @@ async function main() {
     return
   }
   if ((values.standalone && command !== 'build') || ((values.target !== undefined || values.offline) && !values.standalone))
-    throw Error('Use vessel build --standalone [--target PLATFORM].')
+    throw Error('Use npx vessel build --standalone [--target PLATFORM].')
   if (values['no-open'] && command !== 'dev') throw Error('Use --no-open with vessel dev.')
   if (values.concurrency !== undefined && command !== 'export') throw Error('Use --concurrency with vessel export.')
   if (values.debug && command !== 'dev') throw Error('Use --debug only with vessel dev.')
   if (command === 'explain') {
-    if (args.length !== 1) throw Error('Provide a path. For example, vessel explain /records/blue-hour')
+    if (args.length !== 1) throw Error('Provide a path. For example, npx vessel explain /')
     return inspect(args[0], values.json)
   }
-  if (args.length || values.json) throw Error(`Unexpected argument for vessel ${command}. Run vessel --help.`)
+  if (args.length || values.json) throw Error(`Unexpected argument for vessel ${command}. Run npx vessel --help.`)
   process.env.NODE_ENV = command === 'dev' ? 'development' : 'production'
   if (command === 'build') return build(values)
   if (command === 'export') {

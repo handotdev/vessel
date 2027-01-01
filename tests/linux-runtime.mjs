@@ -97,9 +97,9 @@ function check(target) {
     assert.equal(report.target, target)
     assert.equal(report.hostSha256, release.hosts[target].sha256)
     copyFileSync(join(app,'dist/probe'), join(app, 'native'))
-    const readme = text(join(app,'node_modules/vessel-react/README.md'))
+    const guide = text(join(root,'tools/npm/framework.md'))
     for (const [route, heading] of [['upload','Read a file in a page action'],['stream','Stream slower data with Suspense']]) {
-      const source = readme.split('## ' + heading)[1].split('```tsx\n')[1].split('```')[0]
+      const source = guide.split('## ' + heading)[1].split('```tsx\n')[1].split('```')[0]
       mkdirSync(join(app,'app',route))
       writeFileSync(join(app,'app',route,'page.tsx'),source)
     }

@@ -51,12 +51,17 @@ jobs:
       - run: npm ci --ignore-scripts --include=dev --include=optional
       - run: npm run --if-present prime:npm
       - run: npm test
+      - name: Compare the public changelog with npm
+        run: |
+          if ! node tools/docs-releases.mjs; then
+            echo "::warning file=examples/docs/lib/release-notes.ts::Could not verify the changelog against npm. Check the registry and release notes before the next release."
+            echo 'Check the public changelog with `node tools/docs-releases.mjs`. See CONTRIBUTING.md for the refresh steps.' >> "$GITHUB_STEP_SUMMARY"
+          fi
       - run: npm run check:production
       # Use the same read-only version selection and dry runs as the release.
       # Local packing alone uses a preview version unrelated to the registry.
       - id: candidate
         run: node tools/npm/release.mjs prepare
-      - run: node tools/npm/release.mjs check-runtimes
       - name: Identify the archives under test
         env:
           VERSION: ${{ steps.candidate.outputs.version }}
@@ -67,8 +72,11 @@ jobs:
       - run: bash .github/scripts/audit-release.sh
       - name: Check native dependencies against OSV
         run: node .github/scripts/native-inventory.mjs --audit > .work/npm-release/native-advisories.json
+        env:
+          VESSEL_ADVISORY_TOKEN: ${{ github.token }}
       - run: node standalone/tests/payload-sanitizer.mjs
       - run: node tests/npm-install.mjs --browser
+      - run: node tests/npm-ecosystem.mjs --fetch --browser
       - run: node tests/dev-overlay.mjs --packed
       - run: node tests/server-limits.mjs
       - run: node tests/shutdown.mjs --packed
@@ -79,6 +87,8 @@ jobs:
       - run: node tests/delivery-demo.mjs --packed
       - run: node tests/uploads.mjs --browser
       - run: node tests/stream-pages.mjs --browser
+      - name: Check page downloads and activation during navigation
+        run: node tests/routing-browser.mjs
       - run: node tests/forms.mjs --packed --browser
       - run: node tests/shop-actions.mjs --packed --browser
       - run: node tests/rollout.mjs
@@ -117,11 +127,41 @@ jobs:
       artifact: ${{ needs.build.outputs.artifact }}
       digest: ${{ needs.build.outputs.receipt }}
 
+  # An unpublished runtime must block the overall check without preventing
+  # the browser and ARM64 jobs from testing the new archives.
+  registry:
+    name: Verify runtime availability on npm
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.build.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.24.0
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          merge-multiple: true
+          path: .work/npm-release
+      - run: node .github/scripts/release-receipt.mjs verify
+        env:
+          RECEIPT_DIGEST: ${{ needs.build.outputs.receipt }}
+      - run: node tools/npm/release.mjs check-runtimes
+
   release-checks:
     name: Vessel package checks
-    needs: [generator, build, native]
+    needs: [generator, build, native, registry]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
-      - run: test "${{ needs.generator.result }}" = success && test "${{ needs.build.result }}" = success && test "${{ needs.native.result }}" = success
+      - run: |
+          test "${{ needs.generator.result }}" = success &&
+          test "${{ needs.build.result }}" = success &&
+          test "${{ needs.native.result }}" = success &&
+          test "${{ needs.registry.result }}" = success

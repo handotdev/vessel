@@ -439,7 +439,8 @@ try {
   assert.doesNotMatch(results, /\b(?:NaN|undefined|vite|standalone)\b|Vessel default|Vessel on Node/i)
   const excluded = /\bvite\b|standalone|Vessel default|Vessel on Node/i
   for (const file of ['benchmarks.json', 'benchmark-cloud.json', 'delivery.json', 'benchmarks-alpha-16.json', 'benchmarks-alpha-17.json', 'benchmarks-dev-17.json', 'benchmarks-linux-17.json',
-    'benchmarks-alpha-18.json', 'benchmarks-dev-18.json', 'benchmarks-linux-18.json', 'benchmarks-stress-18.json', ...studies.flatMap(s => [s.download, s.cloudDownload].filter(Boolean))]) {
+    'benchmarks-alpha-18.json', 'benchmarks-dev-18.json', 'benchmarks-linux-18.json', 'benchmarks-stress-18.json', 'benchmarks-layout-33.json',
+    'benchmarks-scripting-35.json', ...studies.flatMap(s => [s.download, s.cloudDownload].filter(Boolean))]) {
     assert.doesNotMatch(readFileSync(join(dist, file), 'utf8'), excluded, file)
   }
   const agentGuide = await get('/start.md', 'text/markdown')
@@ -641,6 +642,33 @@ try {
         assert.ok(entry.includes('href="https://www.npmjs.com/package/vessel-react/v/' + version + '"'), version)
         assert.ok(entry.includes('dateTime="' + published + '"'), version)
         assert.equal(entry.includes('>Latest<'), i === 0)
+        if (version === '0.2.0-alpha.35') {
+          assert.equal(guide?.href, '/routing#part-3')
+          assert.equal(benchmark?.href, '/benchmarks#scripting-35')
+          for (const detail of ['load()', 'seven unused script requests to zero', '88 uncompressed bytes', 'WebKit'])
+            assert.ok(entry.includes(detail), 'Missing alpha.35 changelog detail for ' + detail)
+        }
+        if (version === '0.2.0-alpha.34') {
+          assert.equal(guide?.href, '/start#upgrade')
+          assert.equal(benchmark?.href, '/benchmarks#package-versions')
+          for (const detail of ['23.8%', '905,816', '689,900', 'Blood 0.0.30',
+            'form submission', 'without replaying', 'npx vessel --version --json', '--target linux-x64', '0.2.0-alpha.17', 'npx vessel build --standalone'])
+            assert.ok(entry.includes(detail), 'Missing 0.2.0-alpha.34 changelog detail for ' + detail)
+        }
+        if (version === '0.2.0-alpha.33') {
+          assert.equal(guide?.href, '/rendering#layout-controls')
+          assert.equal(benchmark?.href, '/benchmarks#layout-33')
+          assert.ok(entry.includes('href="' + benchmark.href + '"'))
+          for (const detail of ['app/layout.tsx', '75,408', '71,403', '1,600', '16 bytes',
+            '48 out of 48', 'Blood 0.0.28', 'npx vessel build --standalone'])
+            assert.ok(entry.includes(detail), 'Missing alpha.33 changelog detail: ' + detail)
+        }
+        if (version === '0.2.0-alpha.32') {
+          assert.ok(entry.includes('SQLite') && entry.includes('vessel build --standalone'))
+        }
+        if (version === '0.2.0-alpha.31') {
+          assert.ok(entry.includes('traceparent') && entry.includes('X-Cloud-Trace-Context'))
+        }
         if (version === '0.2.0-alpha.21') {
           assert.ok(entry.includes('scroll position') && entry.includes('session storage'))
           assert.equal(guide?.href, '/routing#part-3')
@@ -782,6 +810,84 @@ try {
       const sections = state.data.groups.flatMap(g => g.sections)
       const stress = sections.find(s => s.id === 'stress-18')
       const display = n => n.toLocaleString('en-US')
+      const scripting = state.data.groups.find(g => g.id === 'browser').sections.find(s => s.id === 'scripting-35')
+      const download = '/benchmarks-scripting-35.json'
+      assert.equal(scripting.collapsed, true)
+      assert.equal(scripting.download.path, download)
+      assert.ok(document.includes('href="' + download + '" download') && results.includes(download + ')'))
+      const webkit = releaseFiles(download.slice(1))
+      assert.equal(webkit.browser, 'WebKit 27.2')
+      assert.equal(webkit.page, '/saved')
+      assert.equal(webkit.visits, 8)
+      const published = json(join(site, 'lib/npm-releases.json'))
+      assert.deepEqual(webkit.engines.map(e => e.server), ['Blood + Node', 'Blood + V8'])
+      for (const [key, version] of [['before', '0.2.0-alpha.34'], ['after', '0.2.0-alpha.35']]) {
+        const receipt = published.find(r => r.framework.version === version)
+        assert.equal(webkit[key].version, version)
+        assert.equal(webkit[key].integrity, receipt.framework.integrity)
+        assert.equal(webkit[key].commit, receipt.commit)
+        assert.equal(webkit[key].runtime, '0.2.0-alpha.17')
+        for (const engine of webkit.engines) {
+          for (const mode of ['disabled', 'enabled']) {
+            const run = engine[mode][key]
+            assert.deepEqual(run, webkit.engines[0][mode][key])
+            assert.equal(run.scripts.length, run.requests)
+            assert.equal(new Set(run.scripts.map(s => s.path)).size, run.requests)
+            for (const script of run.scripts) {
+              assert.match(script.path, /^\/_bless\/[A-Za-z0-9._-]+\.js$/)
+              assert.ok(Number.isSafeInteger(script.bytes) && script.bytes > 0)
+            }
+            assert.equal(run.scripts.reduce((n, s) => n + s.bytes, 0), run.bytes)
+          }
+          assert.equal(engine.enabled[key].requests, 8)
+          assert.equal(engine.enabled[key].bytes, key === 'before' ? 240082 : 240170)
+          assert.equal(engine.disabled[key].requests, key === 'before' ? 7 : 0)
+          assert.equal(engine.disabled[key].bytes, key === 'before' ? 15905 : 0)
+        }
+      }
+      assert.deepEqual(scripting.comparison.rows, [
+        ['Off, requests', '7', '0'], ['Off, bytes', '15,905', '0'],
+        ['On, requests', '8', '8'], ['On, bytes', '240,082', '240,170']
+      ])
+      const layout = state.data.groups.find(g => g.id === 'browser').sections.find(s => s.id === 'layout-33')
+      assert.equal(layout.collapsed, true)
+      assert.equal(layout.download.path, '/benchmarks-layout-33.json')
+      assert.ok(document.includes('href="/benchmarks-layout-33.json" download'))
+      assert.ok(results.includes('/benchmarks-layout-33.json)'))
+      const sample = releaseFiles('benchmarks-layout-33.json')
+      assert.deepEqual(sample.layouts.map(s => s.placement), ['layout', 'page', 'plain'])
+      assert.deepEqual(sample.formSubmissions, { total:216, accepted:72, validationErrors:144 })
+      assert.equal(new Set(sample.layouts.map(s => s.source)).size, 3)
+      const publishedSDKs = json(join(site, 'lib/npm-releases.json')).map(r => r.framework)
+      for (const [key, version] of [['before', '0.2.0-alpha.32'], ['after', '0.2.0-alpha.33']]) {
+        assert.equal(sample[key].version, version)
+        assert.equal(sample[key].integrity, publishedSDKs.find(s => s.version === version).integrity)
+      }
+      function transfer({ scripts, inlineBytes, htmlBytes }) {
+        assert.ok(htmlBytes > inlineBytes && inlineBytes >= 0)
+        for (const { encoding, bytes, decoded } of scripts) {
+          assert.ok(Number.isSafeInteger(bytes) && bytes > 0 && Number.isSafeInteger(decoded))
+          if (encoding === 'gzip') assert.ok(bytes < decoded)
+          else {
+            assert.equal(encoding, 'identity')
+            assert.equal(bytes, decoded)
+          }
+        }
+        return display(scripts.reduce((n, s) => n + s.bytes, 0))
+      }
+      const labels = ['Shared layout', 'Inside page', 'No counter']
+      assert.deepEqual(layout.comparison.rows, sample.layouts.map(({before, after}, i) =>
+        [labels[i], transfer(before), transfer(after)]))
+      assert.deepEqual(layout.comparison.rows.map(row => row.slice(1)), [
+        ['75,408','71,403'], ['71,527','71,527'], ['0','0']
+      ])
+      const [shared, page, plain] = sample.layouts
+      assert.deepEqual([shared.before.inlineBytes, shared.after.inlineBytes], [1600, 16])
+      assert.deepEqual(page.before, page.after)
+      assert.deepEqual(plain.before, plain.after)
+      for (const detail of ['5.3%', '1,600 to 16 bytes', '75,408', '71,403', '71,527']) {
+        assert.ok(results.includes(detail) && document.includes(detail), detail)
+      }
       const peak = checked.stress.vessel.find(r => r.level === 256)
       assert.equal(stress.collapsed, true)
       assert.equal(stress.download.path, '/benchmarks-stress-18.json')
@@ -812,9 +918,13 @@ try {
       assert.equal(downloads.title, 'npm downloads through ' + recent[0].split('-')[1])
       assert.ok(downloads.text[0].includes(recent[0]))
       const pin = json(join(site, 'package-lock.json')).packages['node_modules/vessel-react']
-      for (const [index, edition] of [21, 20, 19].entries()) {
-        const { framework, generator } = json(join(site, 'lib/npm-alpha-' + edition + '.json'))
-        assert.equal(framework.version, '0.2.0-alpha.' + edition)
+      const receipts = [
+        ...json(join(site, 'lib/npm-releases.json')),
+        ...[21, 20, 19].map(edition => json(join(site, 'lib/npm-alpha-' + edition + '.json'))),
+      ]
+      for (const [index, { framework, generator }] of receipts.entries()) {
+        assert.equal(framework.name, 'vessel-react')
+        assert.equal(generator.name, 'create-vessel-app')
         assert.equal(generator.version, framework.version)
         assert.equal(releases[index].version, framework.version)
         assert.equal(releases[index].published, framework.published)
@@ -830,8 +940,12 @@ try {
           assert.equal(framework.url, pin.resolved)
         }
       }
-      assert.ok(downloads.text[0].includes('358 bytes larger'))
-      assert.ok(downloads.text[0].includes('8 bytes smaller'))
+      for (const name of ['framework', 'generator']) {
+        const delta = receipts[0][name].size - receipts[1][name].size
+        const unit = Math.abs(delta) === 1 ? 'byte' : 'bytes'
+        const change = delta ? display(Math.abs(delta)) + ' ' + unit + (delta > 0 ? ' larger' : ' smaller') : 'the same size'
+        assert.ok(downloads.text[0].includes(change), 'Missing download comparison for ' + name)
+      }
       assert.deepEqual(downloads.comparison.rows.find(row => row[0] === '0.2.0-alpha.18'),
         ['0.2.0-alpha.18', '837,453', '80,292'])
       for (const [edition, summary] of [['17', checked.previousSummary], ['18', checked.current]]) {
@@ -988,7 +1102,7 @@ try {
     }
     if (path === '/start') {
       assert.match(document, /rel="alternate" type="text\/markdown" href="\/start\.md"/)
-      assert.ok(document.includes('aria-label="Read Quick start as Markdown"'))
+      assert.ok(document.includes('aria-label="Read Quickstart as Markdown"'))
       const markdownLink = document.match(/<a href="\/start\.md"[^>]*>(.*?)<\/a>/s)
       assert.equal(markdownLink?.[1].replace(/<[^>]+>/g, '').trim(), 'Markdown')
       assert.ok(document.includes('href="/data#load-and-action"'))
@@ -998,6 +1112,8 @@ try {
       const install = 'npm install --save-exact vessel-react@' + sdk.version
       assert.ok(upgrade.text.some(line => line.includes('`' + sdk.version + '`')), 'Show the expected version outside the scrollable command')
       assert.equal(upgrade.examples[0].source.split('\n')[0], install)
+      assert.ok(upgrade.text.some(line => line.includes('npx vessel --version --json') && line.includes('next build')))
+      assert.ok(upgrade.examples[0].source.split('\n').includes('npx vessel --version --json'))
       assert.ok(document.includes('<code>' + install + '\n'), 'Show the pinned version in the upgrade command')
       assert.ok(document.includes('vessel-react'), 'Missing npm import on ' + path)
     }
@@ -1050,7 +1166,11 @@ try {
       assert.match(upload.examples[0].source, /encType="multipart\/form-data"/)
     }
     if (path === '/rendering') {
-      assert.deepEqual(state.data.sections.map(s => s.id), ['direct', 'html', 'islands', 'full', 'streaming', 'inspect', 'budget'])
+      assert.deepEqual(state.data.sections.map(s => s.id), ['direct', 'html', 'islands', 'layout-controls', 'full', 'streaming', 'inspect', 'budget'])
+      const layout = state.data.sections.find(s => s.id === 'layout-controls').text.join(' ')
+      assert.ok(layout.includes('app/layout.tsx') && layout.includes('<aside><CartButton /></aside>'))
+      assert.ok(layout.includes('npx vessel explain /'))
+      assert.doesNotMatch(layout, /in the next release/i)
       assert.match(state.data.sections.find(s => s.id === 'streaming').examples[0].source, /export const stream = true/)
       assert.match(state.data.sections.find(s => s.id === 'islands').examples[0].source, /useHydrated\(\)/)
       assert.ok(document.includes('href="/benchmarks#delivery"'))

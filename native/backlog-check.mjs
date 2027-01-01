@@ -97,6 +97,23 @@ async function verify() {
     assert.match(expired, /Cache-Control: no-store/i)
     assert(elapsed >= 450 && elapsed < 3000, 'Expected bounded wait, got ' + Math.round(elapsed) + ' ms')
 
+    // A buffered HEAD belongs to the next request. The client still needs
+    // the complete error body for the POST that timed out in the queue.
+    const nextHead = 'HEAD /next HTTP/1.1\r\nHost: local\r\nConnection: close\r\n\r\n'
+    const lost = await raw(post('uncertain', 'once').replace('Host: local',
+      'Host: local\r\nAccept: application/vnd.vessel+json') + nextHead)
+    assert.match(lost, /^HTTP\/1\.1 502 /)
+    const [meta, message, unexpected] = lost.split('\r\n\r\n')
+    assert.equal(unexpected, undefined)
+    assert.match(meta, /Content-Type: application\/json/i)
+    assert.equal(Buffer.byteLength(message), Number(meta.match(/Content-Length: (\d+)/i)[1]),
+      'A later HEAD truncated the POST error')
+    assert.equal(JSON.parse(message).error.status, 502)
+    const head = await raw(nextHead)
+    assert.match(head, /^HTTP\/1\.1 502 /)
+    assert.ok(Number(head.match(/Content-Length: (\d+)/i)[1]) > 0)
+    assert.equal(head.split('\r\n\r\n')[1], '')
+
     const cancelled = await open(address)
     cancelled.write(post('cancelled', 'never'))
     const expected = Array.from({ length: 48 }, (_, i) =>

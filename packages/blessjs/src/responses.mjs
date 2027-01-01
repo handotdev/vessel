@@ -132,8 +132,10 @@ export async function webResponse(req, res, response, record, progress) {
   // Read the Web stream directly. A fault before the first byte can still
   // produce a traced 500. After that, interruption must truncate the stream.
   const reader = response.body.getReader()
-  let wake
+  let wake, cancelled = false
   function disconnect() {
+    if (cancelled) return
+    cancelled = true
     wake?.()
     reader.cancel().catch(()=>{})
   }
@@ -142,7 +144,9 @@ export async function webResponse(req, res, response, record, progress) {
     let empty = 0
     while (true) {
       const { done, value } = await reader.read()
-      if (res.destroyed || res.writableEnded) return
+      // A deadline can end the response before Node emits close. Cancel the
+      // producer before finally removes the listener and releases the lock.
+      if (res.destroyed || res.writableEnded) return disconnect()
       if (done) {
         if (!res.headersSent) commit()
         return res.end()
@@ -160,7 +164,7 @@ export async function webResponse(req, res, response, record, progress) {
         await new Promise(resolve=>{wake=resolve;res.once('drain',resolve)})
         res.off('drain',wake)
         wake = undefined
-        if (res.destroyed || res.writableEnded) return
+        if (res.destroyed || res.writableEnded) return disconnect()
       }
     }
   } catch (error) {

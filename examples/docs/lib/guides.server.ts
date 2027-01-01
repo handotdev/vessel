@@ -49,8 +49,9 @@ const pages: Record<string,Section[]> = {
     ] },
     { id:"upgrade", title:"Upgrade an existing app", text:[
       `Review the [changelog](/changelog) and stop the dev server. Run these commands in the folder that contains your app’s \`package.json\`. After the install, \`npx vessel --version\` should print \`${latest}\`.`,
+      "Run `npx vessel --version --json` to check the installed HTTP listener without starting the server. The report includes the Blood compiler version and the standalone runtime your next build will request. Rebuild any existing executable to update it.",
       "If you’re upgrading from alpha.12 or earlier, check [which pages load JavaScript](/rendering#inspect). Test interactive controls on a fresh visit as well as after following a link."
-    ], examples:[shell(`npm install --save-exact vessel-react@${latest}\nnpx vessel --version\nnpm run check\nnpm run build\nnpm run explain -- /`)],
+    ], examples:[shell(`npm install --save-exact vessel-react@${latest}\nnpx vessel --version\nnpx vessel --version --json\nnpm run check\nnpm run build\nnpm run explain -- /`)],
       after:"Commit `package.json` and `package-lock.json` together. Restart the server with the new build. For [standalone deployments](/deployment#part-4), rebuild the executable. If you build offline, prefetch the target runtime while you’re still connected." }
   ],
   "/migration":migrationSections(samples),
@@ -67,6 +68,7 @@ const pages: Record<string,Section[]> = {
       after:"The path supplies `params.city`. The query supplies `units`. Remove `?units=F` to see “Oslo (C)”. Save city changes only the button in this tab. To save on the server, [use an action](/data#forms)." },
     { id:"part-3", title:"Share a layout and link pages", text:[
       "Put shared UI in `app/layout.tsx`. Render `children` where each page should appear. A layout inside a folder wraps just those pages. Try this one with the [city page](#part-2).",
+      "When you follow a `Link`, Vessel can download the next page’s code while the server runs `load()`. Vessel waits for the server to confirm the destination before running that code. A redirect or an error can skip the predicted page entirely.",
       "Vessel keeps up to 100 scroll positions per tab. When session storage is available, a refresh or a trip to another site and back restores your place. Static exports leave scroll restoration to the browser."
     ], examples:[code(samples.weatherLayout,"app/weather/layout.tsx")],
       after:"Open `/weather/Oslo`, then follow Tokyo. The heading changes to “Tokyo (F)” while the city links stay mounted. `Link` renders a regular anchor and supports client navigation. Vessel supplies the HTML document. Set the title with `<title>` in the page." },
@@ -178,6 +180,10 @@ const pages: Record<string,Section[]> = {
       "Create `app/about/page.tsx`. Only the vote button needs state. Vessel starts React for this control and leaves the rest of the article as HTML."
     ], examples:[code(samples.vote,"app/about/page.tsx")],
       after:"Keep the control as the only child of a stable element such as `aside`. Pass simple values from a loader or literal props. Independent controls can’t share React context." },
+    { id:"layout-controls", title:"Share a control across pages", text:[
+      "Put a cart button in `app/layout.tsx`. Make it the only child of its own container, for example `<aside><CartButton /></aside>`. Keep its hooks inside `CartButton`. Render `{children}` once outside any condition or loop.",
+      "Pages can share the same script for that button. A direct visit sends just the control props for hydration. Run `npx vessel explain /` after building to see which controls hydrate. Hooks in the layout itself still require full hydration."
+    ] },
     { id:"full", title:"Share state across the page", text:[
       "When controls must coordinate, lift their state into the page or a shared layout. Use hooks and event handlers directly, as the starter does at `/`.",
       "For a control that needs React, call `const ready = useHydrated()` and set `disabled={!ready}`. The hook returns false in the initial HTML and true once the component can handle input. Leave native links and server action forms usable immediately.",

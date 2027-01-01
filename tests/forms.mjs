@@ -1,13 +1,14 @@
 // Exercise the source compiler or the packed SDK without installing anything
 // globally. Each server gets its own database and the same real browser forms.
 import assert from 'node:assert/strict'
+import { testBrowser } from './release-browser.mjs'
 import { testSDK } from './test-sdk.mjs'
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { cli, command, json, root, serve, text } from './support.mjs'
 import { interactiveForms, checkBoundary, checkPosts, checkInteractive } from './form-interactive.mjs'
 import { checkAccess } from './form-access.mjs'
-import { addWidgets, checkWidgetGraph, checkWidgets } from './widget-browser.mjs'
+import { addWidgets, addLayoutControls, checkWidgetGraph, checkWidgets } from './widget-browser.mjs'
 import { launch } from '../standalone/tests/service.mjs'
 
 const packed = process.argv.includes('--packed')
@@ -128,9 +129,9 @@ async function checkShelf(server) {
   return cookie
 }
 
-async function browserShelf(server, chrome) {
+async function browserShelf(server, driver) {
   for (const javaScriptEnabled of [false,true]) {
-    const context = await chrome.newContext({ javaScriptEnabled })
+    const context = await driver.newContext({ javaScriptEnabled })
     try {
       const page = await context.newPage()
       const errors = [], scripts = []
@@ -162,8 +163,8 @@ async function browserShelf(server, chrome) {
 async function run() {
   prepare()
   const configure = value => writeFileSync(join(app,'vessel.config.json'),JSON.stringify({maxInitialJsBytes:value}))
-  const storyGraph = (build,mixed) => {
-    const route=checkWidgetGraph(work,build,mixed)
+  const storyGraph = (build,mixed,shared=false) => {
+    const route=checkWidgetGraph(work,build,mixed,shared)
     const report=JSON.parse(command(app,['explain','/story','--json'],env,bin)).build.browser
     assert.equal(report.mode,'islands')
     assert.equal(report.index,null)
@@ -182,7 +183,7 @@ async function run() {
   assert.equal(explanation.browser.mode,'html')
   assert.equal(explanation.browser.maxInitialJsBytes,0)
   assert.equal(explanation.browser.wireBytesWithGzip,0)
-  const chrome = browser ? await (await import('playwright')).chromium.launch({channel:'chrome'}) : null
+  const driver = browser ? await testBrowser() : null
   try {
     for (const engine of ['node','blood','standalone']) {
       const db = join(dir, engine+'.sqlite')
@@ -198,8 +199,8 @@ async function run() {
         const body = await (await server.get('/',{headers:{cookie}})).text()
         assert.equal((body.match(/<li>/g) ?? []).length,1)
         assert.match(body,/Café/)
-        if (chrome) await browserShelf(server,chrome)
-        console.log(engine, 'verified form validation, session isolation, duplicate saves, restart'+(chrome?' and zero script requests in both browser modes':''))
+        if (driver) await browserShelf(server,driver)
+        console.log(engine, 'verified form validation, session isolation, duplicate saves, restart'+(driver?' and zero script requests in both browser modes':''))
       } finally { await server.stop() }
     }
     const sdk=packed?'vessel-react':'blessjs'
@@ -209,26 +210,27 @@ async function run() {
     for (const engine of ['node','blood','standalone']) {
       const server=await start(engine,join(dir,engine+'.sqlite'))
       try {
-        await checkWidgets(server,only,chrome,false)
+        await checkWidgets(server,only,driver,false)
         console.log(engine,'verified isolated components with no router bundle or page snapshot')
       } finally { await server.stop() }
     }
+    addLayoutControls(app)
     interactiveForms(app,sdk)
     const mixed=compile()
     checkBoundary(work,mixed)
-    const story=storyGraph(mixed,true)
+    const story=storyGraph(mixed,true,true)
     for (const [engine,mode] of [['node','start'],['blood','start'],['standalone','start'],['node','dev'],['blood','dev']]) {
       const db = join(dir,engine+'-'+mode+'.sqlite')
       const server = await start(engine,db,mode)
       try {
-        if (mode==='start') await checkWidgets(server,story,chrome,true)
+        if (mode==='start') await checkWidgets(server,story,driver,true)
         await checkPosts(server,packed,mode==='start')
-        await checkAccess(server,db,packed,mode==='start' ? chrome : null)
-        if (chrome) await checkInteractive(server,chrome)
-        console.log(engine,mode,'verified dynamic actions, member access, revocation and fresh data'+(chrome?' with React state, pending, redirects and history':''))
+        await checkAccess(server,db,packed,mode==='start' ? driver : null)
+        if (driver) await checkInteractive(server,driver)
+        console.log(engine,mode,'verified dynamic actions, member access, revocation and fresh data'+(driver?' with React state, pending, redirects and history':''))
       } finally { await server.stop() }
     }
-  } finally { await chrome?.close() }
+  } finally { await driver?.close() }
 }
 
 try { await run() }

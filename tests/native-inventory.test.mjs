@@ -58,6 +58,57 @@ function checkBlood(version, get) {
     async url => url === 'https://api.osv.dev/v1/querybatch' ? Response.json({results:[{}]}) : get(url))
 }
 
+test('only Blood advisory pages can receive the read-only CI token', async () => {
+  const input = { hosts: report.hosts, queries: [blood] }
+  const token = 'test-only'
+  for (const credential of [undefined, token]) {
+    const pages = []
+    const matches = await audit(input, async (url, options) => {
+      assert.equal(options.redirect, 'error')
+      const auth = new Headers(options.headers).get('authorization')
+      if (url === 'https://api.osv.dev/v1/querybatch') {
+        assert.equal(auth, null)
+        assert.ok(!options.body.includes(token))
+        return Response.json({results:[{}]})
+      }
+      assert.equal(auth, credential ? 'Bearer ' + credential : null)
+      assert.equal(options.body, undefined)
+      pages.push(url)
+      if (url === upstream) {
+        const link = '<https://api.github.com/repositories/1493371032/security-advisories?after=page%2B2&state=draft>; rel="next"'
+        return Response.json([advisory('< 0.0.1')], {headers:{link}})
+      }
+      assert.equal(url, upstream + '&after=page%2B2')
+      return Response.json([advisory('>= 0.0.1', 'GHSA-8f2p-m5hr-pj66')])
+    }, credential)
+    assert.equal(pages.length, 2)
+    assert.equal(matches.length, 1)
+    assert.equal(matches[0].decision, 'block')
+    assert.ok(!JSON.stringify(matches).includes(token))
+  }
+})
+
+test('an unavailable Blood feed blocks release and reports only numeric quota information', async () => {
+  const input = { hosts: report.hosts, queries: [blood] }
+  for (const status of [403, 429]) {
+    let attempts = 0
+    await assert.rejects(audit(input, async url => {
+      if (url !== upstream) return Response.json({ results: [{}] })
+      attempts++
+      return new Response('unexpected private content', {status, headers:{
+        'x-ratelimit-remaining':'0', 'x-ratelimit-reset':'1893456000', 'retry-after':'invalid value'
+      }})
+    }, 'test-only'), error => {
+      assert.match(error.message, new RegExp('HTTP ' + status))
+      assert.match(error.message, /x-ratelimit-remaining=0/)
+      assert.match(error.message, /x-ratelimit-reset=1893456000/)
+      assert.doesNotMatch(error.message, /test-only|unexpected private|invalid value|retry-after/)
+      return true
+    })
+    assert.equal(attempts, 1)
+  }
+})
+
 test('a published Blood advisory blocks an affected pin even when OSV returns no match', async () => {
   const records = () => Response.json([advisory('<= 0.0.23')])
   const [match] = await checkBlood('0.0.23', records)
@@ -70,6 +121,45 @@ test('a published Blood advisory blocks an affected pin even when OSV returns no
   const multiple = advisory('< 0.0.23')
   multiple.vulnerabilities.push(...advisory('0.0.26').vulnerabilities)
   assert.equal((await checkBlood('0.0.26', () => Response.json([multiple]))).length, 1)
+})
+
+test('pins a compiler outside all three December 30 Blood advisory ranges', async () => {
+  const entries = ['GHSA-cjp6-mwgm-9966','GHSA-xh9g-vrx9-f333','GHSA-vxf9-xjvc-7xfx']
+  const records = () => Response.json(entries.map(id => advisory('<= 0.0.26', id)))
+  const blocked = await checkBlood('0.0.26', records)
+  assert.deepEqual(blocked.map(m => m.id), entries)
+  assert(blocked.every(m => m.decision === 'block'))
+  assert.deepEqual(await checkBlood(bloodVersion, records), [])
+})
+
+test('the listener and V8 hosts use a compiler outside the December 31 Blood advisory ranges', async () => {
+  const ids = [
+    'GHSA-rfwf-qxc5-m37h', 'GHSA-mq3g-3x9j-x2rh', 'GHSA-g8fj-h9pw-wf75',
+    'GHSA-g7fm-gc7q-44g5', 'GHSA-6cm7-gxgr-vvg9', 'GHSA-6gpg-65jr-9r2f',
+    'GHSA-fh5c-w35h-j4m2', 'GHSA-mqvp-pjv7-rg64', 'GHSA-q227-638j-wvfx',
+    'GHSA-7gx4-v2c3-hjjc', 'GHSA-v33x-2cfc-g365', 'GHSA-hh62-5ghf-rc9x'
+  ]
+  const records = () => Response.json(ids.map(id => advisory('<= 0.0.28', id)))
+  const blocked = await checkBlood('0.0.28', records)
+  assert.deepEqual(blocked.map(m => m.id), ids)
+  assert(blocked.every(m => m.decision === 'block'))
+  assert.deepEqual(await checkBlood('0.0.29', records), [])
+  assert.deepEqual(await checkBlood(bloodVersion, records), [])
+  assert.equal(blood.version, 'v' + bloodVersion)
+  for (const host of Object.values(report.hosts)) assert.equal(host.blood, bloodVersion)
+})
+
+test('the pinned compiler clears the four January 1 Blood advisories', async () => {
+  const ids = [
+    'GHSA-jrgg-cg7q-72fw', 'GHSA-rc92-4mg4-7277',
+    'GHSA-q6xh-4cr9-gqgc', 'GHSA-44pw-pmqq-h9f9'
+  ]
+  const records = () => Response.json(ids.map(id => advisory('<= 0.0.29', id)))
+  const blocked = await checkBlood('0.0.29', records)
+  assert.deepEqual(blocked.map(m => m.id), ids)
+  assert(blocked.every(m => m.decision === 'block'))
+  assert.deepEqual(await checkBlood('0.0.30', records), [])
+  assert.deepEqual(await checkBlood(bloodVersion, records), [])
 })
 
 test('Blood ranges compare numeric versions, skip withdrawals and include later pages', async () => {
@@ -113,7 +203,9 @@ test('SQLite decisions require the exact advisory, upstream tag, patched source 
     ['CVE-2026-162305', 'requires-rtree-capability-checks'],
     ['CVE-2026-162306', 'requires-fts5-capability-checks'],
     ['CVE-2026-162307', 'requires-fts3-fts4-capability-checks'],
-    ['CVE-2026-162312', 'backported-json-fix']
+    ['CVE-2026-162312', 'backported-json-fix'],
+    ['CVE-2026-162442', 'backported-expression-depth-fix'],
+    ['CVE-2026-162672', 'backported-shadow-table-fix']
   ]
   for (const [id, decision] of reviewed) {
     const result = async (hosts, entry = sqlite) => (await query(entry, hosts, id))[0].decision
@@ -121,7 +213,7 @@ test('SQLite decisions require the exact advisory, upstream tag, patched source 
     assert.equal(await result(report.hosts, curl), 'block')
     assert.equal(await result(report.hosts, { ...sqlite, version: 'version-3.55.1' }), 'block')
     for (const target of Object.keys(report.hosts)) {
-      for (const field of ['sha256', 'sqliteSource', 'sqlite', 'version']) {
+      for (const field of ['sha256', 'sqliteSource', 'sqlite', 'version', 'blood']) {
         const hosts = structuredClone(report.hosts)
         hosts[target][field] = '0'.repeat(64)
         assert.equal(await result(hosts), 'block', id + ' ' + target + ' ' + field)

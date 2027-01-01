@@ -583,7 +583,7 @@ We repeated the connection check in 16 pairs of fresh Vessel launches on the sam
 
 ## In the browser
 
-Alpha.18 · A first visit in Chrome on macOS
+First visits on macOS · Charts, forms, layouts and alpha.35 script requests
 
 ### Initial JavaScript
 
@@ -685,6 +685,39 @@ Both apps read a cookie, query SQLite and handle a native POST to the same endpo
 External scripts use compressed response sizes. Uncompressed HTML includes the inline bytes.
 
 We made 48 visits in fresh Chrome 159 contexts across two runs. Each page and server had six visits with scripting enabled and six with it disabled. All forms worked in both cases. [Try an HTML-only form](https://vesseljs.com/data#forms) or [hydrate a single control](https://vesseljs.com/rendering#islands).
+
+### Shared cart button in alpha.33
+
+On the first catalog page, alpha.33 sent 5.3% less JavaScript than alpha.32 with the same cart button in the shared layout. Inline hydration data fell from 1,600 to 16 bytes. A button inside the page saw no change.
+
+We opened a 20-item page in a 2,000-product store on macOS ARM64. Chrome, Firefox and WebKit requested the same scripts on Blood + Node and Blood + V8. We fetched those scripts with gzip enabled and counted the response bodies. The table excludes HTML and headers.
+
+[Download the script sizes and test setup (JSON)](https://vesseljs.com/benchmarks-layout-33.json)
+
+| Cart counter | Alpha.32 (bytes) | Alpha.33 (bytes) |
+| --- | --- | --- |
+| Shared layout | 75,408 | 71,403 |
+| Inside page | 71,527 | 71,527 |
+| No counter | 0 | 0 |
+
+The cart form still worked with JavaScript disabled. [Share a control across pages](https://vesseljs.com/rendering#layout-controls).
+
+### What WebKit downloads with JavaScript disabled
+
+With JavaScript turned off, WebKit still downloaded seven scripts that the saved records page suggested loading early. Alpha.35 makes those hints conditional on scripting. WebKit skipped all seven, saving 15,905 uncompressed bytes on this page.
+
+We opened the same page in eight fresh WebKit 27.2 sessions on macOS ARM64. We tested both releases with scripting on and off, once each on Blood + Node and Blood + V8. Both servers gave the same results.
+
+[Download the script requests and sizes (JSON)](https://vesseljs.com/benchmarks-scripting-35.json)
+
+| JavaScript | Alpha.34 | Alpha.35 |
+| --- | --- | --- |
+| Off, requests | 7 | 0 |
+| Off, bytes | 15,905 | 0 |
+| On, requests | 8 | 8 |
+| On, bytes | 240,082 | 240,170 |
+
+With scripting enabled, both versions fetched eight scripts with no duplicate requests. The total grew by 88 bytes. These counts exclude HTML, CSS, the JSON route index and network headers. [See how links work](https://vesseljs.com/routing#part-3).
 
 ## Development and builds
 
@@ -880,14 +913,28 @@ Each row shows the median throughput and median p95 across 20 timed rounds. The 
 
 [All attempts by phase](https://github.com/handotdev/vessel/blob/main/native/experiments/phase1/burst/RELEASE.md) · [Replay the measurements](https://github.com/handotdev/vessel/blob/main/native/experiments/phase1/burst/README.md#replay)
 
-### npm downloads through alpha.21
+### npm downloads through alpha.35
 
-Compared with 0.2.0-alpha.20, the `vessel-react` archive for 0.2.0-alpha.21 is 358 bytes larger. The `create-vessel-app` generator is 8 bytes smaller.
+Compared with 0.2.0-alpha.34, the `vessel-react` archive for 0.2.0-alpha.35 is 1 byte smaller. The `create-vessel-app` generator is 4 bytes smaller.
 
 These are compressed npm downloads before installing dependencies. Browser JavaScript is measured separately.
 
 | Release | SDK (bytes) | Generator (bytes) |
 | --- | --- | --- |
+| 0.2.0-alpha.35 | 689,899 | 77,896 |
+| 0.2.0-alpha.34 | 689,900 | 77,900 |
+| 0.2.0-alpha.33 | 905,816 | 77,893 |
+| 0.2.0-alpha.32 | 912,629 | 77,894 |
+| 0.2.0-alpha.31 | 912,607 | 77,895 |
+| 0.2.0-alpha.30 | 912,276 | 77,897 |
+| 0.2.0-alpha.29 | 912,147 | 77,898 |
+| 0.2.0-alpha.28 | 912,068 | 77,892 |
+| 0.2.0-alpha.27 | 921,825 | 77,897 |
+| 0.2.0-alpha.26 | 921,804 | 77,893 |
+| 0.2.0-alpha.25 | 921,760 | 77,896 |
+| 0.2.0-alpha.24 | 921,703 | 77,899 |
+| 0.2.0-alpha.23 | 921,505 | 77,897 |
+| 0.2.0-alpha.22 | 921,341 | 77,896 |
 | 0.2.0-alpha.21 | 921,354 | 77,891 |
 | 0.2.0-alpha.20 | 920,996 | 77,899 |
 | 0.2.0-alpha.19 | 920,977 | 77,894 |
