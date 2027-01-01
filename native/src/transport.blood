@@ -108,14 +108,14 @@ pub fn arm(mut p: std.sys.Poller, mut c: Connection) needs { std.sys.Poll } fail
     }
 }
 
-pub fn release(fd: i32) needs { std.sys.Net } {
+pub fn release(fd: i32) needs { std.sys.Net, std.os.Libc } {
     if fd >= 0 {
         let sock = std.os.from_raw(fd)
         std.sys.Net.close_quiet(move sock)
     }
 }
 
-priv fn detach(mut p: std.sys.Poller, mut c: Connection) needs { std.sys.Poll, std.sys.Net } {
+priv fn detach(mut p: std.sys.Poller, mut c: Connection) needs { std.sys.Poll, std.sys.Net, std.os.Libc } {
     if c.upstream >= 0 {
         if c.back_watch != 0 { std.sys.Poll.deregister(mut p, c.upstream) ?? () }
         release(c.upstream)
@@ -124,7 +124,7 @@ priv fn detach(mut p: std.sys.Poller, mut c: Connection) needs { std.sys.Poll, s
     }
 }
 
-pub fn end_client(mut p: std.sys.Poller, mut c: Connection) needs { std.sys.Poll, std.sys.Net, std.sys.Fs } {
+pub fn end_client(mut p: std.sys.Poller, mut c: Connection) needs { std.sys.Poll, std.sys.Net, std.sys.Fs, std.os.Libc } {
     close_asset(mut c)
     detach(mut p, mut c)
     if c.front_watch != 0 { std.sys.Poll.deregister(mut p, c.browser) ?? () }
@@ -137,7 +137,7 @@ priv fn transient(err: std.sys.IoError) -> bool {
 }
 
 // Negative means EOF or terminal failure, zero means EAGAIN.
-priv fn receive(fd: i32, mut dest: std.bytes.Bytes, limit: u64) -> i64 needs { std.sys.Net } {
+priv fn receive(fd: i32, mut dest: std.bytes.Bytes, limit: u64) -> i64 needs { std.sys.Net, std.os.Libc } {
     let sock = std.os.from_raw(fd)
     defer { let _ = std.os.into_raw(move sock) }
     try {
@@ -146,7 +146,7 @@ priv fn receive(fd: i32, mut dest: std.bytes.Bytes, limit: u64) -> i64 needs { s
     } catch { err => if transient(err) { 0 } else { -1 } }
 }
 
-priv fn send(fd: i32, mut src: std.bytes.Bytes, mut sent: u64) -> bool needs { std.sys.Net } {
+priv fn send(fd: i32, mut src: std.bytes.Bytes, mut sent: u64) -> bool needs { std.sys.Net, std.os.Libc } {
     let sock = std.os.from_raw(fd)
     defer { let _ = std.os.into_raw(move sock) }
     try {
@@ -201,7 +201,7 @@ priv fn route_head(bytes: [u8], routes: Routes, mut send: std.bytes.Bytes) -> Re
 }
 
 priv fn begin_request(mut runtime: Runtime, mut c: Connection)
-        needs { std.sys.Fs, std.sys.Clock } fails { Refusal } {
+        needs { std.sys.Fs, std.sys.Clock, std.os.Libc } fails { Refusal } {
     let n = c.inbuf.len()
     let end = header_end(c.inbuf, c.scan)
     if end == 0 {
@@ -384,7 +384,7 @@ priv fn acknowledge(mut c: Connection) fails { Refusal } {
 }
 
 priv fn renderer_event(mut p: std.sys.Poller, mut c: Connection, ev: std.sys.PollEvent, now: u64)
-        -> bool needs { std.sys.Net, std.sys.Poll } {
+        -> bool needs { std.sys.Net, std.sys.Poll, std.os.Libc } {
     if c.upstream < 0 || c.back_watch == 0 { return true }
     if c.phase == WAIT && c.to_node.len() > 0 {
         if !send(c.upstream, mut c.to_node, mut c.sent) { refuse(mut c, 502) }
@@ -437,7 +437,7 @@ pub fn handle_event(mut runtime: Runtime, mut p: std.sys.Poller, mut c: Connecti
     advance(mut runtime, mut c, mut p)
 }
 
-pub fn timeout(mut c: Connection) needs { std.sys.Net } {
+pub fn timeout(mut c: Connection) needs { std.sys.Net, std.os.Libc } {
     if c.phase == QUEUED || c.phase == WAIT || c.phase == UPLOAD || (c.phase == REQUEST && c.inbuf.len() > 0) {
         let status: u16 = if c.phase == QUEUED { 502 } else if c.phase == WAIT { 504 } else { 408 }
         refuse(mut c, status)
