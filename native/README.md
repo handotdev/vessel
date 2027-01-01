@@ -1,8 +1,10 @@
 # The Blood listener
 
-Vessel uses [Blood 0.0.28](https://github.com/anomalyco/blood/releases/tag/v0.0.28) for two server paths. In development and on the Node compatibility path, the listener forwards requests to React over a private Unix socket. A standalone executable runs Blood and V8 in one process. Neither path requires app developers to install Blood.
+Vessel uses [Blood 0.0.29](https://github.com/anomalyco/blood/releases/tag/v0.0.29) for two server paths. In development and on the Node compatibility path, the listener forwards requests to React over a private Unix socket. A standalone executable runs Blood and V8 in one process. Neither path requires app developers to install Blood.
 
 The [compiler pin](blood.version) selects the same release for the local build, the Docker builds and the [npm runtime inputs](prebuilt/manifest.json). Historical installers and benchmark reports retain the versions they measured.
+
+Blood 0.0.29 requires functions that wrap raw file descriptors with `std.os.from_raw` to declare `std.os.Libc`. Both servers pass that requirement through their connection handlers. The process entry points already provide it.
 
 The [compression study](experiments/phase1/gzip/README.md) covers live pages, concurrent file reads, CPU and memory. The [live loader tests](experiments/phase1/reads/README.md) cover forwarded requests, the Vessel website and recovery from renderer loss. The [delivery study](experiments/phase1/archive/README.md) includes large transfers, competing downloads and idle memory. All three compare the default server with alpha.18, direct Node and the standalone executable.
 
@@ -161,7 +163,7 @@ The private socket name can be relative to the common process directory. The sha
 
 ## Provenance
 
-[Blood 0.0.28](https://github.com/anomalyco/blood/releases/tag/v0.0.28) points to source revision `c3b7430d145ebedb7248e0b92a86780d14c8c211`. The [setup script](setup.sh) pins the SHA-256 digest of each upstream archive. The macOS arm64 compiler used for all three targets reports build ID `43475fb3` and standard store `b6a0044a`. The [license and notices](notices/) match the verified macOS arm64, Linux arm64 and Linux x86-64 archives. Upstream labels Blood pre-alpha and does not guarantee byte-identical rebuilds.
+[Blood 0.0.29](https://github.com/anomalyco/blood/releases/tag/v0.0.29) points to source revision `e81cbcb1b714fe58b5f7105029795fb684385674`. The [setup script](setup.sh) pins the SHA-256 digest of each upstream archive. The macOS arm64 compiler used for all three targets reports build ID `c8e66b85` and standard store `0a10e4f8`. The [license and notices](notices/) match the verified macOS arm64, Linux arm64 and Linux x86-64 archives. Upstream labels Blood pre-alpha and does not guarantee byte-identical rebuilds.
 
 Each standalone V8 host uses [SQLite 3.55.0](https://sqlite.org/releaselog/3_55_0.html) with upstream fixes for the [JSON cursor](https://github.com/sqlite/sqlite/commit/7d7f091ddeed8278646a999fd3c3e97cd189031a), [generated column depth](https://github.com/sqlite/sqlite/commit/318e80e8f8a1c16476597e17ad268405f91e638c) and [defensive mode](https://github.com/sqlite/sqlite/commit/d2708a67f8a10270ad563b2f21933a4caf580bcb). The [build script](../standalone/lab/hosts/sqlite.sh) checks SHA-256 before and after patching. The [inventory check](../.github/scripts/native-inventory.mjs) still queries the original SQLite version and ties each decision to the reviewed source and all three host hashes. Node apps use their own database dependencies.
 
