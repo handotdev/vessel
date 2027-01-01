@@ -20,6 +20,7 @@ Use the same `npm run build` and `npm start` commands for both results.
 ## Rendering, routing and SQLite
 
 - Eligible server views skip redundant header processing and React renders. The compiler can render a simple list of escaped fields directly and falls back to React for unsupported data or markup.
+- A page can show a reader’s name above a list and a total below it without rebuilding each row as a React element. The server escapes text for each request. A missing field, unsupported value or ambiguous text separator uses the original page. No new browser code is required.
 - Blood indexes large route tables. The embedded runtime uses local V8 handles for SQLite rows. A prepared query picks up new column names after a schema change.
 - Other shoppers can read while a save waits for SQLite. In a [local lock test](native/experiments/phase2/EVIDENCE.md#reading-while-a-save-waits), eight reads went from 444-497 ms to 1.1-6.7 ms. The example only retries admission before the transaction starts. Standalone exposes `tryBeginImmediate()` and reports `dbWriteDeferrals` separately from busy errors.
 - Standalone gains catch-all routes, redirects, trailing slash rules and custom error pages. Use the regular server for streaming React, multipart actions, shutdown callbacks and unsupported server packages.
