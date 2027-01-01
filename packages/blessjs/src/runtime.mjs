@@ -9,7 +9,6 @@ import { prerenderFiles } from './manifest.mjs'
 import { runAction } from './action.mjs'
 import { multipartFields } from './multipart.mjs'
 import { pageTree, wrapLayouts } from './tree.mjs'
-import { compactLists, renderDocumentBody, renderListPlan } from './list-view.mjs'
 import { renderWidgets } from './widget-server.mjs'
 import { pathname, parameters, serverRouter } from './match.mjs'
 import { staticStore, serveStatic } from './assets.mjs'
@@ -32,6 +31,7 @@ const MAX_TARGET = 8192
 const skipped = new Set(['connection', 'keep-alive', 'transfer-encoding', 'content-length', 'upgrade', 'te', 'trailer', 'expect'])
 const invalidation = Symbol.for('bless.invalidate')
 const compress = compressionBudget()
+let listView
 
 const siteOrigin = (req, configured) => configured?.origin ?? 'http://' + (req.headers.host ?? 'localhost')
 
@@ -129,8 +129,14 @@ function appState(directory, manifest, engine, metadata) {
   function loadModules(route) {
     if (!modules.has(route.id)) {
       manifest.memory?.prepare(route.server)
-      const pending = Promise.all(route.server.map(file => import(pathToFileURL(join(directory, file)))))
-      modules.set(route.id, pending.then(components => {
+      const pending = route.server.map(file => import(pathToFileURL(join(directory, file))))
+      // Load the optional writer alongside the first page that needs it.
+      // Concurrent routes can each have an import at the end of their own
+      // array. Use the decision made before awaiting to remove it exactly once.
+      const needsView = !listView && (route.lists || route.direct || route.listPlan)
+      if (needsView) pending.push(import('./list-view.mjs'))
+      modules.set(route.id, Promise.all(pending).then(components => {
+        if (needsView) listView = components.pop()
         modules.set(route.id, components)
         return components
       }))
@@ -591,12 +597,12 @@ async function handle(req, res, current, engine, signal, changes, observation, d
           app.log.complete(traced, { bodyBytes, decodedBytes:bodyBytes, encoding:'identity', dataBytes, streamed:true })
         return
       }
-      const lists = route.lists && compactLists
+      const lists = route.lists && listView.compactLists
       const direct = route.direct && components.length === 1 && !route.browser.islands
-      const prepared = route.listPlan && renderListPlan(route.listPlan,data,direct)
+      const prepared = route.listPlan && listView.renderListPlan(route.listPlan,data,direct)
       const view = route.browser.islands && renderWidgets(components,data,actionData,route.browser.islands,renderToString,route.widgetLayers,lists,prepared)
       const markup = view ? view.markup
-        : direct ? prepared || renderDocumentBody(components,data,renderToString)
+        : direct ? prepared || listView.renderDocumentBody(components,data,renderToString)
         : prepared ? renderToString(wrapLayouts(components,prepared))
         : renderToString(pageTree(components,data,actionData,lists))
       if (view) dataBytes = Buffer.byteLength(view.state)

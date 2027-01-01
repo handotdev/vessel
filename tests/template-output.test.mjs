@@ -83,6 +83,22 @@ test('empty, short or unexpected row values return control to the same page',()=
   assert.equal(renderListPlan(plan,{entries:[...data.entries,{...row('test'),rate:null}]}),undefined)
 })
 
+test('late loading cannot mistake changed built-ins for the original list operations',async()=>{
+  const plan=compileView(page)
+  for(const [proto,key] of [[Array.prototype,'map'],[Number.prototype,'toFixed']]){
+    const original=proto[key]
+    let view
+    try {
+      proto[key]=function(...args){return Reflect.apply(original,this,args)}
+      view=await import('../packages/blessjs/src/list-view.mjs?late-'+key)
+      assert.equal(view.renderListPlan(plan,data,true),undefined,key)
+    } finally {
+      proto[key]=original
+    }
+    assert.equal(typeof view.renderListPlan(plan,data,true),'string')
+  }
+})
+
 const title=page.replace('<h1>Library</h1>','<h1>{data.title}</h1>')
 const personal=title.replace('<ul className="list">','<h2>{data.label} #{data.count}</h2><ul className="list">')
   .replace('</section>','<footer>{data.count}{data.label} total</footer></section>')

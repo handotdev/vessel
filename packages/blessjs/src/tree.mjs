@@ -1,5 +1,13 @@
 import { createElement } from 'react'
 
+// Capture these before any app module can change them, even when the
+// optional list renderer loads after a different route has executed.
+const standardMap = Array.prototype.map
+const standardFixed = Number.prototype.toFixed
+export function standardListOperations() {
+  return Array.prototype.map === standardMap && Number.prototype.toFixed === standardFixed
+}
+
 // Keep evaluation inside React, at the same point in the layout tree.
 function ListPage({component,props,lists}) {
   return lists(component(props))
