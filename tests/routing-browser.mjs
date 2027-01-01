@@ -70,9 +70,54 @@ const ready = page => page.locator('html[data-bless-ready="true"]').waitFor()
 const click = (page, name) => page.getByRole('link', { name, exact: true }).click()
 const heading = (page, name) => page.getByRole('heading', { name, exact: true }).waitFor()
 
+async function checkInitialScripts(browser, url, dir) {
+  const { boot, routes } = json(join(dir, '.bless/build/manifest.json'))
+  const expected = routes.find(route => route.pattern === '/').js.filter(path => path !== boot)
+  assert.ok(expected.length > 0, 'exercise an interactive page with dependencies')
+  for (const javaScriptEnabled of [false, true]) {
+    const page = await browser.newPage({ javaScriptEnabled })
+    page.setDefaultTimeout(7000)
+    const gate = Promise.withResolvers()
+    const scripts = []
+    page.on('response', res => {
+      const path = new URL(res.url()).pathname
+      if (path.endsWith('.js')) scripts.push(path)
+    })
+    try {
+      if (javaScriptEnabled) {
+        // Keep the entry script from importing anything. Its dependencies
+        // should already be downloading via the hints in the document.
+        await page.route(url + boot, async route => {
+          await gate.promise
+          await route.continue()
+        })
+        const responses = await Promise.all([
+          ...expected.map(path => page.waitForResponse(url + path)), page.goto(url, { waitUntil: 'commit' })
+        ])
+        for (const response of responses) assert.equal(response.status(), 200)
+        assert.deepEqual(scripts.toSorted(), expected.toSorted())
+        gate.resolve()
+        await ready(page)
+      } else {
+        await page.goto(url, { waitUntil: 'networkidle' })
+        await heading(page, 'Welcome')
+        assert.deepEqual(scripts, [], 'a reader with scripting disabled should download no modules')
+        assert.equal(await page.locator('html[data-bless-ready]').count(), 0)
+      }
+      const hints = await page.locator('link[rel="modulepreload"]').evaluateAll(
+        links => links.map(link => new URL(link.href).pathname))
+      assert.deepEqual(hints.toSorted(), expected.toSorted())
+    } finally {
+      gate.resolve()
+      await page.close()
+    }
+  }
+}
+
 async function checkServer(browser, dir) {
   const server = await serve(dir, { engine: 'node' })
   try {
+    await checkInitialScripts(browser, server.url, dir)
     async function freshTab(){
       const page = await browser.newPage()
       page.setDefaultTimeout(7000)
