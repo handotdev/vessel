@@ -106,7 +106,9 @@ function Screen({ parts, state, error, sequence, reset, move }) {
   useLayoutEffect(() => {
     document.documentElement.dataset.blessReady = 'true'
     for (const link of document.querySelectorAll('link[data-bless-css]')) {
-      if (route.css.includes(link.getAttribute('href'))) link.media = 'all'
+      // Hydration must leave an active sheet alone. Assigning "all" can
+      // briefly remove it in WebKit and clamp a reader's scroll to zero.
+      if (route.css.includes(link.getAttribute('href'))) link.removeAttribute('media')
       else link.remove()
     }
     document.querySelector('title[data-bless-fallback]')?.remove()
@@ -246,9 +248,15 @@ async function navigate(url, mode = 'push', body) {
     if (!__BLESS_DEV__) init.headers['X-Vessel-Build'] = initial.build
     if (__VESSEL_FORMS__ && body) Object.assign(init, { method:'POST', body })
     const data = fetch(url, init)
-    const prediction = route && loadModules(route).catch(() => null)
-    // Start downloads on a real visit. Only the authoritative snapshot below
-    // can activate these links. A failed prediction can be retried there.
+    // Fetch in parallel without executing the predicted page. A redirect,
+    // error or deployment can replace it before the loader finishes.
+    if (route && route.id !== shown.route?.id) for (const href of route.modules) {
+      const hint = document.createElement('link')
+      hint.rel = 'modulepreload'
+      hint.href = href
+      hint.onload = hint.onerror = () => hint.remove()
+      document.head.append(hint)
+    }
     if (route?.css) void styles(route.css).catch(() => {})
     const response = await data
     if (response.redirected) {
@@ -288,13 +296,7 @@ async function navigate(url, mode = 'push', body) {
       if (!error && !snapshot.route) { if (!signal.aborted) location.assign(dest); return }
     }
     if (signal.aborted) return
-    if (!error) {
-      // A custom error page or a newer build can supersede a pending import.
-      const page = snapshot.route
-      const same = route && route.modules.join(' ') === page.modules.join(' ')
-      const modules = same ? prediction.then(parts => parts ?? loadModules(page)) : loadModules(page)
-      ;[nextParts] = await Promise.all([modules, styles(page.css)])
-    }
+    if (!error) [nextParts] = await Promise.all([loadModules(snapshot.route), styles(snapshot.route.css)])
   } catch (cause) {
     if (__BLESS_DEV__ && !signal.aborted && snapshot?.route) {
       overlay.report(cause)
