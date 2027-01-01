@@ -641,6 +641,13 @@ try {
         assert.ok(entry.includes('href="https://www.npmjs.com/package/vessel-react/v/' + version + '"'), version)
         assert.ok(entry.includes('dateTime="' + published + '"'), version)
         assert.equal(entry.includes('>Latest<'), i === 0)
+        if (version === '0.2.0-alpha.34') {
+          assert.equal(guide?.href, '/start#upgrade')
+          assert.equal(benchmark?.href, '/benchmarks#package-versions')
+          for (const detail of ['23.8%', '905,816', '689,900', 'Blood 0.0.30',
+            'form submission', 'without replaying', 'npx vessel --version --json', '--target linux-x64', '0.2.0-alpha.17', 'npx vessel build --standalone'])
+            assert.ok(entry.includes(detail), 'Missing 0.2.0-alpha.34 changelog detail for ' + detail)
+        }
         if (version === '0.2.0-alpha.33') {
           assert.equal(guide?.href, '/rendering#layout-controls')
           assert.equal(benchmark?.href, '/benchmarks#layout-33')
@@ -1059,6 +1066,8 @@ try {
       const install = 'npm install --save-exact vessel-react@' + sdk.version
       assert.ok(upgrade.text.some(line => line.includes('`' + sdk.version + '`')), 'Show the expected version outside the scrollable command')
       assert.equal(upgrade.examples[0].source.split('\n')[0], install)
+      assert.ok(upgrade.text.some(line => line.includes('npx vessel --version --json') && line.includes('next build')))
+      assert.ok(upgrade.examples[0].source.split('\n').includes('npx vessel --version --json'))
       assert.ok(document.includes('<code>' + install + '\n'), 'Show the pinned version in the upgrade command')
       assert.ok(document.includes('vessel-react'), 'Missing npm import on ' + path)
     }

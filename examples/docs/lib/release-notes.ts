@@ -6,6 +6,17 @@ export const releaseNotes: Record<string, {
   guide?: { label: string; href: string }
   benchmark?: { label: string; href: string }
 }> = {
+  "0.2.0-alpha.34": {
+    title: "A 23.8% smaller SDK and clearer form errors",
+    notes: [
+      "Rebuilding the three HTTP listeners cut the compressed `vessel-react` download from 905,816 bytes in alpha.33 to 689,900 bytes in alpha.34.",
+      "The HTTP server and standalone executable now use Blood 0.0.30, which includes upstream security fixes. Update your SDK and restart the server. If you deploy an executable, run `npx vessel build --standalone` again and replace the old binary.",
+      "If the server stops responding during a form submission, Vessel now asks visitors to check whether it went through before submitting again. The Blood listener returns HTML for a native form and JSON for an enhanced form, without replaying the request.",
+      "Run `npx vessel --version --json` inside your project to check the installed HTTP listener and see the SDK, Node.js and Blood versions. New standalone builds use runtime `0.2.0-alpha.17`. Add `--target linux-x64` to check the Linux x64 listener from your development machine.",
+    ],
+    guide: { label: "Upgrade an existing app", href: "/start#upgrade" },
+    benchmark: { label: "Compare package sizes", href: "/benchmarks#package-versions" },
+  },
   "0.2.0-alpha.33": {
     title: "Hydrate just the controls in a shared layout",
     notes: [

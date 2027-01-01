@@ -49,8 +49,9 @@ const pages: Record<string,Section[]> = {
     ] },
     { id:"upgrade", title:"Upgrade an existing app", text:[
       `Review the [changelog](/changelog) and stop the dev server. Run these commands in the folder that contains your app’s \`package.json\`. After the install, \`npx vessel --version\` should print \`${latest}\`.`,
+      "Run `npx vessel --version --json` to check the installed HTTP listener without starting the server. The report includes the Blood compiler version and the standalone runtime your next build will request. Rebuild any existing executable to update it.",
       "If you’re upgrading from alpha.12 or earlier, check [which pages load JavaScript](/rendering#inspect). Test interactive controls on a fresh visit as well as after following a link."
-    ], examples:[shell(`npm install --save-exact vessel-react@${latest}\nnpx vessel --version\nnpm run check\nnpm run build\nnpm run explain -- /`)],
+    ], examples:[shell(`npm install --save-exact vessel-react@${latest}\nnpx vessel --version\nnpx vessel --version --json\nnpm run check\nnpm run build\nnpm run explain -- /`)],
       after:"Commit `package.json` and `package-lock.json` together. Restart the server with the new build. For [standalone deployments](/deployment#part-4), rebuild the executable. If you build offline, prefetch the target runtime while you’re still connected." }
   ],
   "/migration":migrationSections(samples),
