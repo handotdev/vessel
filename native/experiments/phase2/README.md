@@ -209,6 +209,8 @@ node tests/production/recovery.mjs --from "$previous" --rounds 32 --output .work
 node tests/production/slow-readers.mjs --from "$previous" --rounds 32 --output .work/confirm-readers.json
 ```
 
+Check whether a delay moved past request 20. Compare the maximum for requests 21 through 40 (`next20Max`) and the sum of the first 40 request times (`first40Ms`). Review the sum, p95 and p99 across all 520 probes too. Sums exclude validation time between requests. These diagnostics leave the original recovery gate unchanged.
+
 Review both launch orders, the number of pairs over the limit and the application and proxy errors. These commands never overwrite an earlier result. Keep all reports when deciding whether a finding recurs.
 
 ### Compare the same build twice
