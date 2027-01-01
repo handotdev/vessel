@@ -75,7 +75,7 @@ function expectedList(entries){
 // Both the plain document and the shared interactive layout can have a
 // public snapshot. Mix guests and several members on the very same URL.
 const readers=['reader','shared/reader']
-const visits=['guest','amber','violet','empty','none','short','amber','guest']
+const visits=['guest','amber','violet','empty','none','zero','one','pair','short','amber','guest']
 let memberChecks=0
 function readerFixture(kind){
   const folder=join(app,'app',kind)
@@ -86,7 +86,8 @@ function readerFixture(kind){
     export function load({request}:LoadContext){
       const member=request.headers.get('cookie')?.split('=')[1]??'guest'
       const title=member==='none'?null:'shelf-'+member+${JSON.stringify(caption)}
-      const entries=Array.from({length:member==='short'?3:24},(_,i)=>({id:i,name:'record-'+member+'-'+i}))
+      const count=['zero','one','pair','short'].indexOf(member)
+      const entries=Array.from({length:count<0?24:count},(_,i)=>({id:i,name:'record-'+member+'-'+i}))
       return {title,entries,total:entries.length,owner:member==='empty'?'':'owner-'+member}
     }
     export default function Shelf({data}:PageProps<typeof load>){
@@ -113,7 +114,7 @@ async function checkReaders(server,engine,manifest,nav){
       const guest=member==='guest'
       const headers=guest?{}:{cookie:'member='+member}
       const title=member==='none'?null:'shelf-'+member+caption
-      const total=member==='short'?3:24
+      const total=({zero:0,one:1,pair:2,short:3})[member]??24
       const entries=Array.from({length:total},(_,id)=>({id,name:'record-'+member+'-'+id}))
       const owner=member==='empty'?'':'owner-'+member
       for(const format of ['html','data','head']){
@@ -243,7 +244,7 @@ try {
   assert.deepEqual(readdirSync(cwd),['library'])
   await check(await launch(exe,{cwd,env:{}}),'standalone',output)
   assert.equal(count,204)
-  assert.equal(memberChecks,144)
+  assert.equal(memberChecks,198)
   console.log('Verified',memberChecks,'guest and member list responses across layouts and engines')
   console.log('Verified',count,'packed HTML, HEAD, navigation, reload and error responses on three servers')
 } finally {rmSync(home,{recursive:true,force:true})}

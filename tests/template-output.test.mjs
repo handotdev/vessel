@@ -122,6 +122,21 @@ test('text around a list comes only from this single render of checked loader da
   assert.equal(renderListPlan(trailingOnly,data,true),undefined)
 })
 
+test('a complete document keeps short lists on the checked path and layouts keep the original page',()=>{
+  const plan=compileView(personal)
+  const reader={title:'Ada & Lee',label:'"new"',count:0}
+  for(let count=0;count<4;count++){
+    const input={...reader,count,entries:Array.from({length:count},(_,i)=>row('LP <'+i+'>',i))}
+    assert.equal(renderListPlan(plan,input),undefined)
+    assert.equal(typeof renderListPlan(plan,input,true),'string')
+    assert.equal(renderListPlan(plan,{...input,label:''},true),undefined)
+    if(count){
+      const bad=[...input.entries.slice(0,-1),row(null)]
+      assert.equal(renderListPlan(plan,{...input,entries:bad},true),undefined)
+    }
+  }
+})
+
 test('the extra text slots stay bounded and do not accept arbitrary page expressions',()=>{
   const slots=n=>'<p>{data.title}</p>'.repeat(n)
   const source=n=>page.replace('<h1>Library</h1>',slots(16)).replace('</section>',slots(n)+'</section>')
@@ -216,6 +231,16 @@ test('the packed shape matches real compiled JSX on both React server builds',as
       for (const route of selected){
         const modules=await Promise.all(route.server.map(f=>import(pathToFileURL(join(out,f)).href)))
         const plan=JSON.parse(JSON.stringify(route.listPlan))
+        for(let count=0;count<4;count++){
+          const data={title:'"Shelf" & more',label:'<A>',count,
+            entries:Array.from({length:count},(_,i)=>row('雪 & '+i,i))}
+          assert.equal(renderListPlan(plan,data),undefined)
+          if(!route.pattern.startsWith('/shared')){
+            const tree=h('div',{id:'bless'},h(modules[0].default,{data}))
+            for(const renderString of [render,edge])
+              assert.equal(renderListPlan(plan,data,true),renderString(tree))
+          }
+        }
         for (const renderString of [render,edge])for(const a of values)for(const b of values){
           const data={title:a,label:b,count:0,entries:[row(a,1),row(b,2),{...row(a),id:b,rate:-0.25},{...row(b),id:a,rate:1.5e24}]}
           const view=renderListPlan(plan,data)

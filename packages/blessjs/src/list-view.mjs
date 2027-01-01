@@ -84,7 +84,9 @@ export function renderListPlan(plan, data, documentRoot = false) {
   if (!data || !Object.hasOwn(data,plan.source) ||
       Array.prototype.map !== standardMap || Number.prototype.toFixed !== standardFixed) return
   const items = data[plan.source]
-  if (!Array.isArray(items) || items.length < 4) return
+  // A whole document can write the empty container or any number of rows.
+  // In a layout, keep small lists with React to avoid an extra wrapper.
+  if (!Array.isArray(items) || (!documentRoot && items.length < 4)) return
   const fields = plan.fields
   let html = plan.leading ? pageText(plan.leading,data,plan.before) : plan.before
   const after = plan.trailing ? pageText(plan.trailing,data,plan.after) : plan.after
