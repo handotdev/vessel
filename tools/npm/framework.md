@@ -233,6 +233,12 @@ Use `npm run explain -- /preferences` after a build. A mixed app keeps its page 
 
 Use an exact route pattern such as `/records/[slug]` or a single number for every page. Vessel counts the initial external JavaScript response bodies with gzip accepted. Inline data, HTML, styles, later navigation requests and lazy imports are separate.
 
+## Check installed versions
+
+Run `./node_modules/.bin/vessel --version --json` inside the project. Add `--target linux-x64` to check a different deployment target. Plain `--version` prints only the SDK version.
+
+The JSON report shows the SDK version, local Node.js version, target, Blood compiler version, HTTP listener SHA-256 and standalone runtime pin. It checks the installed listener against the SDK's recorded digest without starting the app or fetching a runtime. The pin describes the runtime a build requests. It does not tell you which executable is running in production.
+
 ## Standalone runtime
 
 This alpha can package a Blood server, V8 and your app into one executable. It supports a subset of Node APIs. Test with trusted apps before deploying. The standard build, development and static export need no standalone download.

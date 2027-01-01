@@ -583,7 +583,7 @@ We repeated the connection check in 16 pairs of fresh Vessel launches on the sam
 
 ## In the browser
 
-First visits on macOS · Alpha.18 charts, alpha.15 forms and alpha.33 layouts
+First visits on macOS · Charts, forms, layouts and alpha.35 script requests
 
 ### Initial JavaScript
 
@@ -701,6 +701,23 @@ We opened a 20-item page in a 2,000-product store on macOS ARM64. Chrome, Firefo
 | No counter | 0 | 0 |
 
 The cart form still worked with JavaScript disabled. [Share a control across pages](https://vesseljs.com/rendering#layout-controls).
+
+### What WebKit downloads with JavaScript disabled
+
+With JavaScript turned off, WebKit still downloaded seven scripts that the saved records page suggested loading early. Alpha.35 makes those hints conditional on scripting. WebKit skipped all seven, saving 15,905 uncompressed bytes on this page.
+
+We opened the same page in eight fresh WebKit 27.2 sessions on macOS ARM64. We tested both releases with scripting on and off, once each on Blood + Node and Blood + V8. Both servers gave the same results.
+
+[Download the script requests and sizes (JSON)](https://vesseljs.com/benchmarks-scripting-35.json)
+
+| JavaScript | Alpha.34 | Alpha.35 |
+| --- | --- | --- |
+| Off, requests | 7 | 0 |
+| Off, bytes | 15,905 | 0 |
+| On, requests | 8 | 8 |
+| On, bytes | 240,082 | 240,170 |
+
+With scripting enabled, both versions fetched eight scripts with no duplicate requests. The total grew by 88 bytes. These counts exclude HTML, CSS, the JSON route index and network headers. [See how links work](https://vesseljs.com/routing#part-3).
 
 ## Development and builds
 
@@ -896,14 +913,16 @@ Each row shows the median throughput and median p95 across 20 timed rounds. The 
 
 [All attempts by phase](https://github.com/handotdev/vessel/blob/main/native/experiments/phase1/burst/RELEASE.md) · [Replay the measurements](https://github.com/handotdev/vessel/blob/main/native/experiments/phase1/burst/README.md#replay)
 
-### npm downloads through alpha.33
+### npm downloads through alpha.35
 
-Compared with 0.2.0-alpha.32, the `vessel-react` archive for 0.2.0-alpha.33 is 6,813 bytes smaller. The `create-vessel-app` generator is 1 byte smaller.
+Compared with 0.2.0-alpha.34, the `vessel-react` archive for 0.2.0-alpha.35 is 1 byte smaller. The `create-vessel-app` generator is 4 bytes smaller.
 
 These are compressed npm downloads before installing dependencies. Browser JavaScript is measured separately.
 
 | Release | SDK (bytes) | Generator (bytes) |
 | --- | --- | --- |
+| 0.2.0-alpha.35 | 689,899 | 77,896 |
+| 0.2.0-alpha.34 | 689,900 | 77,900 |
 | 0.2.0-alpha.33 | 905,816 | 77,893 |
 | 0.2.0-alpha.32 | 912,629 | 77,894 |
 | 0.2.0-alpha.31 | 912,607 | 77,895 |

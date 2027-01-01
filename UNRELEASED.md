@@ -1,4 +1,4 @@
-# Unreleased changes since 0.2.0-alpha.33
+# Unreleased changes since 0.2.0-alpha.35
 
 The public SDK still uses the regular server by default. The changes below are for testing this branch. Release notes for published versions live in the [changelog](https://vesseljs.com/changelog).
 

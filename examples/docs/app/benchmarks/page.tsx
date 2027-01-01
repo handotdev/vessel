@@ -121,6 +121,7 @@ export default function Benchmarks({ data }: PageProps<typeof load>) {
         <section id="downloads" aria-labelledby="downloads-heading">
           <h2 id="downloads-heading">Raw data</h2>
           <div className="benchmarkDownloads">
+            <a href="/benchmarks-scripting-35.json" download>Alpha.35 script requests (JSON)</a>
             <a href="/benchmarks-layout-33.json" download>Alpha.33 shared cart button (JSON)</a>
           </div>
           <p className="footnote">Alpha.18 measurements in JSON</p>

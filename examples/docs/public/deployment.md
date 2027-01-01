@@ -98,7 +98,7 @@ Visit the `.pages.dev` URL. Repeat the last command after each export. If you la
 
 ## Compare build support
 
-This table covers `0.2.0-alpha.33`. The regular server runs your app on Node.js with either HTTP engine. A static export writes files for a host to serve. A standalone build packages the app and its runtime in one executable. See [unreleased executable changes](https://vesseljs.com/deployment#part-4) below.
+This table covers `0.2.0-alpha.35`. The regular server runs your app on Node.js with either HTTP engine. A static export writes files for a host to serve. A standalone build packages the app and its runtime in one executable. See [unreleased executable changes](https://vesseljs.com/deployment#part-4) below.
 
 | Routing | Server | Static | Standalone |
 | --- | --- | --- | --- |
@@ -223,7 +223,7 @@ Test by sending a write to one process and watching the other. Check that a retr
 
 ## Build one executable
 
-Use the [regular server](https://vesseljs.com/deployment#part-2) for catch-all routes, redirects, trailing slash rules and custom error pages on `0.2.0-alpha.33`.
+Use the [regular server](https://vesseljs.com/deployment#part-2) for catch-all routes, redirects, trailing slash rules and custom error pages on `0.2.0-alpha.35`.
 
 Unreleased changes add these routing features to the executable. You can also opt public pages into [prerendering](https://vesseljs.com/deployment#mixed-pages). A request with a session cookie still runs the loader. Rebuild the executable to refresh the public copy.
 

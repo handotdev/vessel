@@ -54,6 +54,8 @@ The path supplies `params.city`. The query supplies `units`. Remove `?units=F` t
 
 Put shared UI in `app/layout.tsx`. Render `children` where each page should appear. A layout inside a folder wraps just those pages. Try this one with the [city page](https://vesseljs.com/routing#part-2).
 
+When you follow a `Link`, Vessel can download the next page’s code while the server runs `load()`. Vessel waits for the server to confirm the destination before running that code. A redirect or an error can skip the predicted page entirely.
+
 Vessel keeps up to 100 scroll positions per tab. When session storage is available, a refresh or a trip to another site and back restores your place. Static exports leave scroll restoration to the browser.
 
 ### app/weather/layout.tsx
@@ -121,7 +123,7 @@ export default function Guide({ data }: PageProps<typeof load>) {
 }
 ```
 
-A regular server matches new paths on request. For [static export](https://vesseljs.com/deployment#export), `generateStaticParams()` lists the paths to build. The [standalone build](https://vesseljs.com/deployment#part-4) in `0.2.0-alpha.33` rejects catch-all routes. The unreleased executable also matches these paths at request time.
+A regular server matches new paths on request. For [static export](https://vesseljs.com/deployment#export), `generateStaticParams()` lists the paths to build. The [standalone build](https://vesseljs.com/deployment#part-4) in `0.2.0-alpha.35` rejects catch-all routes. The unreleased executable also matches these paths at request time.
 
 ## Redirect URLs and handle errors
 

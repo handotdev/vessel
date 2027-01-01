@@ -43,7 +43,13 @@ try{
       assert.equal(lock.version,sdkVersion)
       execFileSync('tar',['-xzf',file,'-C',app])
       const staged=frameworkFiles.map(file=>'src/'+file)
-      assert.deepEqual(files(sdk),[...new Set([...Object.keys(runtime.members),'bin/terminal.mjs',...staged])].sort())
+      assert.deepEqual(files(sdk),[...new Set([...Object.keys(runtime.members),'bin/terminal.mjs','bin/native.json',...staged])].sort())
+      const pin=nativeInventory()
+      assert.deepEqual(json(join(sdk,'bin/native.json')),{blood:pin.blood,runtime:pin.version,listeners:pin.listeners})
+      const target='linux-x64'
+      const info=execFileSync(process.execPath,[join(sdk,'bin/vessel.mjs'),'--version','--json','--target',target],{cwd:app})
+      assert.deepEqual(JSON.parse(info),{version:sdkVersion,node:process.versions.node,target,blood:pin.blood,
+        listenerSha256:pin.listeners[target],standalone:{version:pin.version,source:'bundled'}})
       const bootstrap=path=>readFileSync(join(path,'src/standalone/bundle.mjs'),'utf8')
         .match(/^function bootstrap\(root, manifest\) \{[\s\S]*?^\}/m)?.[0]
       assert.match(bootstrap(sdk),/runAction/)
@@ -56,7 +62,7 @@ try{
       const hooks=new Set(['src/serve.mjs','src/compile-plugins.mjs','src/standalone/package.mjs',...staged])
       for (const file of ['export.mjs','routing-config.mjs','routes.mjs','match.mjs','split.mjs'])
         assert.equal(digest(join(sdk,'src',file)),digest(join(root,'packages/blessjs/src',file)),file)
-      const native=nativeMembers(nativeInventory())
+      const native=nativeMembers(pin)
       for(const [path,sha] of Object.entries({...runtime.members,...native})){
         if(path==='bin/vessel.mjs'||hooks.has(path))continue
         if(path==='package.json') {

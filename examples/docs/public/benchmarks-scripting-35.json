@@ -1,0 +1,277 @@
+{
+  "page": "/saved",
+  "fixture": "Record shop with a React control",
+  "platform": "macOS ARM64",
+  "node": "22.18.0",
+  "browser": "WebKit 27.2",
+  "method": "One new browser context for each visit, using a local HTTPS proxy. The same page source ran on both versions. Count script requests at the proxy and sum their uncompressed file sizes. Exclude HTML, CSS, headers and transport overhead.",
+  "visits": 8,
+  "before": {
+    "version": "0.2.0-alpha.34",
+    "integrity": "sha512-XvCoaDRlLfx/gHEzTvQos/E7Xy2oj262uUP29UicN8C8bU/g2+u7CFYtG3GCkWfc36VQ87iWJSZt1jzXsWEU2A==",
+    "commit": "58718d0ae363a8fbda37ed2d7eaa2218c1f1b93c",
+    "runtime": "0.2.0-alpha.17",
+    "build": "d7539b3a815e8221"
+  },
+  "after": {
+    "version": "0.2.0-alpha.35",
+    "integrity": "sha512-Nj4Nau570vjB/GQCw4EatYllihrcaOht/TbX+zC/JZSZo/f3BAZBD2i5icMQBEdLX1AaVp+7TkWGoKeZ/JgOdw==",
+    "commit": "c9e05a0e8423afeafa0efdf928dadcd1645e574e",
+    "runtime": "0.2.0-alpha.17",
+    "build": "a1bc6f97dbc1452f"
+  },
+  "engines": [
+    {
+      "server": "Blood + Node",
+      "disabled": {
+        "before": {
+          "requests": 7,
+          "bytes": 15905,
+          "warnings": 7,
+          "scripts": [
+            {
+              "path": "/_bless/c-427Z5ASM.js",
+              "bytes": 577
+            },
+            {
+              "path": "/_bless/c-7SR26GZL.js",
+              "bytes": 8031
+            },
+            {
+              "path": "/_bless/c-A3FDT4JA.js",
+              "bytes": 2343
+            },
+            {
+              "path": "/_bless/c-L2IC7SR4.js",
+              "bytes": 1608
+            },
+            {
+              "path": "/_bless/c-QZ74OAXH.js",
+              "bytes": 448
+            },
+            {
+              "path": "/_bless/leca96d2c09f31517-HP3AJ7SL.js",
+              "bytes": 1281
+            },
+            {
+              "path": "/_bless/rb646e9e976886f52-KIYMUWQ2.js",
+              "bytes": 1617
+            }
+          ]
+        },
+        "after": {
+          "requests": 0,
+          "bytes": 0,
+          "warnings": 0,
+          "scripts": []
+        }
+      },
+      "enabled": {
+        "before": {
+          "requests": 8,
+          "bytes": 240082,
+          "warnings": 0,
+          "scripts": [
+            {
+              "path": "/_bless/app-XVQBPJ7O.js",
+              "bytes": 224177
+            },
+            {
+              "path": "/_bless/c-427Z5ASM.js",
+              "bytes": 577
+            },
+            {
+              "path": "/_bless/c-7SR26GZL.js",
+              "bytes": 8031
+            },
+            {
+              "path": "/_bless/c-A3FDT4JA.js",
+              "bytes": 2343
+            },
+            {
+              "path": "/_bless/c-L2IC7SR4.js",
+              "bytes": 1608
+            },
+            {
+              "path": "/_bless/c-QZ74OAXH.js",
+              "bytes": 448
+            },
+            {
+              "path": "/_bless/leca96d2c09f31517-HP3AJ7SL.js",
+              "bytes": 1281
+            },
+            {
+              "path": "/_bless/rb646e9e976886f52-KIYMUWQ2.js",
+              "bytes": 1617
+            }
+          ]
+        },
+        "after": {
+          "requests": 8,
+          "bytes": 240170,
+          "warnings": 0,
+          "scripts": [
+            {
+              "path": "/_bless/app-5BAEEKIF.js",
+              "bytes": 224265
+            },
+            {
+              "path": "/_bless/c-427Z5ASM.js",
+              "bytes": 577
+            },
+            {
+              "path": "/_bless/c-7SR26GZL.js",
+              "bytes": 8031
+            },
+            {
+              "path": "/_bless/c-A3FDT4JA.js",
+              "bytes": 2343
+            },
+            {
+              "path": "/_bless/c-L2IC7SR4.js",
+              "bytes": 1608
+            },
+            {
+              "path": "/_bless/c-QZ74OAXH.js",
+              "bytes": 448
+            },
+            {
+              "path": "/_bless/leca96d2c09f31517-HP3AJ7SL.js",
+              "bytes": 1281
+            },
+            {
+              "path": "/_bless/rb646e9e976886f52-KIYMUWQ2.js",
+              "bytes": 1617
+            }
+          ]
+        }
+      }
+    },
+    {
+      "server": "Blood + V8",
+      "disabled": {
+        "before": {
+          "requests": 7,
+          "bytes": 15905,
+          "warnings": 7,
+          "scripts": [
+            {
+              "path": "/_bless/c-427Z5ASM.js",
+              "bytes": 577
+            },
+            {
+              "path": "/_bless/c-7SR26GZL.js",
+              "bytes": 8031
+            },
+            {
+              "path": "/_bless/c-A3FDT4JA.js",
+              "bytes": 2343
+            },
+            {
+              "path": "/_bless/c-L2IC7SR4.js",
+              "bytes": 1608
+            },
+            {
+              "path": "/_bless/c-QZ74OAXH.js",
+              "bytes": 448
+            },
+            {
+              "path": "/_bless/leca96d2c09f31517-HP3AJ7SL.js",
+              "bytes": 1281
+            },
+            {
+              "path": "/_bless/rb646e9e976886f52-KIYMUWQ2.js",
+              "bytes": 1617
+            }
+          ]
+        },
+        "after": {
+          "requests": 0,
+          "bytes": 0,
+          "warnings": 0,
+          "scripts": []
+        }
+      },
+      "enabled": {
+        "before": {
+          "requests": 8,
+          "bytes": 240082,
+          "warnings": 0,
+          "scripts": [
+            {
+              "path": "/_bless/app-XVQBPJ7O.js",
+              "bytes": 224177
+            },
+            {
+              "path": "/_bless/c-427Z5ASM.js",
+              "bytes": 577
+            },
+            {
+              "path": "/_bless/c-7SR26GZL.js",
+              "bytes": 8031
+            },
+            {
+              "path": "/_bless/c-A3FDT4JA.js",
+              "bytes": 2343
+            },
+            {
+              "path": "/_bless/c-L2IC7SR4.js",
+              "bytes": 1608
+            },
+            {
+              "path": "/_bless/c-QZ74OAXH.js",
+              "bytes": 448
+            },
+            {
+              "path": "/_bless/leca96d2c09f31517-HP3AJ7SL.js",
+              "bytes": 1281
+            },
+            {
+              "path": "/_bless/rb646e9e976886f52-KIYMUWQ2.js",
+              "bytes": 1617
+            }
+          ]
+        },
+        "after": {
+          "requests": 8,
+          "bytes": 240170,
+          "warnings": 0,
+          "scripts": [
+            {
+              "path": "/_bless/app-5BAEEKIF.js",
+              "bytes": 224265
+            },
+            {
+              "path": "/_bless/c-427Z5ASM.js",
+              "bytes": 577
+            },
+            {
+              "path": "/_bless/c-7SR26GZL.js",
+              "bytes": 8031
+            },
+            {
+              "path": "/_bless/c-A3FDT4JA.js",
+              "bytes": 2343
+            },
+            {
+              "path": "/_bless/c-L2IC7SR4.js",
+              "bytes": 1608
+            },
+            {
+              "path": "/_bless/c-QZ74OAXH.js",
+              "bytes": 448
+            },
+            {
+              "path": "/_bless/leca96d2c09f31517-HP3AJ7SL.js",
+              "bytes": 1281
+            },
+            {
+              "path": "/_bless/rb646e9e976886f52-KIYMUWQ2.js",
+              "bytes": 1617
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

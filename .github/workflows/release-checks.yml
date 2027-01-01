@@ -86,6 +86,8 @@ jobs:
       - run: node tests/delivery-demo.mjs --packed
       - run: node tests/uploads.mjs --browser
       - run: node tests/stream-pages.mjs --browser
+      - name: Check page downloads and activation during navigation
+        run: node tests/routing-browser.mjs
       - run: node tests/forms.mjs --packed --browser
       - run: node tests/shop-actions.mjs --packed --browser
       - run: node tests/rollout.mjs

@@ -49,8 +49,9 @@ const pages: Record<string,Section[]> = {
     ] },
     { id:"upgrade", title:"Upgrade an existing app", text:[
       `Review the [changelog](/changelog) and stop the dev server. Run these commands in the folder that contains your app’s \`package.json\`. After the install, \`npx vessel --version\` should print \`${latest}\`.`,
+      "Run `npx vessel --version --json` to check the installed HTTP listener without starting the server. The report includes the Blood compiler version and the standalone runtime your next build will request. Rebuild any existing executable to update it.",
       "If you’re upgrading from alpha.12 or earlier, check [which pages load JavaScript](/rendering#inspect). Test interactive controls on a fresh visit as well as after following a link."
-    ], examples:[shell(`npm install --save-exact vessel-react@${latest}\nnpx vessel --version\nnpm run check\nnpm run build\nnpm run explain -- /`)],
+    ], examples:[shell(`npm install --save-exact vessel-react@${latest}\nnpx vessel --version\nnpx vessel --version --json\nnpm run check\nnpm run build\nnpm run explain -- /`)],
       after:"Commit `package.json` and `package-lock.json` together. Restart the server with the new build. For [standalone deployments](/deployment#part-4), rebuild the executable. If you build offline, prefetch the target runtime while you’re still connected." }
   ],
   "/migration":migrationSections(samples),
@@ -67,6 +68,7 @@ const pages: Record<string,Section[]> = {
       after:"The path supplies `params.city`. The query supplies `units`. Remove `?units=F` to see “Oslo (C)”. Save city changes only the button in this tab. To save on the server, [use an action](/data#forms)." },
     { id:"part-3", title:"Share a layout and link pages", text:[
       "Put shared UI in `app/layout.tsx`. Render `children` where each page should appear. A layout inside a folder wraps just those pages. Try this one with the [city page](#part-2).",
+      "When you follow a `Link`, Vessel can download the next page’s code while the server runs `load()`. Vessel waits for the server to confirm the destination before running that code. A redirect or an error can skip the predicted page entirely.",
       "Vessel keeps up to 100 scroll positions per tab. When session storage is available, a refresh or a trip to another site and back restores your place. Static exports leave scroll restoration to the browser."
     ], examples:[code(samples.weatherLayout,"app/weather/layout.tsx")],
       after:"Open `/weather/Oslo`, then follow Tokyo. The heading changes to “Tokyo (F)” while the city links stay mounted. `Link` renders a regular anchor and supports client navigation. Vessel supplies the HTML document. Set the title with `<title>` in the page." },
@@ -81,7 +83,7 @@ const pages: Record<string,Section[]> = {
       "A catch-all folder such as `[...slug]` matches one or more segments. At `/docs/guides/routing`, `params.slug` is `[\"guides\", \"routing\"]`. Add `app/docs/page.tsx` separately to serve `/docs`.",
       "The second type argument in `LoadContext<never, \"slug\">` names the array parameter. Open `/docs/guides/routing` after saving this page. You should see “guides / routing”."
     ], examples:[code(samples.catchAll,"app/docs/[...slug]/page.tsx")],
-      after:"A regular server matches new paths on request. For [static export](/deployment#export), `generateStaticParams()` lists the paths to build. The [standalone build](/deployment#part-4) in `0.2.0-alpha.33` rejects catch-all routes. The unreleased executable also matches these paths at request time." },
+      after:"A regular server matches new paths on request. For [static export](/deployment#export), `generateStaticParams()` lists the paths to build. The [standalone build](/deployment#part-4) in `0.2.0-alpha.35` rejects catch-all routes. The unreleased executable also matches these paths at request time." },
     { id:"redirects", title:"Redirect URLs and handle errors", text:[
       "With the [catch-all page](#catch-all) in place, add these rules beside `package.json`. Visit `/old/guides/routing?q=blue`. The server redirects to `/docs/guides/routing?q=blue` and preserves the query.",
       "The first matching redirect runs before slash rules, public files and pages. Set `permanent` to true for 308 or omit it for 307. Set `trailingSlash` to `always` or `never` to enforce one form. The default, `ignore`, accepts either."
@@ -296,7 +298,7 @@ const pages: Record<string,Section[]> = {
     ], examples:[shell("npx wrangler login\nnpx wrangler pages project create\nnpx wrangler pages deploy ./dist")],
       after:"Visit the `.pages.dev` URL. Repeat the last command after each export. If you later want Git integration, create a new Pages project. [Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/) projects can’t switch to Git." },
     { id:"builds", title:"Compare build support", divider:true, text:[
-      "This table covers `0.2.0-alpha.33`. The regular server runs your app on Node.js with either HTTP engine. A static export writes files for a host to serve. A standalone build packages the app and its runtime in one executable. See [unreleased executable changes](#part-4) below."
+      "This table covers `0.2.0-alpha.35`. The regular server runs your app on Node.js with either HTTP engine. A static export writes files for a host to serve. A standalone build packages the app and its runtime in one executable. See [unreleased executable changes](#part-4) below."
     ], comparison:{
       label:"Routing support by build",
       headings:["Routing","Server","Static","Standalone"],
@@ -369,7 +371,7 @@ const pages: Record<string,Section[]> = {
       "Test by sending a write to one process and watching the other. Check that a retry has no extra effect and that reconnecting shows the most recent committed revision."
     ] },
     { id:"part-4", title:"Build one executable", text:[
-      "Use the [regular server](#part-2) for catch-all routes, redirects, trailing slash rules and custom error pages on `0.2.0-alpha.33`.",
+      "Use the [regular server](#part-2) for catch-all routes, redirects, trailing slash rules and custom error pages on `0.2.0-alpha.35`.",
       "Unreleased changes add these routing features to the executable. You can also opt public pages into [prerendering](#mixed-pages). A request with a session cookie still runs the loader. Rebuild the executable to refresh the public copy.",
       "Keep [multipart actions](/data#uploads), [streaming React pages](/rendering#streaming), [shutdown hooks](#shutdown) and Node.js database drivers such as `pg` on the regular server. Run `npm run build` and `npm start`. The unreleased build explains which route or import needs Node.js.",
       "The experimental executable packages Blood, V8, routes, browser code and public assets. Use Node.js and npm to build it. The target machine needs compatible system libraries and no Node installation.",

@@ -63,7 +63,8 @@ export function metadataLength(markup, state = {}) {
 export function documentStart(manifest, route) {
   const css = route.browser.css.map(path => `<link rel="stylesheet" data-bless-css href="${assetURL(path)}">`).join('')
   const boot = route.browser.islands ? route.js[0] : manifest.boot
-  const preload = route.js.filter(path => path !== boot).map(path => `<link rel="modulepreload" href="${assetURL(path)}">`).join('')
+  // WebKit fetches module hints even when the reader disables scripting.
+  const preload = route.js.filter(path => path !== boot).map(path => `<link rel="modulepreload" media="(scripting)" href="${assetURL(path)}">`).join('')
   const scripts = route.js.length ? preload + `<script src="${assetURL(boot)}" type="module"` : ''
   return {
     head:'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
