@@ -3,6 +3,7 @@ import test from 'node:test'
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { buildSync } from 'esbuild'
 import { createElement as h } from 'react'
 import { renderToString as render } from 'react-dom/server'
 import { renderToString as edge } from 'react-dom/server.edge'
@@ -81,6 +82,14 @@ test('empty, short or unexpected row values return control to the same page',()=
   assert(keyOnly && !keyOnly.fields.some(f=>f.key==='id'))
   assert.equal(renderListPlan(keyOnly,{entries:[...data.entries,{...row(1),id:{}}]}),undefined)
   assert.equal(renderListPlan(plan,{entries:[...data.entries,{...row('test'),rate:null}]}),undefined)
+})
+
+test('a standalone page without list plans drops the list guards',()=>{
+  const {outputFiles}=buildSync({
+    stdin:{contents:"export { pageTree } from './tree.mjs'",resolveDir:join(root,'packages/blessjs/src')},
+    bundle:true,write:false,format:'esm',packages:'external',minify:true
+  })
+  assert.doesNotMatch(outputFiles[0].text,/Array\.prototype\.map|Number\.prototype\.toFixed/)
 })
 
 test('late loading cannot mistake changed built-ins for the original list operations',async()=>{
