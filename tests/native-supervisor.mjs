@@ -214,11 +214,29 @@ async function restart() {
     for (let i=0;i<3;i++) {
       // Simulate a write committed just before a crash. A lost reply must
       // not turn into a duplicate submission on a different worker.
-      const pending = i === 0 ? get('/identity',{method:'POST',body:'once'}) : null
-      if (pending) await eventually(() => readFileSync(join(app,'writes'),'utf8') === 'once')
+      const accept = ['text/html','application/vnd.bless+json','application/vnd.vessel+json'][i]
+      const pending = get('/identity',{method:'POST',headers:{accept},body:'once'})
+      const expected = 'once'.repeat(i+1)
+      await eventually(() => readFileSync(join(app,'writes'),'utf8') === expected)
       assert.equal(Number(ps(current,'ppid')),child.pid)
       process.kill(current,'SIGKILL')
-      if (pending) assert.equal((await pending).status,502)
+      const reply = await pending
+      assert.equal(reply.status,502)
+      assert.equal(reply.headers.get('x-bless-engine'),'blood')
+      assert.equal(reply.headers.get('cache-control'),'no-store')
+      assert.equal(reply.headers.get('vary'),'Accept')
+      assert.equal(reply.headers.get('retry-after'),null)
+      const body = await reply.text()
+      assert.equal(Number(reply.headers.get('content-length')),Buffer.byteLength(body))
+      if (i === 0) {
+        assert.match(reply.headers.get('content-type'),/^text\/html/)
+        assert.match(body,/<h1>Could not confirm your submission<\/h1>/)
+        assert.match(body,/Check the page before submitting again\./)
+      } else {
+        assert.match(reply.headers.get('content-type'),/^application\/json/)
+        assert.deepEqual(JSON.parse(body),{error:{status:502,title:'Could not confirm your submission',
+          detail:'Check the page before submitting again.'}})
+      }
       await stopped(current)
       // The listener must keep serving files and queue a new request on
       // its original socket while the replacement worker comes up.
@@ -230,7 +248,7 @@ async function restart() {
         assert.equal(owner.trim(),String(child.pid),'Replacement inherited a public socket')
       }
       assert.equal(statSync(socket).ino,first.ino)
-      assert.equal(readFileSync(join(app,'writes'),'utf8'),'once')
+      assert.equal(readFileSync(join(app,'writes'),'utf8'),expected)
       current = next
     }
     assert.equal(Number(ps(current,'ppid')),child.pid)

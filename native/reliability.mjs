@@ -13,6 +13,8 @@ import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
 import { performance } from 'node:perf_hooks'
 
+const forms = ['text/html', 'application/vnd.vessel+json', 'application/vnd.bless+json']
+
 if (process.argv[2] === '--renderer') {
   const generation = process.argv[3]
   const send = msg => process.connected && process.send(msg, () => {})
@@ -23,6 +25,14 @@ if (process.argv[2] === '--renderer') {
     res.setHeader('X-Route', route)
     res.on('close', () => { if (!res.writableFinished) send('abort ' + req.url) })
     if (req.url === '/crash' || req.url === '/stall') { send('open ' + req.url); return }
+    if (req.url.startsWith('/submit-')) {
+      let body = ''
+      for await (const chunk of req) body += chunk
+      assert.equal(req.method, 'POST')
+      assert.equal(body, 'once')
+      send('submitted ' + req.url)
+      return
+    }
     if (req.url === '/slow') {
       send('open /slow')
       await wait(450)
@@ -78,6 +88,7 @@ async function main() {
     sha256: createHash('sha256').update(await readFile(binary)).digest('hex'), command: 'node native/reliability.mjs' }
   const rawSockets = new Set()
   const seen = new Set()
+  const submitted = []
   const launched = []
   let proc, worker, port
   const waitFor = async label => {
@@ -91,7 +102,10 @@ async function main() {
     await unlink(dir + '/render.sock').catch(err => { if (err.code !== 'ENOENT') throw err })
     worker = fork(fileURLToPath(import.meta.url), ['--renderer', generation], { cwd: dir, stdio: ['ignore', 'ignore', 'inherit', 'ipc'] })
     launched.push(worker)
-    worker.on('message', label => seen.add(label))
+    worker.on('message', label => {
+      seen.add(label)
+      if (label.startsWith('submitted ')) submitted.push(label)
+    })
     await waitFor('ready')
   }
   const start = async listenerPort => {
@@ -164,6 +178,12 @@ async function main() {
     const incomplete = raw('GET / HTTP/1.1\r\nHost: local\r\n')
     const stalled = request('/stall')
     await waitFor('open /stall')
+    // The worker accepts the write but never acknowledges it. Run these
+    // inside the existing deadline window so the check adds no extra wait.
+    const pendingForms = Promise.all(forms.map((accept, i) =>
+      request('/submit-' + i, { method:'POST', headers:{ accept }, body:'once' })))
+    const expected = forms.map((_, i) => 'submitted /submit-' + i)
+    await Promise.all(expected.map(waitFor))
     const paused = await socket()
     paused.pause()
     paused.write('GET /large HTTP/1.1\r\nHost: local\r\n\r\n')
@@ -201,8 +221,30 @@ async function main() {
     }
     report.backendIdleReconnects = 4
     assert.match(await incomplete, /^HTTP\/1.1 408/)
-    assert.equal((await stalled).status, 504)
+    const timeout = await stalled
+    assert.equal(timeout.status, 504)
+    assert.doesNotMatch(await timeout.text(), /submitting again/)
     await waitFor('abort /stall')
+    for (const [i, response] of (await pendingForms).entries()) {
+      assert.equal(response.status, 504)
+      assert.equal(response.headers.get('cache-control'), 'no-store')
+      assert.equal(response.headers.get('vary'), 'Accept')
+      assert.equal(response.headers.get('retry-after'), null)
+      const body = await response.text()
+      assert.equal(Buffer.byteLength(body), Number(response.headers.get('content-length')))
+      if (i === 0) {
+        assert.match(response.headers.get('content-type'), /^text\/html/)
+        assert.match(body, /<h1>Could not confirm your submission<\/h1>/)
+        assert.match(body, /Check the page before submitting again\./)
+      } else {
+        assert.match(response.headers.get('content-type'), /^application\/json/)
+        assert.deepEqual(JSON.parse(body), { error: { status:504, title:'Could not confirm your submission',
+          detail:'Check the page before submitting again.' } })
+      }
+      await waitFor('abort /submit-' + i)
+    }
+    assert.deepEqual(submitted.sort(), expected)
+    report.formTimeouts = { accepted:submitted.length, html:1, json:2, replayed:0 }
     report.timeoutMs = Math.round(performance.now() - started)
     report.timeouts = { partialHeader: 408, stalledRenderer: 504 }
     report.after = await resources(proc.pid)
