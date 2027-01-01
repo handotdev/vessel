@@ -8,7 +8,7 @@ import { parseArgs } from 'node:util'
 import { checkElapsed, stamp } from './clock.mjs'
 import { paired } from './compare.mjs'
 import { cookie, owner, prepare, replica, storage } from './lab.mjs'
-import { meter, now, percentile, round } from './measure.mjs'
+import { meter, now, percentile, readerWindows, round } from './measure.mjs'
 import { certificate, proxy } from './proxy.mjs'
 import { cpu, stop } from './soak.mjs'
 
@@ -77,7 +77,7 @@ async function trial(lab,tls,sample,engine,name,downloads){
     assert.equal(front.inflight,0)
     front.route()
     const exit=await stop(server)
-    const metrics={}
+    const metrics=readerWindows(early,later)
     for(const [label,times] of Object.entries({warm,early,later})){
       for(const p of [50,95,99])metrics[label+'P'+p]=percentile(times,p)
     }

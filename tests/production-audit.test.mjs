@@ -10,7 +10,7 @@ import { launches, matchRuns } from './production/control.mjs'
 import { engines, verifyBuilds, verifyBuildTimings, verifyComparison, verifyControl, verifyLiveComparison, verifySoak, verifySwitches, verifyWire } from './production/audit.mjs'
 import { comparePrerender, paired } from './production/compare.mjs'
 import { checkElapsed, now, stamp } from './production/clock.mjs'
-import { paced, tailTimings } from './production/measure.mjs'
+import { paced, percentile, readerWindows, tailTimings } from './production/measure.mjs'
 import { reportMarkdown } from './production/report.mjs'
 import { scopes } from './production/scope.mjs'
 import { profiledReads } from './production/profile.mjs'
@@ -22,6 +22,24 @@ import { verifyShopData, verifySnapshot } from './production/views.mjs'
 import { withdraw } from './production/soak.mjs'
 import { releases } from '../examples/shop/lib/seed.server.ts'
 import { checkRecovery, recoveryRounds } from './production/overload-audit.mjs'
+
+test('a pause moving past request 20 cannot hide in the next 500 reads',()=>{
+  const before=Array(520).fill(1)
+  before.fill(2,490).fill(3,514)
+  before[18]=7
+  before[19]=9
+  const after=before.slice()
+  after[19]=1
+  after[20]=9
+  const sample=a=>readerWindows(a.slice(0,20),a.slice(20))
+  assert.equal(percentile(before.slice(0,20),95),7)
+  assert.equal(percentile(after.slice(0,20),95),1)
+  const prior=sample(before)
+  assert.deepEqual(prior,{next20Max:1,first40Ms:54,allP95:2,allP99:3,allMs:570})
+  assert.deepEqual(sample(after),{...prior,next20Max:9})
+  assert.throws(()=>sample(after.slice(0,-1)))
+  assert.throws(()=>sample(after.with(519,NaN)))
+})
 
 test('overload decisions use complete samples and both launch orders',()=>{
   const batch=(n,ms)=>({p50:ms,p95:ms,p99:ms,statuses:Array(n).fill(200),latency:Array(n).fill(ms)})

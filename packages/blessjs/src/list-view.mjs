@@ -1,6 +1,6 @@
 import { cloneElement, createElement, isValidElement } from 'react'
 import { tags, fields } from './list-shape.mjs'
-import { wrapLayouts } from './tree.mjs'
+import { standardListOperations, wrapLayouts } from './tree.mjs'
 
 // Called only on compiler-proven server shells. Keep the surrounding React
 // tree intact, including metadata, forms, images and interactive roots.
@@ -78,11 +78,8 @@ function pageText(parts, data, tail) {
 // The caller passes the private, validated loader snapshot. A different
 // shape on a later request can still fall back to the original component.
 // Never interpret a value as a tag, attribute name or markup.
-const standardMap = Array.prototype.map
-const standardFixed = Number.prototype.toFixed
 export function renderListPlan(plan, data, documentRoot = false) {
-  if (!data || !Object.hasOwn(data,plan.source) ||
-      Array.prototype.map !== standardMap || Number.prototype.toFixed !== standardFixed) return
+  if (!data || !Object.hasOwn(data,plan.source) || !standardListOperations()) return
   const items = data[plan.source]
   // A whole document can write the empty container or any number of rows.
   // In a layout, keep small lists with React to avoid an extra wrapper.

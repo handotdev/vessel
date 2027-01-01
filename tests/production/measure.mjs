@@ -18,6 +18,20 @@ export const median=numbers=>{
   return (sorted[Math.floor((sorted.length-1)/2)]+sorted[Math.floor(sorted.length/2)])/2
 }
 
+// The recovery p95 samples 20 requests. A pause can move just beyond
+// that boundary without making the first 40 requests faster overall.
+export function readerWindows(early,later){
+  assert.equal(early.length,20)
+  assert.equal(later.length,500)
+  const all=early.concat(later)
+  assert(all.every(n=>Number.isFinite(n)&&n>=0))
+  const sum=values=>round(values.reduce((s,x)=>s+x,0))
+  return {
+    next20Max:Math.max(...later.slice(0,20)),first40Ms:sum(all.slice(0,40)),
+    allP95:percentile(all,95),allP99:percentile(all,99),allMs:sum(all)
+  }
+}
+
 export function meter(home,revision){
   const output=join(home,'meter')
   const method=prepareMeter(output)

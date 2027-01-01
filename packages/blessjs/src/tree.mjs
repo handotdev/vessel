@@ -1,5 +1,14 @@
 import { createElement } from 'react'
 
+// Capture these before any app module can change them, even when the
+// optional list renderer loads after a different route has executed.
+// Standalone bundles without list plans can discard the entire check.
+export const standardListOperations = /* @__PURE__ */ (() => {
+  const map = Array.prototype.map
+  const fixed = Number.prototype.toFixed
+  return () => Array.prototype.map === map && Number.prototype.toFixed === fixed
+})()
+
 // Keep evaluation inside React, at the same point in the layout tree.
 function ListPage({component,props,lists}) {
   return lists(component(props))
