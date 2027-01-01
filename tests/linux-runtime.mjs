@@ -119,6 +119,7 @@ function check(target) {
     `)
     build(app, env, bin)
     copyFileSync(join(root,'tests/support.mjs'),join(app,'support.mjs'))
+    copyFileSync(join(root,'native/socket-check.mjs'),join(app,'socket-check.mjs'))
     copyFileSync(join(root,'tests/packed-privacy.mjs'),join(app,'packed-privacy.mjs'))
     copyFileSync(join(root,'standalone/tests/service.mjs'),join(app,'service.mjs'))
     writeFileSync(join(app,'check.mjs'), `
@@ -194,13 +195,14 @@ function check(target) {
     `)
     const maxBuffer = 128 * 1024 * 1024
     const input = execFileSync('tar',['--format=ustar','-cf','-','package.json','native','node_modules','.vessel/build',
-      'check.mjs','support.mjs','packed-privacy.mjs','service.mjs'],
+      'check.mjs','socket-check.mjs','support.mjs','packed-privacy.mjs','service.mjs'],
       {cwd:app,maxBuffer,env:{...process.env,COPYFILE_DISABLE:'1'}})
     const platform = target === 'linux-x64' ? 'linux/amd64' : 'linux/arm64'
     checkEntrypoint(target,platform,input)
     execFileSync('docker',['run','--rm','--network=none','--read-only','--cap-drop=ALL','--user','65532:65532',
       '--pull=never','--platform',platform,'--tmpfs','/tmp:rw,exec,mode=1777,size=256m',
-      '--workdir','/tmp','-i',image,'sh','-c','tar -xf - && node check.mjs'],
+      '--workdir','/tmp','-i',image,'sh','-ec',
+      'tar -xf - && node socket-check.mjs "$1" && node check.mjs','check','node_modules/vessel-react/bin/vessel-'+target],
       {input,stdio:['pipe','inherit','inherit'],timeout:180000})
   } finally { rmSync(dir,{recursive:true,force:true}) }
 }

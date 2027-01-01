@@ -299,6 +299,8 @@ try {
   if (packed) {
     const listener = join(dirname(binary),'vessel-'+process.platform+'-'+process.arch)
     execFileSync(process.execPath,[join(root,'native/backlog-check.mjs'),listener],{stdio:'inherit',timeout:20000})
+    if (process.platform === 'linux')
+      execFileSync(process.execPath,[join(root,'native/socket-check.mjs'),listener],{stdio:'inherit',timeout:30000})
   }
   mkdirSync(join(app,'app/identity'),{recursive:true})
   mkdirSync(join(app,'public'))
