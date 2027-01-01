@@ -32,6 +32,7 @@ const studyFiles = new Set(studies.flatMap(study => [study.download, study.cloud
 const publicFiles = [
   /^\/llms\.txt$/,
   /^\/benchmarks-layout-33\.json$/,
+  /^\/benchmarks-scripting-35\.json$/,
   /^\/(apple-touch-icon\.png|benchmarks\.json|benchmark-cloud\.json|benchmarks-alpha-1[678]\.json|benchmarks-(?:dev|linux)-1[78]\.json|benchmarks-stress-18\.json|delivery\.json|favicon\.ico|favicon\.svg|og\.png|record-picker\.zip|star\.svg)$/,
   /^\/create-bless-0\.1\.0-alpha\.1\.tgz$/,
   /^\/vessel-static-export\.zip$/,
