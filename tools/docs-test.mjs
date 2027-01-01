@@ -164,7 +164,7 @@ async function checkCharts(tab,{metrics,frameworks,headline,cloud,sizes},full=fa
   if(full) {
     const downloads=await section.locator('a[download]').evaluateAll(links=>links.map(a=>a.getAttribute('href')))
     assert.deepEqual([...new Set(downloads)],[
-      '/benchmarks-linux-18.json','/benchmarks-alpha-18.json','/benchmarks-stress-18.json','/benchmarks-layout-33.json','/benchmarks-dev-18.json',
+      '/benchmarks-linux-18.json','/benchmarks-alpha-18.json','/benchmarks-stress-18.json','/benchmarks-layout-33.json','/benchmarks-scripting-35.json','/benchmarks-dev-18.json',
       '/benchmarks-linux-17.json','/benchmarks-alpha-17.json','/benchmarks-dev-17.json','/benchmarks-alpha-16.json',
       '/benchmarks.json','/delivery.json','/benchmark-cloud.json',
     ])
@@ -486,6 +486,9 @@ async function site(engine) {
       await tab.locator('#layout-33 > summary').click()
       assert.deepEqual(await tab.locator('#layout-33 tbody td').allTextContents(),['75,408','71,403','71,527','71,527','0','0'])
       await tab.locator('#layout-33 > summary').click()
+      await tab.locator('#scripting-35 > summary').click()
+      assert.deepEqual(await tab.locator('#scripting-35 tbody td').allTextContents(),['7','0','15,905','0','8','8','240,082','240,170'])
+      await tab.locator('#scripting-35 > summary').click()
       await tab.locator('#part-1 > summary').click()
       await tab.locator('#browser-bytes > summary').click()
       await tab.locator('#requests > summary').click()
