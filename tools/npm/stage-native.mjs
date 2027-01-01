@@ -82,5 +82,8 @@ export function stageNative(sdk) {
   } finally { rmSync(scratch,{recursive:true,force:true}) }
   for (const [target,bytes] of listeners) writeFileSync(join(sdk,'bin/vessel-'+target),bytes)
   check(members)
+  writeFileSync(join(sdk, 'bin/native.json'), print({
+    blood:release.blood, runtime:release.version, listeners:release.listeners
+  }))
   return release
 }

@@ -147,7 +147,7 @@ test('real React SSR uses layouts, hooks, safe boot data and the same navigation
   assert.equal(response.status,200)
   assert.match(response.body, /<main><button>汉 &lt;\/script&gt;&amp;<\/button><\/main>/)
   assert.match(response.body, /<link rel="stylesheet" data-bless-css href="\/style.css">/)
-  assert.match(response.body, /<link rel="modulepreload" href="\/view.js">/)
+  assert.match(response.body, /<link rel="modulepreload" media="\(scripting\)" href="\/view\.js">/)
   assert.match(response.headers.get('server-timing'), /load;dur=.*render;dur=.*handler;dur=/)
   const raw = response.body.match(/id="__bless" type="application\/json">([^<]+)<\/script>/)[1]
   const snapshot = await send(path,'GET',navigation)

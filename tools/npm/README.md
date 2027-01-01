@@ -54,7 +54,7 @@ The executable carries its own runtime. Neither serving nor a cache hit needs a 
 
 For changes confined to the default Blood listener, follow the [listener-only rebuild](../../native/README.md#refresh-the-listener-only). Each target has a compressed executable in `native/prebuilt/listeners/`. The original `runtime.patch.gz` still supplies the standalone hosts. The inventory check verifies the two sets of source receipts independently. A shared parser change requires a full rebuild and a new runtime release if the host bytes change.
 
-The [active native manifest](../../native/prebuilt/manifest.json) pins Blood 0.0.28 and runtime version `0.2.0-alpha.12`. Runtime versions are independent of the SDK and CLI. To refresh them, update the relevant compiler pin, archive digests, notices and runtime version, then [rebuild all six binaries](../../native/README.md#rebuild-the-npm-binaries). Review the new host hashes and confirm SQLite capabilities on every target before updating the advisory checks.
+The [active native manifest](../../native/prebuilt/manifest.json) pins Blood 0.0.30 and runtime version `0.2.0-alpha.17`. Runtime versions are independent of the SDK and CLI. To refresh them, update the relevant compiler pin, archive digests, notices and runtime version, then [rebuild all six binaries](../../native/README.md#rebuild-the-npm-binaries). Review the new host hashes and confirm SQLite capabilities on every target before updating the advisory checks.
 
 The first lightweight SDK, `vessel-react@0.2.0-alpha.13`, uses the published `0.2.0-alpha.2` hosts. The [npm archive comparison](benchmarks/ALPHA13.md#sdk-download) covers the SDK and optional downloads separately. For a new runtime version, publish the exact reviewed archives from `.work/npm-release/manifest.json` in a separately authorized release before updating the SDK pins.
 
@@ -68,7 +68,9 @@ Use `node tools/npm/release.mjs check-runtimes` after packing to check each publ
 
 ## Automatic releases
 
-[Vessel package checks](../../.github/workflows/release-checks.yml) runs on every pull request to `main` and on merge groups. This read-only job runs the tests, packs and installs the CLI locally and tests the starter in a browser. It has no publishing identity. The **Vessel package checks** status combines the Linux x64 browser run with [native checks](../../.github/workflows/native-checks.yml) on Linux ARM64 and macOS ARM64.
+[Vessel package checks](../../.github/workflows/release-checks.yml) runs on every pull request to `main` and on merge groups. Linux x64 builds the archives and tests the installer in a browser. The [native jobs](../../.github/workflows/native-checks.yml) and the npm availability check verify the same release receipt before using those archives. They run independently, so Linux ARM64 and macOS ARM64 can test a runtime before it appears on npm.
+
+The required **Vessel package checks** status stays red if any job fails or is skipped. If a runtime is missing, check the reported targets against the approved archives. A successful local install alone cannot pass this check. None of these jobs can publish.
 
 Both the pull request job and the release build [audit the dependencies](../../.github/scripts/audit-release.sh) in the workspace lockfile and in the starter lockfile extracted from the packed installer. Both include development and optional dependencies. A high or critical advisory, an audit service error or a missing lockfile stops the job. Review lower-severity findings in the job log. These checks cover npm dependencies only. Verify native runtime inputs separately.
 

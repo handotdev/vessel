@@ -1,10 +1,10 @@
-// Run with node tests/routing-browser.mjs using the same Chrome as the other browser checks.
+// Exercise cold and reused stylesheets in every release browser.
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { dirname, join } from 'node:path'
-import { chromium } from 'playwright'
+import { testBrowser } from './release-browser.mjs'
 import { build, command, json, root, serve, text, watchErrors } from './support.mjs'
 
 function fixture(dir) {
@@ -45,6 +45,7 @@ function fixture(dir) {
   put('app/docs/[...parts]/page.tsx', `
     import type { LoadContext, PageProps } from 'blessjs'
     import './guide.css'
+    if (typeof document !== 'undefined') document.documentElement.dataset.guideEvaluated = 'yes'
     export function generateStaticParams() { return [{ parts: ['café', 'start'] }] }
     export function load({params}: LoadContext<never, 'parts'>) {
       if (params.parts[0] === 'broken') throw Error('private loader error')
@@ -69,16 +70,65 @@ const ready = page => page.locator('html[data-bless-ready="true"]').waitFor()
 const click = (page, name) => page.getByRole('link', { name, exact: true }).click()
 const heading = (page, name) => page.getByRole('heading', { name, exact: true }).waitFor()
 
+async function checkInitialScripts(browser, url, dir) {
+  const { boot, routes } = json(join(dir, '.bless/build/manifest.json'))
+  const expected = routes.find(route => route.pattern === '/').js.filter(path => path !== boot)
+  assert.ok(expected.length > 0, 'exercise an interactive page with dependencies')
+  for (const javaScriptEnabled of [false, true]) {
+    const page = await browser.newPage({ javaScriptEnabled })
+    page.setDefaultTimeout(7000)
+    const gate = Promise.withResolvers()
+    const scripts = []
+    page.on('response', res => {
+      const path = new URL(res.url()).pathname
+      if (path.endsWith('.js')) scripts.push(path)
+    })
+    try {
+      if (javaScriptEnabled) {
+        // Keep the entry script from importing anything. Its dependencies
+        // should already be downloading via the hints in the document.
+        await page.route(url + boot, async route => {
+          await gate.promise
+          await route.continue()
+        })
+        const responses = await Promise.all([
+          ...expected.map(path => page.waitForResponse(url + path)), page.goto(url, { waitUntil: 'commit' })
+        ])
+        for (const response of responses) assert.equal(response.status(), 200)
+        assert.deepEqual(scripts.toSorted(), expected.toSorted())
+        gate.resolve()
+        await ready(page)
+      } else {
+        await page.goto(url, { waitUntil: 'networkidle' })
+        await heading(page, 'Welcome')
+        assert.deepEqual(scripts, [], 'a reader with scripting disabled should download no modules')
+        assert.equal(await page.locator('html[data-bless-ready]').count(), 0)
+      }
+      const hints = await page.locator('link[rel="modulepreload"]').evaluateAll(
+        links => links.map(link => new URL(link.href).pathname))
+      assert.deepEqual(hints.toSorted(), expected.toSorted())
+    } finally {
+      gate.resolve()
+      await page.close()
+    }
+  }
+}
+
 async function checkServer(browser, dir) {
   const server = await serve(dir, { engine: 'node' })
   try {
-    const page = await browser.newPage()
-    page.setDefaultTimeout(7000)
-    const errors = watchErrors(page)
-    const documents = []
-    page.on('request', req => { if (req.resourceType() === 'document') documents.push(req.url()) })
-    await page.goto(server.url)
-    await ready(page)
+    await checkInitialScripts(browser, server.url, dir)
+    async function freshTab(){
+      const page = await browser.newPage()
+      page.setDefaultTimeout(7000)
+      const errors = watchErrors(page)
+      const documents = []
+      page.on('request', req => { if (req.resourceType() === 'document') documents.push(req.url()) })
+      await page.goto(server.url)
+      await ready(page)
+      return {page,errors,documents}
+    }
+    let {page,errors,documents} = await freshTab()
     async function visit(link, path, title, status) {
       const [response] = await Promise.all([
         page.waitForResponse(res => res.url() === server.url + path && res.request().resourceType() === 'fetch'),
@@ -113,30 +163,58 @@ async function checkServer(browser, dir) {
     assert.equal(await color(), 'rgb(16, 16, 16)', 'a failed route cannot activate predicted styles')
     await page.goBack()
     await heading(page, 'Welcome')
+    await page.waitForFunction(url=>![...document.querySelectorAll('link[rel="modulepreload"]')].some(l=>l.href===url),script)
+    assert.equal(await page.locator('html').getAttribute('data-guide-evaluated'),null)
+    await visit('Guide','/docs/caf%C3%A9/start','café / start',200)
+    assert.equal(await page.locator('html').getAttribute('data-guide-evaluated'),'yes')
+    assert.equal(await color(),'rgb(90, 10, 30)')
+    assert.deepEqual(documents,[server.url+'/'])
+    assert.deepEqual(errors,[])
+    await page.close()
+    // Firefox can reuse the parsed sheet after the failed visit even
+    // with interception enabled. Demand exactly one request on a cold tab.
+    ;({page,errors,documents}=await freshTab())
     const target = '/docs/caf%C3%A9/start'
     const hold = Promise.withResolvers()
-    let requests = 0
-    page.on('request', request => { if (request.url() === server.url + css) requests++ })
+    let requests = 0, scriptRequests = 0
+    page.on('request', request => {
+      if (request.url() === server.url + css) requests++
+      if (request.url() === script) scriptRequests++
+    })
     await page.route(server.url + target, async route => {
       await hold.promise
       await route.continue()
     }, { times: 1 })
     await page.getByRole('link', { name: 'Guide', exact: true }).hover()
     assert.equal(requests, 0)
+    assert.equal(scriptRequests, 0)
     const incoming = page.waitForResponse(server.url + target)
+    incoming.catch(()=>{}) // The held request can outlive a failed CSS assertion.
+    let evaluatedWhilePending
     try {
-      await Promise.all([page.waitForRequest(server.url + css), click(page, 'Guide')])
+      // The loader is still blocked. Require the whole module to arrive
+      // in parallel and remain inert until the server confirms the page.
+      const [module] = await Promise.all([
+        page.waitForResponse(script), page.waitForRequest(server.url + css), click(page, 'Guide')
+      ])
+      assert.equal(module.status(), 200)
+      assert.ok((await module.body()).length > 0)
       await page.waitForFunction(href => [...document.querySelectorAll('link[data-bless-css]')]
         .some(link => link.getAttribute('href') === href && link.sheet), css)
+      evaluatedWhilePending = await page.locator('html').getAttribute('data-guide-evaluated')
       assert.equal(await color(), 'rgb(16, 16, 16)', 'downloaded styles cannot change the current page')
       await page.emulateMedia({ media: 'print' })
       assert.equal(await color(), 'rgb(16, 16, 16)')
       await page.emulateMedia({ media: 'screen' })
     } finally { hold.resolve() }
     assert.equal((await incoming).status(), 200)
+    assert.equal(evaluatedWhilePending,null,
+      'An unconfirmed page must not run during the pending visit')
     await heading(page, 'café / start')
+    assert.equal(await page.locator('html').getAttribute('data-guide-evaluated'),'yes')
     assert.equal(await color(), 'rgb(90, 10, 30)')
     assert.equal(requests, 1)
+    assert.equal(scriptRequests, 1, 'import must reuse the downloaded module')
     await visit('Missing', '/missing', 'Custom missing 404', 404)
     await visit('Broken', '/docs/broken', 'Custom failure 500', 500)
     await page.goBack()
@@ -146,6 +224,13 @@ async function checkServer(browser, dir) {
     await page.goBack()
     await heading(page, 'Welcome')
     assert.deepEqual(errors, [])
+    // Firefox prints just "Error" for an Error object. Read its message
+    // while the page is live and require exactly the induced exception.
+    const reported = []
+    page.on('console', message => {
+      if (message.type() === 'error')
+        reported.push(Promise.all(message.args().map(arg => arg.evaluate(e => e?.message ?? String(e)))))
+    })
     await page.getByRole('button', { name: 'Crash' }).click()
     await heading(page, 'Custom failure 500')
     await click(page, 'Home')
@@ -155,13 +240,14 @@ async function checkServer(browser, dir) {
     await heading(page, 'new / path')
     await ready(page)
     assert.equal(page.url(), server.url + '/docs/new/path?q=1#intro')
+    assert.deepEqual(await Promise.all(reported), [['expected client render failure']])
     await page.route('https://partner.example/start', route => route.fulfill({
-      contentType: 'text/html', body: '<h1>Partner site</h1>'
+      contentType: 'text/html', body: '<!doctype html><title>Partner</title><h1>Partner site</h1>'
     }))
     await click(page, 'Partner')
     await heading(page, 'Partner site')
     assert.equal(page.url(), 'https://partner.example/start')
-    assert.deepEqual(errors.filter(message => !message.includes('expected client render failure')), [])
+    assert.equal(errors.length, 1, JSON.stringify(errors))
     await page.close()
   } finally { await server.stop() }
 }
@@ -199,9 +285,16 @@ async function checkScroll(browser, dir) {
     })
     await page.reload({ waitUntil: 'commit' })
     await heading(page, 'Welcome')
-    await page.evaluate(() => scrollTo(0, 1500))
+    await page.evaluate(() => {
+      window.mediaChanges=0
+      const monitor=new MutationObserver(changes=>{window.mediaChanges+=changes.length})
+      for(const link of document.querySelectorAll('link[data-bless-css]'))
+        monitor.observe(link,{attributes:true,attributeFilter:['media']})
+      scrollTo(0, 1500)
+    })
     gate.resolve()
     await ready(page)
+    assert.equal(await page.evaluate(()=>window.mediaChanges),0,'Hydration must preserve active stylesheets')
     await scrolled(1500)
     await page.unroute('**/*.js')
     // A new visit in the same tab starts at the top.
@@ -327,7 +420,7 @@ async function checkFormRedirect(browser, dir) {
     const page = await browser.newPage()
     page.setDefaultTimeout(7000)
     await page.route('https://partner.example/pay', route => route.fulfill({
-      contentType: 'text/html', body: '<h1>Partner payment</h1>'
+      contentType: 'text/html', body: '<!doctype html><title>Payment</title><h1>Partner payment</h1>'
     }))
     await page.goto(server.url)
     await page.goto(server.url + '/checkout')
@@ -412,7 +505,7 @@ let browser
 try {
   fixture(dir)
   command(dir, ['export'])
-  browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' })
+  browser = await testBrowser()
   await checkServer(browser, dir)
   await checkScroll(browser, dir)
   await checkStatic(browser, join(dir, 'dist'))
