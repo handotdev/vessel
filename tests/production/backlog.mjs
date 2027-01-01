@@ -38,7 +38,7 @@ async function test(tls,name,engine,sameVisitor){
     timer=setTimeout(()=>latch.resolve(),6000)
     // Recorded timings and counts must survive the expected rejection.
     console.error=(label,line,...rest)=>{
-      if(['Stopped arrivals','Partial durations','Reconciled partial workload'].includes(label))records[label]=JSON.parse(line)
+      if(['Stopped arrivals','Occupied slots','Partial durations','Reconciled partial workload'].includes(label))records[label]=JSON.parse(line)
       else log(label,line,...rest)
     }
     await assert.rejects(paced({rate,total:32,limit,send,tails:tailTimings(),reconcile:work.verify,inspect:work.inspect,
@@ -53,10 +53,26 @@ async function test(tls,name,engine,sameVisitor){
     assert.equal(stopped.reconciliation,'verified')
     assert.ok(stopped.queuePeak>rate*2)
     assert.equal(stopped.peak,limit)
+    const slots=records['Occupied slots']
+    assert.equal(slots.active,limit)
+    assert.equal(slots.waiting,stopped.queuePeak)
+    assert.equal(slots.omitted,0)
+    assert.deepEqual(slots.rows.map(r=>r.index),sameVisitor?[0,1]:[0])
+    assert.ok(slots.rows.every(r=>r.verified&&r.instance===server.instance&&r.ageMs>=0&&r.settledMs>=0))
+    const held=slots.rows[0]
+    assert.equal(held.mode,'shopForm')
+    assert.equal(held.status,303)
+    assert.ok(held.ageMs>=1900)
+    assert.equal(held.resumedMs,undefined)
+    assert.equal(held.handler,timing.tails.longest.service.handler)
     assert.deepEqual(stopped.statuses,sameVisitor?{303:1,200:1}:{303:1})
     assert.equal(timing.scheduled.count,limit)
     assert.equal(timing.sessionWait.count,sameVisitor?1:0)
     if(sameVisitor){
+      assert.equal(slots.rows[1].mode,'accountData')
+      assert.equal(slots.rows[1].status,200)
+      assert.ok(slots.rows[1].resumedMs>=0)
+      assert.ok(slots.rows[1].resumedMs<=slots.rows[1].settledMs)
       assert.ok(timing.sessionWait.maxMs>2000)
       assert.equal(timing.tails.longest.delay.mode,'accountData')
     }
@@ -95,7 +111,7 @@ async function testClock(tls,name,engine){
     const work=await workload(lab,front,store,1,8,1)
     try{
       console.error=(label,line,...rest)=>{
-        if(['Stopped arrivals','Partial durations','Reconciled partial workload'].includes(label))records[label]=JSON.parse(line)
+        if(['Stopped arrivals','Occupied slots','Partial durations','Reconciled partial workload'].includes(label))records[label]=JSON.parse(line)
         else log(label,line,...rest)
       }
       await assert.rejects(paced({rate:8,total:1,limit:1,tails:tailTimings(),reconcile:work.verify,inspect:work.inspect,
@@ -111,6 +127,7 @@ async function testClock(tls,name,engine){
       console.error=log
     }
     assert.equal(work.verify().shopEffects,1)
+    assert.equal(records['Occupied slots'],undefined)
     assert.deepEqual(records['Reconciled partial workload'],{
       verified:1,setup:1,proxy:2,submitted:1,forwarded:1,executions:1,shopEffects:1,journal:0,invalid:0
     },'Missing independent accounting after the closing clock rejection')
