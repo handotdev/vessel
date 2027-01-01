@@ -288,6 +288,25 @@ npm run bench:rehearsal -- --mode compare --engine blood --mix shop --probe acco
   --idle 11 --output .work/profile-account.json
 ```
 
+### Split file latency into driver delay and time after dispatch
+
+Use this diagnostic if a file gets slower at p99 in the full shop. Start from a complete shop comparison for the same engine, commit and archives. Choose fresh output names.
+
+```sh
+npm run bench:rehearsal -- --mode compare --engine standalone --mix shop \
+  --from "$previous" --rounds 16 --seconds 16 --warm 4 --rate 800 --users 640 \
+  --idle 11 --probe files --output .work/standalone-files.json
+node tests/production/files.mjs \
+  --comparison .work/beta/mixed/final-standalone-shop.json \
+  --probe .work/standalone-files.json --output .work/standalone-files-report.json
+```
+
+Use `--engine blood` and the matching default comparison for Blood + Node. The probe sets the full comparison defaults above, including a 64-client limit. It rejects a different plan before building. It keeps the same validation, launch order and idle checks. Only timed file requests get extra records. Each row holds the scheduled index, active client count, delay, service and total time. The last three values use integer microseconds.
+
+Read `publicFile` and `browserAsset` separately. The app server serves `/probe.txt`. The proxy serves a different hashed JavaScript file. The report reconstructs the file latency summary and cross-checks the slow requests against the existing driver records. It then selects the slowest 1% by total time in each process, eight requests per file, and averages the stages of those same requests in milliseconds. `driverMajority` counts the selected requests that spent more time waiting for dispatch than in service. `atLimit` counts those that used the last client slot. A full set of slots alone cannot prove that a request waited in the queue.
+
+Time after dispatch includes the proxy, server, response transfer and client checks. It does not isolate the listener. Percentiles for the two stages can come from different requests. Keep the original release result, even when the instrumented run points in another direction.
+
 ### Fill and recover the shelf pool
 
 Run the two servers on the same candidate with a disposable SQLite file. The test fills all 16,384 unused keys through HTTPS, keeps existing customers active while the pool is full, changes and restores a pick, then uses the last available slot. It follows real expiration for over 30 minutes. New visitors must be admitted again while every active shelf and first-save receipt stays intact.

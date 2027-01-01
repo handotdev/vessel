@@ -2,7 +2,7 @@
 // assertions. A short pilot, a different package or a missing lane fails.
 import assert from 'node:assert/strict'
 import { liveOnlyBaseline } from './baseline.mjs'
-import { paired } from './compare.mjs'
+import { paired, pairedPlan } from './compare.mjs'
 import { median, round } from './measure.mjs'
 
 export const engines=['blood','standalone']
@@ -252,7 +252,7 @@ export function verifyWorker(server,engine){
 
 // Verify the scheduled workload from the settings, without trusting the
 // driver's success counters. Each successive visit moves forward one mode.
-function scheduledCounts(config,first,length){
+export function scheduledCounts(config,first,length){
   const rotation=['shopForm','accountData','saved','nativeForm','health','accountHtml','publicFile','detail',
     'enhancedForm','identity','shopHtml','invalidForm','browserAsset','homeData','accountData','saved']
   const counts={}
@@ -617,11 +617,29 @@ export function verifyLiveComparison(report){
 }
 
 function verifyCosts(report,engine,mix,live,control=false){
-  const {config,result:{pairs,summary,initial}}=report
+  const {config}=report
   assert.equal(config.probe,undefined,'Keep diagnostic runs separate from qualification')
-  assert.deepEqual(config,{mode:control?'control':'compare',engine,peer:engine,mix,rounds:16,seconds:16,rate:800,warm:4,
-    users:640,idle:11,limit:64,...(live&&{delivery:'live'})},'Use the full balanced qualification plan')
+  assert.deepEqual(config,{mode:control?'control':'compare',engine,peer:engine,mix,
+    ...pairedPlan,...(live&&{delivery:'live'})},'Use the full balanced qualification plan')
   if(!control)assert.notEqual(report.builds.A.sdk,report.builds.B.sdk,'Release comparisons require different SDKs')
+  return verifyPairs(report,engine,mix,live)
+}
+
+// Share every workload and timing assertion with the original comparison.
+// A file probe must never qualify, even when its summary looks better.
+export function verifyFileWorkload(report){
+  const {config,builds:{A,B}}=report
+  const {engine}=config
+  assert.equal(report.qualifies,false)
+  assert.equal(report.live,undefined)
+  assert.ok(engines.includes(engine))
+  assert.ok(A.sdk&&B.sdk&&A.sdk!==B.sdk)
+  assert.deepEqual(config,{mode:'compare',engine,peer:engine,mix:'shop',probe:'files',...pairedPlan})
+  return {...verifyPairs(report,engine,'shop',false),qualifies:false}
+}
+
+function verifyPairs(report,engine,mix,live){
+  const {config,result:{pairs,summary,initial}}=report
   assert.equal(pairs.length,config.rounds,'Missing balanced pairs')
   for(const key of ['A','B']){
     verifyWorker(initial[key],engine)
@@ -632,6 +650,7 @@ function verifyCosts(report,engine,mix,live,control=false){
     assert.deepEqual(pair.A.checks.counts,pair.B.checks.counts)
     for(const name of ['A','B']){
       const row=pair[name]
+      assert.equal(Object.hasOwn(row,'fileSamples'),config.probe==='files','Unexpected file diagnostic')
       assert.equal(row.name,name)
       assert.equal(row.readinessRequests,1)
       verifyResources(engine,[row.before,row.after,row.retention?.retained])
