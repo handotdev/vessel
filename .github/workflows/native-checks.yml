@@ -47,6 +47,7 @@ jobs:
       - run: npm run --if-present prime:npm
       - run: node standalone/tests/payload-sanitizer.mjs
       - run: node tests/npm-install.mjs
+      - run: node tests/npm-ecosystem.mjs --fetch
       - run: node tests/server-limits.mjs
       - run: node tests/shutdown.mjs --packed
       - run: node tests/native-supervisor.mjs --packed
