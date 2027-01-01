@@ -307,7 +307,12 @@ test('cold transfers match all three build modes and never add compressed or dec
   }
   const got=verifyWire(report,pins)
   assert.equal(got.visits,24)
-  for(const [version,host] of [['0.2.0-alpha.32','0.2.0-alpha.5'],['0.2.0-alpha.33','0.2.0-alpha.12']]){
+  for(const [version,host] of [
+    ['0.2.0-alpha.32','0.2.0-alpha.5'],
+    ['0.2.0-alpha.33','0.2.0-alpha.12'],
+    ['0.2.0-alpha.34','0.2.0-alpha.17'],
+    ['0.2.0-alpha.35','0.2.0-alpha.17']
+  ]){
     const current=structuredClone(report)
     const previous=pin(version,host)
     Object.assign(current.builds.A,{version,sdk:previous.framework.integrity,runtime:previous.runtimes[target],host})
