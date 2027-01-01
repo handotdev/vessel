@@ -98,6 +98,19 @@ test('the listener and V8 hosts use a compiler outside the December 31 Blood adv
   for (const host of Object.values(report.hosts)) assert.equal(host.blood, bloodVersion)
 })
 
+test('the pinned compiler clears the four January 1 Blood advisories', async () => {
+  const ids = [
+    'GHSA-jrgg-cg7q-72fw', 'GHSA-rc92-4mg4-7277',
+    'GHSA-q6xh-4cr9-gqgc', 'GHSA-44pw-pmqq-h9f9'
+  ]
+  const records = () => Response.json(ids.map(id => advisory('<= 0.0.29', id)))
+  const blocked = await checkBlood('0.0.29', records)
+  assert.deepEqual(blocked.map(m => m.id), ids)
+  assert(blocked.every(m => m.decision === 'block'))
+  assert.deepEqual(await checkBlood('0.0.30', records), [])
+  assert.deepEqual(await checkBlood(bloodVersion, records), [])
+})
+
 test('Blood ranges compare numeric versions, skip withdrawals and include later pages', async () => {
   const earlier = advisory('>= 0.0.16, <= 0.0.22')
   const withdrawn = { ...advisory('>= 0.0.1', 'GHSA-g3q9-9p8c-499c'), state:'withdrawn', withdrawn_at:'2026-12-29T00:00:00Z' }
