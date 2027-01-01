@@ -68,6 +68,8 @@ jobs:
       - run: bash .github/scripts/audit-release.sh
       - name: Check native dependencies against OSV
         run: node .github/scripts/native-inventory.mjs --audit > .work/npm-release/native-advisories.json
+        env:
+          VESSEL_ADVISORY_TOKEN: ${{ github.token }}
       - run: node standalone/tests/payload-sanitizer.mjs
       - run: node tests/npm-install.mjs --browser
       - run: node tests/dev-overlay.mjs --packed

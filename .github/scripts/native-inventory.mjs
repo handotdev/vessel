@@ -140,15 +140,28 @@ function affectsBlood(version, entry) {
   return bounds.every(Boolean)
 }
 
-async function bloodAdvisories(query, request) {
+async function bloodAdvisories(query, request, token) {
   assert.match(query.version, /^v\d+\.\d+\.\d+$/)
   const version = query.version.slice(1).split('.').map(BigInt)
   const endpoint = 'https://api.github.com/repos/anomalyco/blood/security-advisories?per_page=100'
   const seen = new Set(), matches = []
   let url = endpoint
   for (;;) {
-    const response = await request(url, { redirect:'error', signal:AbortSignal.timeout(30000) })
-    assert.equal(response.status, 200, 'Blood advisory lookup failed with HTTP ' + response.status)
+    // Send the workflow token only to the fixed GitHub endpoint. A failed
+    // check blocks the build even when the public API is rate limited.
+    const response = await request(url, {
+      redirect: 'error', signal: AbortSignal.timeout(30000),
+      headers: token ? { authorization: 'Bearer ' + token } : undefined
+    })
+    if (response.status !== 200) {
+      const quota = []
+      for (const name of ['x-ratelimit-remaining', 'x-ratelimit-reset', 'retry-after']) {
+        const value = response.headers.get(name)
+        if (/^\d{1,12}$/.test(value)) quota.push(name + '=' + value)
+      }
+      const detail = quota.length ? ' (' + quota.join(', ') + ')' : ''
+      throw Error('Blood advisory lookup failed with HTTP ' + response.status + detail)
+    }
     const records = await response.json()
     assert(Array.isArray(records) && records.length, 'Missing Blood advisory records')
     for (const { ghsa_id:id, state, withdrawn_at, vulnerabilities, updated_at } of records) {
@@ -173,7 +186,7 @@ async function bloodAdvisories(query, request) {
       break
     }
     // GitHub's next link can use a numeric repository ID. Use just its cursor
-    // and always fetch the original repository without credentials or filters.
+    // and always fetch the original repository without additional filters.
     const page = new URL(next[1])
     const cursor = page.searchParams.get('after')
     assert(page.origin === 'https://api.github.com' && cursor, 'Unexpected Blood advisory page')
@@ -184,7 +197,7 @@ async function bloodAdvisories(query, request) {
   return matches
 }
 
-export async function audit({ hosts, queries }, request = fetch) {
+export async function audit({ hosts, queries }, request = fetch, githubToken) {
   const response = await request('https://api.osv.dev/v1/querybatch', {
     method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30000),
     headers: { 'content-type': 'application/json' }, body: JSON.stringify({ queries })
@@ -202,7 +215,7 @@ export async function audit({ hosts, queries }, request = fetch) {
       Object.keys(row).every(k => k === 'vulns') &&
       (!('vulns' in row) || Array.isArray(row.vulns)), 'Incomplete or unexpected OSV result')
     const query = queries[i]
-    if (query.package?.name === bloodRepo) matches.push(...await bloodAdvisories(query, request))
+    if (query.package?.name === bloodRepo) matches.push(...await bloodAdvisories(query, request, githubToken))
     for (const { id, modified } of row.vulns ?? []) {
       assert.match(id, /^[A-Za-z0-9_.:-]+$/)
       matches.push({ id, modified, query, url: 'https://osv.dev/vulnerability/' + id,
@@ -215,7 +228,7 @@ export async function audit({ hosts, queries }, request = fetch) {
 if (process.argv[1] === import.meta.filename) {
   const report = inventory()
   if (process.argv[2] === '--audit') {
-    report.matches = await audit(report)
+    report.matches = await audit(report, fetch, process.env.VESSEL_ADVISORY_TOKEN)
     report.checkedAt = new Date().toISOString()
     console.error('Queried ' + report.queries.length + ' public native inputs. OSV and Blood advisory matches: ' + report.matches.length)
     for (const m of report.matches) {

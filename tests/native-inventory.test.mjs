@@ -58,6 +58,57 @@ function checkBlood(version, get) {
     async url => url === 'https://api.osv.dev/v1/querybatch' ? Response.json({results:[{}]}) : get(url))
 }
 
+test('only Blood advisory pages can receive the read-only CI token', async () => {
+  const input = { hosts: report.hosts, queries: [blood] }
+  const token = 'test-only'
+  for (const credential of [undefined, token]) {
+    const pages = []
+    const matches = await audit(input, async (url, options) => {
+      assert.equal(options.redirect, 'error')
+      const auth = new Headers(options.headers).get('authorization')
+      if (url === 'https://api.osv.dev/v1/querybatch') {
+        assert.equal(auth, null)
+        assert.ok(!options.body.includes(token))
+        return Response.json({results:[{}]})
+      }
+      assert.equal(auth, credential ? 'Bearer ' + credential : null)
+      assert.equal(options.body, undefined)
+      pages.push(url)
+      if (url === upstream) {
+        const link = '<https://api.github.com/repositories/1493371032/security-advisories?after=page%2B2&state=draft>; rel="next"'
+        return Response.json([advisory('< 0.0.1')], {headers:{link}})
+      }
+      assert.equal(url, upstream + '&after=page%2B2')
+      return Response.json([advisory('>= 0.0.1', 'GHSA-8f2p-m5hr-pj66')])
+    }, credential)
+    assert.equal(pages.length, 2)
+    assert.equal(matches.length, 1)
+    assert.equal(matches[0].decision, 'block')
+    assert.ok(!JSON.stringify(matches).includes(token))
+  }
+})
+
+test('an unavailable Blood feed blocks release and reports only numeric quota information', async () => {
+  const input = { hosts: report.hosts, queries: [blood] }
+  for (const status of [403, 429]) {
+    let attempts = 0
+    await assert.rejects(audit(input, async url => {
+      if (url !== upstream) return Response.json({ results: [{}] })
+      attempts++
+      return new Response('unexpected private content', {status, headers:{
+        'x-ratelimit-remaining':'0', 'x-ratelimit-reset':'1893456000', 'retry-after':'invalid value'
+      }})
+    }, 'test-only'), error => {
+      assert.match(error.message, new RegExp('HTTP ' + status))
+      assert.match(error.message, /x-ratelimit-remaining=0/)
+      assert.match(error.message, /x-ratelimit-reset=1893456000/)
+      assert.doesNotMatch(error.message, /test-only|unexpected private|invalid value|retry-after/)
+      return true
+    })
+    assert.equal(attempts, 1)
+  }
+})
+
 test('a published Blood advisory blocks an affected pin even when OSV returns no match', async () => {
   const records = () => Response.json([advisory('<= 0.0.23')])
   const [match] = await checkBlood('0.0.23', records)
