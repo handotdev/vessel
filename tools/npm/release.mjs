@@ -89,16 +89,25 @@ export function runtimeInputs({runtimes}) {
 // The release identity covers only the SDK and installer. Their build inputs
 // have independent versions and must be available before either latest moves.
 export async function requireRuntimes(release, request = fetch) {
-  await Promise.all(runtimeInputs(release).map(async item=>{
-    const label = item.name + '@' + item.version
+  const inputs = runtimeInputs(release)
+  // Query in parallel but report in target order. An unpublished version can
+  // fail on more than one platform and the first network reply varies.
+  const results = await Promise.allSettled(inputs.map(async item=>{
     const response = await request(registry + item.name + '/' + item.version,{signal:AbortSignal.timeout(20000)})
-    assert.ok(response.ok, label + ' returned HTTP ' + response.status + '. Release the verified runtime first.')
+    assert.ok(response.ok, 'returned HTTP ' + response.status + '. Release the verified runtime first.')
     const data = await response.json()
-    assert.equal(data.name,item.name)
-    assert.equal(data.version,item.version)
-    assert.equal(data.dist.integrity,item.integrity,label + ' has different bytes')
-    assert.equal(data.dist.tarball,registry + item.name + '/-/' + item.filename)
+    assert.equal(data?.name,item.name,'returned a different package name')
+    assert.equal(data.version,item.version,'returned a different version')
+    assert.equal(data.dist?.integrity,item.integrity,'has different bytes')
+    assert.equal(data.dist.tarball,registry + item.name + '/-/' + item.filename,'has a different archive URL')
   }))
+  const errors = []
+  for (const [i,result] of results.entries()) {
+    if (result.status === 'fulfilled') continue
+    const {name,version} = inputs[i]
+    errors.push(name + '@' + version + ' ' + (result.reason?.message ?? 'lookup failed'))
+  }
+  if (errors.length) throw new Error(errors.join('\n'))
 }
 
 function verify(release) {
