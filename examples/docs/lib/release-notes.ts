@@ -6,6 +6,16 @@ export const releaseNotes: Record<string, {
   guide?: { label: string; href: string }
   benchmark?: { label: string; href: string }
 }> = {
+  "0.2.0-alpha.35": {
+    title: "Download the next page without running it early",
+    notes: [
+      "Follow a link and Vessel can fetch the next page’s code while the server runs `load()`. Only the page the server confirms runs. A failed navigation can show your error page without running the rejected page first.",
+      "With JavaScript disabled, WebKit went from seven unused script requests to zero on our saved records page. With JavaScript enabled, both releases loaded eight scripts. The total grew by 88 uncompressed bytes.",
+      "If you start scrolling before React takes over, Vessel keeps the active stylesheet in place. This fixes a jump to the top of the page in WebKit."
+    ],
+    guide: { label: "Link pages", href: "/routing#part-3" },
+    benchmark: { label: "Compare script requests", href: "/benchmarks#scripting-35" },
+  },
   "0.2.0-alpha.34": {
     title: "A 23.8% smaller SDK and clearer form errors",
     notes: [

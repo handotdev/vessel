@@ -54,6 +54,8 @@ The path supplies `params.city`. The query supplies `units`. Remove `?units=F` t
 
 Put shared UI in `app/layout.tsx`. Render `children` where each page should appear. A layout inside a folder wraps just those pages. Try this one with the [city page](https://vesseljs.com/routing#part-2).
 
+When you follow a `Link`, Vessel can download the next page’s code while the server runs `load()`. Vessel waits for the server to confirm the destination before running that code. A redirect or an error can skip the predicted page entirely.
+
 Vessel keeps up to 100 scroll positions per tab. When session storage is available, a refresh or a trip to another site and back restores your place. Static exports leave scroll restoration to the browser.
 
 ### app/weather/layout.tsx

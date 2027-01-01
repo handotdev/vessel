@@ -68,6 +68,7 @@ const pages: Record<string,Section[]> = {
       after:"The path supplies `params.city`. The query supplies `units`. Remove `?units=F` to see “Oslo (C)”. Save city changes only the button in this tab. To save on the server, [use an action](/data#forms)." },
     { id:"part-3", title:"Share a layout and link pages", text:[
       "Put shared UI in `app/layout.tsx`. Render `children` where each page should appear. A layout inside a folder wraps just those pages. Try this one with the [city page](#part-2).",
+      "When you follow a `Link`, Vessel can download the next page’s code while the server runs `load()`. Vessel waits for the server to confirm the destination before running that code. A redirect or an error can skip the predicted page entirely.",
       "Vessel keeps up to 100 scroll positions per tab. When session storage is available, a refresh or a trip to another site and back restores your place. Static exports leave scroll restoration to the browser."
     ], examples:[code(samples.weatherLayout,"app/weather/layout.tsx")],
       after:"Open `/weather/Oslo`, then follow Tokyo. The heading changes to “Tokyo (F)” while the city links stay mounted. `Link` renders a regular anchor and supports client navigation. Vessel supplies the HTML document. Set the title with `<title>` in the page." },
