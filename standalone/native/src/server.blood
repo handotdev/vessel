@@ -9,7 +9,7 @@ priv struct Server {
 }
 
 priv fn accept_ready(mut runtime: Runtime, mut server: Server, mut p: std.sys.Poller, listener: std.os.Fd, now: u64)
-        needs { std.sys.Net, std.sys.Poll, Embedded, std.sys.Clock } {
+        needs { std.sys.Net, std.sys.Poll, Embedded, std.sys.Clock, std.os.Libc } {
     for _ in 0..64 {
         let .Some(peer) = (try std.sys.Net.accept_nonblocking(listener)).ok() else { break }
         if server.clients.len() >= CLIENT_LIMIT {
@@ -31,7 +31,7 @@ priv fn accept_ready(mut runtime: Runtime, mut server: Server, mut p: std.sys.Po
 }
 
 priv fn dispatch_event(mut runtime: Runtime, mut server: Server, mut p: std.sys.Poller, ev: std.sys.PollEvent, now: u64)
-        needs { std.sys.Net, std.sys.Poll, std.sys.Clock, Embedded } {
+        needs { std.sys.Net, std.sys.Poll, std.sys.Clock, Embedded, std.os.Libc } {
     let key = ev.token.raw
     let .Some(c) = server.clients.remove(key) else { return }
     if handle_event(mut runtime, mut c, ev, now) && (try arm(mut p, mut c)).is_ok() {
@@ -46,7 +46,7 @@ priv fn timed_out(c: Connection, now: u64) -> bool {
 }
 
 priv fn sweep(mut runtime: Runtime, mut server: Server, mut p: std.sys.Poller, now: u64, shutdown: bool)
-        needs { std.sys.Poll, std.sys.Net, Embedded, std.sys.Clock } {
+        needs { std.sys.Poll, std.sys.Net, Embedded, std.sys.Clock, std.os.Libc } {
     let expired: Vec<u64> = []
     for key in server.clients.keys_view() {
         if server.clients.get_view(key) is .Some(c) {
@@ -65,7 +65,7 @@ priv fn sweep(mut runtime: Runtime, mut server: Server, mut p: std.sys.Poller, n
 }
 
 priv fn completions(mut runtime: Runtime, mut server: Server, mut p: std.sys.Poller, now: u64)
-        needs { std.sys.Net, std.sys.Poll, std.sys.Clock, Embedded } {
+        needs { std.sys.Net, std.sys.Poll, std.sys.Clock, Embedded, std.os.Libc } {
     for _ in 0..128 {
         let key = Embedded.pick()
         if key == 0 { break }
@@ -81,7 +81,7 @@ priv fn completions(mut runtime: Runtime, mut server: Server, mut p: std.sys.Pol
 }
 
 priv fn run(mut runtime: Runtime, listener: std.os.Fd, ready: i32, mut p: std.sys.Poller, watcher: std.sys.SignalWatcher, host: str)
-        needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Signals, std.sys.Stdio, Embedded }
+        needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Signals, std.sys.Stdio, Embedded, std.os.Libc }
         fails { std.sys.IoError } {
     let server = Server { clients: Map.new() }
     defer sweep(mut runtime, mut server, mut p, 0, true)
@@ -128,7 +128,7 @@ priv fn run(mut runtime: Runtime, listener: std.os.Fd, ready: i32, mut p: std.sy
 }
 
 priv fn serve(port: u16, host: str, workers: u64, automatic: bool)
-        needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Process, std.sys.Signals, std.sys.Stdio, Embedded }
+        needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Process, std.sys.Signals, std.sys.Stdio, Embedded, std.os.Libc }
         fails { std.sys.IoError } {
     std.sys.Process.ignore_sigpipe()
     let signals = std.sys.Signals.open([.Int, .Term])?

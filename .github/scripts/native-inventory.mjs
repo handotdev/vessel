@@ -22,9 +22,9 @@ const production = join(root, 'standalone/production')
 // extension loading in each executable before publication.
 const patchedSQLite = '31500f105439d7e1067091e7a2009acc447bd8708486a1d15964491394d48b22'
 const reviewedHosts = {
-  'darwin-arm64': 'e19bffb3b37b8ac08727a757c1bbe97d88a74ab876193fadd4a1aeff4be300ca',
-  'linux-arm64': '17de214026cd3e8a3ce7f0d5eadc487f42b263dbaa480c3f6d69db37f5bf4472',
-  'linux-x64': '77dc67d878acf96e0fd3319586faddd84b68ea28c8b83887b0e8f3812db413b8'
+  'darwin-arm64': '2faf00db2207494efa1bf296aca0c3706c0faea1189abd26ce0efeaf0a4a9b63',
+  'linux-arm64': '0757a7d12be37895874c635f9c36f2871536c67dde28a35ee0429656ab3cd8fe',
+  'linux-x64': 'fe1b72c878cf5a9476661737bb723db785b182262396b3e181b4bfd5ca3feb4a'
 }
 const fts5 = new Set([
   'CVE-2026-152923', 'CVE-2026-154739', 'CVE-2026-154740', 'CVE-2026-154741',
@@ -36,7 +36,7 @@ function sqliteDecision(query, hosts, id) {
       query.version !== 'version-3.55.0' || Object.keys(hosts).length !== targets.length) return 'block'
   for (const target of targets) {
     const host = hosts[target]
-    if (host?.target !== target || host.version !== '0.2.0-alpha.13' || host.blood !== '0.0.28' || host.sqlite !== '3.55.0' ||
+    if (host?.target !== target || host.version !== '0.2.0-alpha.16' || host.blood !== '0.0.29' || host.sqlite !== '3.55.0' ||
         host.sqliteSource !== patchedSQLite || host.sha256 !== reviewedHosts[target]) return 'block'
   }
   if (id === 'CVE-2026-162312') return 'backported-json-fix'

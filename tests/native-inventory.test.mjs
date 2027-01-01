@@ -81,6 +81,23 @@ test('pins a compiler outside all three December 30 Blood advisory ranges', asyn
   assert.deepEqual(await checkBlood(bloodVersion, records), [])
 })
 
+test('the listener and V8 hosts use a compiler outside the December 31 Blood advisory ranges', async () => {
+  const ids = [
+    'GHSA-rfwf-qxc5-m37h', 'GHSA-mq3g-3x9j-x2rh', 'GHSA-g8fj-h9pw-wf75',
+    'GHSA-g7fm-gc7q-44g5', 'GHSA-6cm7-gxgr-vvg9', 'GHSA-6gpg-65jr-9r2f',
+    'GHSA-fh5c-w35h-j4m2', 'GHSA-mqvp-pjv7-rg64', 'GHSA-q227-638j-wvfx',
+    'GHSA-7gx4-v2c3-hjjc', 'GHSA-v33x-2cfc-g365', 'GHSA-hh62-5ghf-rc9x'
+  ]
+  const records = () => Response.json(ids.map(id => advisory('<= 0.0.28', id)))
+  const blocked = await checkBlood('0.0.28', records)
+  assert.deepEqual(blocked.map(m => m.id), ids)
+  assert(blocked.every(m => m.decision === 'block'))
+  assert.deepEqual(await checkBlood('0.0.29', records), [])
+  assert.deepEqual(await checkBlood(bloodVersion, records), [])
+  assert.equal(blood.version, 'v' + bloodVersion)
+  for (const host of Object.values(report.hosts)) assert.equal(host.blood, bloodVersion)
+})
+
 test('Blood ranges compare numeric versions, skip withdrawals and include later pages', async () => {
   const earlier = advisory('>= 0.0.16, <= 0.0.22')
   const withdrawn = { ...advisory('>= 0.0.1', 'GHSA-g3q9-9p8c-499c'), state:'withdrawn', withdrawn_at:'2026-12-29T00:00:00Z' }
