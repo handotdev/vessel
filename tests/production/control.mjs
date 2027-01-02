@@ -28,13 +28,15 @@ export function matchRuns(release,control){
 
 export function launches(report){
   const rows=[]
-  let end=0
+  let start,end=0
   for(const [index,pair] of report.result.pairs.entries()){
     for(const name of pair.order){
-      const {measured:m,warmup}=pair[name]
-      for(const phase of [warmup,m]){
+      const {measured:m,warmup,checks}=pair[name]
+      const opening=checks?.opening
+      for(const phase of opening?[opening,warmup,m]:[warmup,m]){
         const begin=Date.parse(phase.start)
         assert.ok(begin>=end&&phase.wallMs>0,'Missing or overlapping measurements')
+        start??=begin
         end=begin+phase.wallMs
       }
       rows.push({pair:index+1,name,order:pair.order,start:m.start,
@@ -44,7 +46,7 @@ export function launches(report){
   }
   const finish=Date.parse(report.finished)
   assert.ok(rows.length&&finish>=end,'Missing a complete timeline')
-  return {start:Date.parse(report.result.pairs[0].A.warmup.start),finish,rows}
+  return {start,finish,rows}
 }
 
 export function diagnose(release,control){
