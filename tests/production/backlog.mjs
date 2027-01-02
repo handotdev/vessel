@@ -10,7 +10,7 @@ import { now, paced, tailTimings } from './measure.mjs'
 import { workload } from './workload.mjs'
 
 const {values:{from}}=parseArgs({options:{from:{type:'string'}}})
-const lab=prepare({from,variant:false})
+const lab=prepare({from,variant:false,expireAttempt:19})
 async function test(tls,name,engine,sameVisitor){
   // With two slots the same visitor's second request queues behind the
   // held acknowledgement. Its reply must survive both failure conditions.
@@ -146,9 +146,9 @@ async function testClock(tls,name,engine){
   }
 }
 
-// A form can reach the action and fail before its durable attempt.
-// Keep the rejection and check every earlier acknowledgement independently.
-async function testRefusal(tls,name,engine){
+// Fail on either side of the durable attempt. Keep the rejection and
+// check every earlier acknowledgement independently.
+async function testRefusal(tls,name,engine,attempted){
   const store=storage(lab.home,1)
   const front=await proxy(tls,lab.assets)
   const log=console.error
@@ -162,7 +162,7 @@ async function testRefusal(tls,name,engine){
     for(let i=0;i<19;i++)await work.next()
     const before=work.verify()
     assert.deepEqual([before.submitted,before.journal,before.shopEffects],[5,2,2])
-    store.db.exec(`CREATE TRIGGER refuse BEFORE INSERT ON attempts
+    if(!attempted)store.db.exec(`CREATE TRIGGER refuse BEFORE INSERT ON attempts
       WHEN new.operation='intent-19' BEGIN SELECT RAISE(ABORT,'private-trigger-text'); END;`)
     console.error=(tag,line,...rest)=>{
       if(tag==='Unverified workload')observed=JSON.parse(line)
@@ -170,7 +170,7 @@ async function testRefusal(tls,name,engine){
       else log(tag,line,...rest)
     }
     await assert.rejects(paced({rate:20,total:1,limit:1,send:work.next,reconcile:work.verify,inspect:work.inspect}),
-      /Unexpected 500 on nativeForm/)
+      attempted?/Unexpected 503 on nativeForm/:/Unexpected 500 on nativeForm/)
     console.error=log
     assert.equal(stop.unverified,1)
     assert.equal(stop.reconciliation,undefined)
@@ -179,9 +179,16 @@ async function testRefusal(tls,name,engine){
     assert.equal(observed.rows.length,1)
     const [row]=observed.rows
     assert.equal(row.instance,server.instance)
-    assert.deepEqual([row.status,row.index,row.executions,row.attempts,row.commits,row.current],[500,19,1,0,0,2])
-    assert.equal(row.failure?.stage,'attempt')
-    assert.deepEqual(observed.effectCheck,{status:'matched',shopEffects:2,journal:2,withoutAttempt:1})
+    assert.deepEqual([row.index,row.executions,row.denied,row.commits,row.current,row.expectedBefore],[19,1,0,0,2,2])
+    if(attempted){
+      assert.deepEqual([row.status,row.retry,row.attempts],[503,1,1])
+      assert.deepEqual(row.failure,{stage:'admit',sqlite:0})
+      assert.deepEqual(observed.effectCheck,{status:'matched',shopEffects:2,journal:2,withoutAttempt:0,afterAttempt:1})
+    }else{
+      assert.deepEqual([row.status,row.attempts],[500,0])
+      assert.equal(row.failure?.stage,'attempt')
+      assert.deepEqual(observed.effectCheck,{status:'matched',shopEffects:2,journal:2,withoutAttempt:1})
+    }
     // Change earlier evidence without altering the refused row or totals.
     // Roll back each edit and make sure we check fresh state every time.
     function corrupt(db,sql){
@@ -200,11 +207,16 @@ async function testRefusal(tls,name,engine){
     }
     const corruption=corrupt(store.db,"UPDATE executions SET operation=NULL WHERE operation='intent-3'")
     corrupt(store.db,"UPDATE attempts SET expected=0 WHERE operation='intent-8'")
+    if(attempted){
+      corrupt(store.db,"UPDATE attempts SET expected=1 WHERE operation='intent-19'")
+      corrupt(store.db,"UPDATE attempts SET owner='private-other' WHERE operation='intent-19'")
+    }
     // Swap the two previous operations consistently across both tables.
     corrupt(store.db,`UPDATE journal SET operation='temp' WHERE operation='intent-3';
       UPDATE journal SET operation='intent-3' WHERE operation='intent-8';
       UPDATE journal SET operation='intent-8' WHERE operation='temp';
-      UPDATE attempts SET operation=CASE operation WHEN 'intent-3' THEN 'intent-8' ELSE 'intent-3' END`)
+      UPDATE attempts SET operation=CASE operation WHEN 'intent-3' THEN 'intent-8' ELSE 'intent-3' END
+        WHERE operation IN ('intent-3','intent-8')`)
     const shop=new DatabaseSync(store.shop)
     try{
       // Inspection opens its own reader, so commit this edit first.
@@ -228,7 +240,8 @@ try{
   const tls=certificate(lab.home)
   for(const engine of ['blood','standalone']){
     for(const name of from?['A','B']:['B']){
-      await testRefusal(tls,name,engine)
+      await testRefusal(tls,name,engine,false)
+      await testRefusal(tls,name,engine,true)
       await testClock(tls,name,engine)
       await test(tls,name,engine,false)
       await test(tls,name,engine,true)

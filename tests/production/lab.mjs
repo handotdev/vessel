@@ -54,7 +54,7 @@ export function prepare(options) {
 }
 
 function setup({from, candidate, variant=true, names=['A','B'], publicPage:requested=false,artifactTarget=target,
-  compareShelves=false,noPrerender=false,retainBuildInputs=false,traceShelves=false}={},probe) {
+  compareShelves=false,noPrerender=false,retainBuildInputs=false,traceShelves=false,expireAttempt}={},probe) {
   assert.ok([target,'linux-arm64','linux-x64'].includes(artifactTarget))
   assert.ok([false,true,'dynamic','opt-in'].includes(requested))
   if(noPrerender){
@@ -87,6 +87,15 @@ function setup({from, candidate, variant=true, names=['A','B'], publicPage:reque
       createShop(app,{sdk:'vessel-react',reserve:!compareShelves||name==='B'})
       cpSync(join(fixture,'app'),join(app,'app'),{recursive:true})
       if(!compareShelves)instrument(app)
+      if(expireAttempt!==undefined){
+        // Only the refusal test expires a deadline between two durable
+        // writes. Keep this out of timed builds and the shipped shop.
+        assert.ok(!variant&&!compareShelves&&!probe&&Number.isSafeInteger(expireAttempt)&&expireAttempt>=0)
+        const ledger=join(app,'app/account/ledger.server.ts')
+        const source=text(ledger),hook='    stage = "admit"'
+        assert.equal(source.split(hook).length,2)
+        writeFileSync(ledger,source.replace(hook,hook+'\n    if (id === "intent-'+expireAttempt+'") until = performance.now()'))
+      }
       if(publicPage){
         mkdirSync(join(app,'app/notes'))
         const notes=text(join(fixture,'notes.tsx'))

@@ -196,9 +196,10 @@ export async function workload(lab,front,store,users,rate,limit){
     const shopEffects=shop&&read('shop',()=>scalar(shop,'SELECT count(*) n FROM changes'))
     function fault(row,stages){
       read('signals',()=>{
-        const value=store.markers.prepare('SELECT stage, sqlite FROM failures WHERE sequence=? LIMIT 1').get(row.index)
-        if(value&&stages.includes(value.stage)&&Number.isSafeInteger(value.sqlite))
-          row.failure={stage:value.stage,sqlite:value.sqlite}
+        const [value,duplicate]=store.markers.prepare('SELECT stage, sqlite FROM failures WHERE sequence=? LIMIT 2').all(row.index)
+        if(!value)return
+        if(duplicate||!stages.includes(value.stage)||!Number.isSafeInteger(value.sqlite))row.ambiguousFailure=true
+        else row.failure={stage:value.stage,sqlite:value.sqlite}
       })
     }
     try{
@@ -248,22 +249,28 @@ export async function workload(lab,front,store,users,rate,limit){
       const {bavail,bsize}=statfsSync(store.folder)
       availableMiB=Math.floor(bavail*bsize/(1024*1024))
     }catch{}
-    // A refused account write may have entered the action but failed
-    // before the attempt. Check all prior effects without accepting the
-    // response, guessing at missing rows or retrying the request.
+    // Admission can expire on either side of the durable attempt. A
+    // recorded attempt needs an unambiguous pre-update refusal. Never
+    // infer the outcome of a write or commit failure from HTTP status.
+    function refused(row){
+      if(!['nativeForm','enhancedForm'].includes(row.mode)||row.executions!==1||
+        row.denied!==0||row.ambiguousFailure)return false
+      if(row.attempts===0)return [500,503].includes(row.status)&&(!row.failure||row.failure.stage==='attempt')
+      return row.attempts===1&&row.status===503&&row.failure?.stage==='admit'&&row.failure.sqlite===0
+    }
     let effectCheck
     if(rows.length && rows.length===active.size && finished+rows.length===begun &&
-      !last.size && !Object.keys(readErrors).length &&
-      rows.every(r=>['nativeForm','enhancedForm'].includes(r.mode) &&
-        [500,503].includes(r.status) && r.executions===1 && r.denied===0 && r.attempts===0)){
+      !last.size && !Object.keys(readErrors).length && rows.every(refused)){
       try{
         verifyProxy(begun)
         for(const row of rows){
           assert.equal(row.commits,0)
           assert.equal(row.current,row.expectedBefore)
         }
-        verifyEffects()
-        effectCheck={status:'matched',shopEffects,journal,withoutAttempt:rows.length}
+        const attempted=rows.filter(row=>row.attempts===1)
+        verifyEffects(attempted)
+        effectCheck={status:'matched',shopEffects,journal,withoutAttempt:rows.length-attempted.length}
+        if(attempted.length)effectCheck.afterAttempt=attempted.length
       }catch{effectCheck={status:'failed'}}
     }
     return {availableMiB,executions,journal,shopEffects,...(effectCheck&&{effectCheck}),...(Object.keys(readErrors).length?{readErrors}:{}),
@@ -286,7 +293,7 @@ export async function workload(lab,front,store,users,rate,limit){
     assert.equal(Object.values(front.stats.engines).reduce((a,b)=>a+b,0),front.stats.forwarded)
   }
 
-  function verifyEffects(){
+  function verifyEffects(refused=[]){
     const effects=(counts.nativeForm??0)+(counts.enhancedForm??0)
     const executions=scalar(db,'SELECT count(*) n FROM executions')
     assert.equal(executions,submitted)
@@ -306,9 +313,18 @@ export async function workload(lab,front,store,users,rate,limit){
     for(let n=0;n<begun;n++){
       if(['nativeForm','enhancedForm','invalidForm'].includes(select(n,users)))assert.equal(entries[n],1)
     }
-    assert.equal(scalar(db,'SELECT count(*) n FROM attempts'),effects)
+    // Every attempt must be either a confirmed change or an exact match
+    // for one refused operation with no journal entry. Full verification
+    // never supplies exceptions and still requires one effect per attempt.
+    const attempts=effects+refused.length
+    assert.equal(scalar(db,'SELECT count(*) n FROM attempts'),attempts)
     assert.equal(scalar(db,'SELECT count(*) n FROM journal'),effects)
-    assert.equal(scalar(db,'SELECT count(DISTINCT operation) n FROM attempts'),effects)
+    assert.equal(scalar(db,'SELECT count(DISTINCT operation) n FROM attempts'),attempts)
+    for(const {index,expectedBefore} of refused){
+      const attempt=db.prepare('SELECT owner, expected FROM attempts WHERE operation=?').get('intent-'+index)
+      assert.equal(attempt.owner,owner(index%users))
+      assert.equal(attempt.expected,expectedBefore)
+    }
     assert.equal(scalar(db,`SELECT count(*) n FROM journal j JOIN attempts a USING(owner,operation)
       WHERE a.expected+1=j.revision`),effects)
     const observed=new Uint32Array(users)
