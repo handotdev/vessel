@@ -248,17 +248,32 @@ export async function workload(lab,front,store,users,rate,limit){
       const {bavail,bsize}=statfsSync(store.folder)
       availableMiB=Math.floor(bavail*bsize/(1024*1024))
     }catch{}
-    return {availableMiB,executions,journal,shopEffects,...(Object.keys(readErrors).length?{readErrors}:{}),
+    // A refused account write may have entered the action but failed
+    // before the attempt. Check all prior effects without accepting the
+    // response, guessing at missing rows or retrying the request.
+    let effectCheck
+    if(rows.length && rows.length===active.size && finished+rows.length===begun &&
+      !last.size && !Object.keys(readErrors).length &&
+      rows.every(r=>['nativeForm','enhancedForm'].includes(r.mode) &&
+        [500,503].includes(r.status) && r.executions===1 && r.denied===0 && r.attempts===0)){
+      try{
+        verifyProxy(begun)
+        for(const row of rows){
+          assert.equal(row.commits,0)
+          assert.equal(row.current,row.expectedBefore)
+        }
+        verifyEffects()
+        effectCheck={status:'matched',shopEffects,journal,withoutAttempt:rows.length}
+      }catch{effectCheck={status:'failed'}}
+    }
+    return {availableMiB,executions,journal,shopEffects,...(effectCheck&&{effectCheck}),...(Object.keys(readErrors).length?{readErrors}:{}),
       begun,verified:finished,pending:active.size,undispatched:begun-finished-active.size,
       submitted,forwarded:front.stats.forwardedPosts,statuses,omitted:active.size-rows.length,rows}
   }
 
-  function verify(){
-    assert.equal(active.size,0)
-    assert.equal(last.size,0)
-    assert.equal(finished,begun)
-    assert.equal(front.stats.requests,finished+users)
-    assert.equal(front.stats.completed,finished+users)
+  function verifyProxy(issued){
+    assert.equal(front.stats.requests,issued+users)
+    assert.equal(front.stats.completed,issued+users)
     assert.equal(front.stats.incomplete,0)
     assert.deepEqual(front.stats.statuses,{...statuses,200:(statuses[200]??0)+users})
     assert.equal(front.stats.posts,submitted)
@@ -269,6 +284,9 @@ export async function workload(lab,front,store,users,rate,limit){
     assert.equal(front.stats.assets,counts.browserAsset??0)
     assert.equal(front.stats.assets+front.stats.forwarded,front.stats.requests)
     assert.equal(Object.values(front.stats.engines).reduce((a,b)=>a+b,0),front.stats.forwarded)
+  }
+
+  function verifyEffects(){
     const effects=(counts.nativeForm??0)+(counts.enhancedForm??0)
     const executions=scalar(db,'SELECT count(*) n FROM executions')
     assert.equal(executions,submitted)
@@ -284,6 +302,10 @@ export async function workload(lab,front,store,users,rate,limit){
       entries[n]=1
       assert.ok((valid?['nativeForm','enhancedForm']:['invalidForm']).includes(select(n,users)))
     }
+    // Equal totals alone cannot rule out a missing action entry.
+    for(let n=0;n<begun;n++){
+      if(['nativeForm','enhancedForm','invalidForm'].includes(select(n,users)))assert.equal(entries[n],1)
+    }
     assert.equal(scalar(db,'SELECT count(*) n FROM attempts'),effects)
     assert.equal(scalar(db,'SELECT count(*) n FROM journal'),effects)
     assert.equal(scalar(db,'SELECT count(DISTINCT operation) n FROM attempts'),effects)
@@ -291,6 +313,7 @@ export async function workload(lab,front,store,users,rate,limit){
       WHERE a.expected+1=j.revision`),effects)
     const observed=new Uint32Array(users)
     const seen=new Uint8Array(begun)
+    const previous=new Uint32Array(users)
     for(const row of db.prepare('SELECT * FROM journal ORDER BY rowid').iterate()){
       const n=Number(row.operation.slice(7))
       assert.ok(Number.isSafeInteger(n)&&n>=0&&n<begun&&row.operation==='intent-'+n)
@@ -298,6 +321,8 @@ export async function workload(lab,front,store,users,rate,limit){
       seen[n]=1
       assert.ok(['nativeForm','enhancedForm'].includes(select(n,users)))
       assert.equal(row.owner,owner(n%users))
+      assert.ok(n+1>previous[n%users])
+      previous[n%users]=n+1
       assert.equal(row.revision,++observed[n%users])
     }
     assert.deepEqual(observed,revisions)
@@ -346,6 +371,15 @@ export async function workload(lab,front,store,users,rate,limit){
         assert.equal(row.slug,slug(i))
       }
     } finally {shop.close()}
+    return {activated,executions,effects}
+  }
+
+  function verify(){
+    assert.equal(active.size,0)
+    assert.equal(last.size,0)
+    assert.equal(finished,begun)
+    verifyProxy(finished)
+    const {activated,executions,effects}=verifyEffects()
     return {setup:users,opening,verified:finished,identities:identities.size,preparedSessions:sessions.size,
       shopSessions:activated,firstSaves:activated,
       submitted,forwarded:front.stats.forwardedPosts,executions,

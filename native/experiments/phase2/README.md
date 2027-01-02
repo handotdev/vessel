@@ -189,6 +189,8 @@ A short pilot cannot pass the gate. A failed run needs its own log and diagnosis
 
 Read `Stopped arrivals` for the counts due, issued, completed and unverified. `Partial durations` covers only verified responses in the stopped batch. A separate `Reconciled partial workload` line includes earlier warmup traffic and checks all issued changes against the journal and shop. When issued replies fail validation, `Unverified workload` records up to 32 scheduled operations after outstanding calls settle. Use the numeric index to match timing, status, admission, attempts and commits. Only the independent expected state can verify the client result. A stored effect and a client acknowledgement are separate observations. An unverified reply requires investigation. Never submit the form again automatically. A full queue still fails even when every issued request reconciles.
 
+When every unresolved request is a 500 or 503 from an account form that entered the action once and recorded no attempt, look for `effectCheck`. The driver checks the proxy, action entries, account history, shelf history and current state against the acknowledged operations. A `matched` result gives the number of changes in each store and counts the refusals in `withoutAttempt`. The requests remain unverified and the run still fails. A `failed` result means the evidence disagreed or could not be checked. Missing, incomplete or ambiguous evidence can leave the field absent. Never infer that resubmitting a write is safe from this field.
+
 If the queue exceeded two seconds, use `Occupied slots` to see which requests were active when the driver stopped admitting work. The driver waits for outstanding calls to settle. It records every occupied slot at the standard limit of 64. For larger limits it keeps the first 64 to settle and counts the rest in `omitted`. Rows are sorted by scheduled index.
 
 - `ageMs` measures time in the slot before the stop. `settledMs` measures how long the call took to settle afterward. A slot may be waiting for an earlier visit by the same shopper.
@@ -198,6 +200,8 @@ If the queue exceeded two seconds, use `Occupied slots` to see which requests we
 Each phase keeps the longest scheduled, service and dispatch delay samples. For requests taking at least 10 ms after dispatch, `tails.slow` also counts responses by type and saves the samples with the largest handler and ingress times when the server supplies them. A large handler time includes application work. A large ingress time can indicate a wait before the renderer started. Neither alone proves a storage problem.
 
 The first command below holds a committed form until the queue fails. It also queues a second visit from the same user behind the held reply. In both cases the test must reject the run, reconcile the store and report every verified reply once. A session wait longer than two seconds increments `overdueVisits` even if the queue has already failed. A clock interruption is eligible for a restart only with zero overdue visits and complete responses.
+
+The first command also refuses a form after two account changes, a save and a removal. It verifies all four changes and requires the inspector to reject damaged histories even if row counts stay identical.
 
 The second command checks the **checker** after a full `--mixed` rehearsal. It reproduces the original summary before modifying disposable copies one at a time. Every corrupted copy must fail validation with no summary, even when the real comparison already failed for performance.
 
