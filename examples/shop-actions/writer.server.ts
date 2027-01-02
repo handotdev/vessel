@@ -18,7 +18,8 @@ function begin(sql: DatabaseSync & { tryBeginImmediate?: () => boolean }) {
 }
 
 // Only one waiter per connection enters SQLite. A transaction never crosses an await.
-const waiting = new WeakMap<DatabaseSync, Promise<void>>()
+type Line = Set<() => void>
+const waiting = new WeakMap<DatabaseSync, Line>()
 
 function unavailable() {
   return new Response(null, { status: 503, headers: { "Retry-After": "1", "Cache-Control": "private, no-store" } })
@@ -65,19 +66,48 @@ function check(signal: AbortSignal, until: number) {
   if (performance.now() >= until) throw unavailable()
 }
 
+// The head retries a busy BEGIN. Other visitors keep their own deadlines
+// and can leave the line without waking everyone or taking the head's turn.
+function wait(signal: AbortSignal, until: number, line?: Line) {
+  return new Promise<void>((resolve, reject) => {
+    check(signal, until)
+    const left = Math.ceil(until - performance.now())
+    const timer = setTimeout(line ? expire : resume, line ? left : Math.min(12, left))
+    function clear() {
+      clearTimeout(timer)
+      signal.removeEventListener("abort", cancel)
+      line?.delete(resume)
+    }
+    function resume() {
+      clear()
+      resolve()
+    }
+    function cancel() {
+      clear()
+      reject(signal.reason)
+    }
+    function expire() {
+      clear()
+      reject(unavailable())
+    }
+    signal.addEventListener("abort", cancel, { once: true })
+    line?.add(resume)
+  })
+}
+
 export async function write<T>(sql: DatabaseSync, signal: AbortSignal, apply: () => T, until = performance.now() + 2000) {
-  let release: (() => void) | undefined
+  let line = waiting.get(sql)
+  // A visitor that leaves before promotion must not release someone else's turn.
+  if (line) await wait(signal, until, line)
   try {
     for (;;) {
       check(signal, until)
-      const earlier = waiting.get(sql)
-      if (earlier && !release) {
-        await earlier
-        continue
-      }
       if (begin(sql)) break
-      if (!release) waiting.set(sql, new Promise<void>(done => { release = done }))
-      await new Promise<void>(done => setTimeout(done, 12))
+      if (!line) {
+        line = new Set()
+        waiting.set(sql, line)
+      }
+      await wait(signal, until)
     }
 
     // A failure here may have an uncertain outcome. Never call apply again.
@@ -96,9 +126,10 @@ export async function write<T>(sql: DatabaseSync, signal: AbortSignal, apply: ()
       throw error
     }
   } finally {
-    if (release) {
-      waiting.delete(sql)
-      release()
+    if (line) {
+      const next = line.values().next().value
+      if (next) next()
+      else waiting.delete(sql)
     }
   }
 }
