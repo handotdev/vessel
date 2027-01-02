@@ -28,6 +28,7 @@ Use the same `npm run build` and `npm start` commands for both results.
 
 ## Startup, shutdown and workers
 
+- On Blood + Node and the Node adapter, `vessel explain` now gets its request history from asynchronous file writes. The server can handle the next request while a write is pending. If the disk is slow, the command may show the previous observation until the next update finishes.
 - Standalone prints the URL after binding the socket, including the actual port selected with `--port 0`. A busy fixed port produces an error with recovery instructions.
 - A shutdown signal can wake the Blood listener immediately. Active responses keep the same drain deadline.
 - Standalone still uses one V8 worker by default. With multiple workers, Blood can send new requests to an idle worker while a save is blocked. Each worker has separate module state. [Test this with your deployment settings](native/experiments/phase2/OPERATIONS.md#test-a-busy-worker).
