@@ -18,6 +18,8 @@ const headers={'x-bless-engine':'blood','cache-control':'private, no-store','con
 const cookie='='+key+'; HttpOnly; Path=/; SameSite=Lax; Max-Age=2592000; Secure'
 
 async function stopped(t,scenario){
+  const refusal=scenario==='refused'||scenario==='missing-forward'
+  const accountWrite=refusal||scenario==='signals'
   const home=mkdtempSync(join(tmpdir(),'vessel-inspect-'))
   t.after(()=>rmSync(home,{recursive:true,force:true}))
   const store=storage(home,1)
@@ -34,6 +36,13 @@ async function stopped(t,scenario){
       const account=path==='/account'
       store.db.prepare('INSERT INTO executions VALUES (?)').run(form.operation??form.intent)
       if(account){
+        if(refusal){
+          Object.assign(front.stats,{requests:5,completed:5,forwarded:5,posts:2,assets:0,
+            statuses:{200:3,303:1,503:1},incomplete:0,wrongEngine:0,failed:0,
+            routed:{'A-blood':5},engines:{'A-blood':5}})
+          if(scenario==='missing-forward')front.stats.forwardedPosts--
+          return {...reply,status:503,body:'private-refusal'}
+        }
         assert.equal(scenario,'signals')
         store.db.prepare('INSERT INTO attempts VALUES (?,?,0)').run('private-member-0',form.operation)
         store.markers.close()
@@ -41,7 +50,13 @@ async function stopped(t,scenario){
         assert.equal(path,'/')
         if(['saved','extra','signals','ledger','wrong-pick','wrong-log','damaged-log'].includes(scenario))
           shop.prepare('INSERT INTO picks VALUES (?,?)').run(key,form.slug)
-        if(scenario==='signals')return {...reply,status:303,headers:{...headers,location:'/'}}
+        if(refusal){
+          shop.exec('DELETE FROM pending_shelves')
+          shop.prepare('INSERT INTO sessions VALUES (?)').run(key)
+          shop.prepare('INSERT INTO first_saves VALUES (?,?)').run(key,form.slug)
+          shop.prepare('INSERT INTO picks VALUES (?,?)').run(key,form.slug)
+        }
+        if(accountWrite)return {...reply,status:303,headers:{...headers,location:'/'}}
         if(scenario==='extra')shop.exec('DELETE FROM picks')
         if(scenario==='wrong-pick')shop.exec("UPDATE picks SET slug='private-wrong-record'")
         if(scenario==='wrong-log')shop.exec("UPDATE changes SET saved=0")
@@ -60,19 +75,30 @@ async function stopped(t,scenario){
     return {...reply,body:body({records,initial:['after-rain']})}
   }}
   const work=await workload(lab,front,store,1,320,1)
-  if(scenario==='signals')for(let i=0;i<3;i++)await work.next()
-  await assert.rejects(work.next(),/Unexpected 500/)
+  if(accountWrite)for(let i=0;i<3;i++)await work.next()
+  await assert.rejects(work.next(),refusal?/Unexpected 503/:/Unexpected 500/)
   assert.throws(work.verify)
   const receipt=JSON.parse(JSON.stringify(work.inspect()))
   assert.equal(receipt.pending,1)
   assert.equal(receipt.forwarded,front.stats.forwardedPosts)
-  assert.equal(receipt.forwarded,scenario==='signals'?2:1)
-  assert.equal(receipt.rows[0].status,500)
+  assert.equal(receipt.forwarded,accountWrite&&scenario!=='missing-forward'?2:1)
+  assert.equal(receipt.rows[0].status,refusal?503:500)
+  if(!refusal)assert.equal(receipt.effectCheck,undefined)
   assert.doesNotMatch(JSON.stringify(receipt),/private|runout|[a-f0-9]{48}|intent-|after-rain|SQLITE|\.sqlite/)
   assert.throws(work.verify)
   return receipt
 }
 
+test('a refused account request can preserve proof of the prior save without validating the reply',async t=>{
+  const r=await stopped(t,'refused')
+  assert.equal(r.verified,3)
+  assert.equal(r.submitted,2)
+  assert.deepEqual(r.effectCheck,{status:'matched',journal:0,shopEffects:1,withoutAttempt:1})
+})
+test('a correct shelf cannot cover a missing proxy forward',async t=>{
+  const r=await stopped(t,'missing-forward')
+  assert.deepEqual(r.effectCheck,{status:'failed'})
+})
 for(const [scenario,expected] of [['before','unchanged'],['saved','applied'],['extra','inconsistent']]){
   test('an unverified shelf response records '+expected+' effects',async t=>{
     const receipt=await stopped(t,scenario)
