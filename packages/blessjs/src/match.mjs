@@ -43,8 +43,12 @@ export function router(routes, makeIndex) {
     const literal = literals.get(path)
     if (literal) return { route: literal, params: {} }
     if (indexed) return indexed(path)
+    // The literal lookup is complete. Split the incoming path once for
+    // every remaining pattern, including catch-all routes.
+    if (!dynamic.length || path === '/') return null
+    const segments = path.split('/')
     for (const route of dynamic) {
-      const params = parameters(route.pattern, path)
+      const params = matchSegments(route.pattern.split('/'), segments)
       if (params) return { route, params }
     }
     return null

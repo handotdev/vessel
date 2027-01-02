@@ -8,7 +8,7 @@ import { DataCache, publicRead } from './cache.mjs'
 import { prerenderFiles } from './manifest.mjs'
 import { runAction } from './action.mjs'
 import { multipartFields } from './multipart.mjs'
-import { pageTree } from './tree.mjs'
+import { pageTree, wrapLayouts } from './tree.mjs'
 import { renderWidgets } from './widget-server.mjs'
 import { pathname, parameters, serverRouter } from './match.mjs'
 import { staticStore, serveStatic } from './assets.mjs'
@@ -16,11 +16,11 @@ import {
   compressionBudget, htmlDocument, json, methodError, navigation, outgoing, prepareBody, problem, send, sendBody, webResponse
 } from './responses.mjs'
 import { encodeLoader } from './serialize.mjs'
-import { accessLog, accessLogEnabled, roundMs, traceLog } from './trace.mjs'
+import { accessLog, accessLogEnabled, roundMs, sqliteFailure, traceLog } from './trace.mjs'
 import { requestOrigin, transportOnly, validAuthority } from './origin.mjs'
 import { documentFallback, needsDocument, preparePage, problemDetails } from './document.mjs'
 import { deferredLoader, streamPage } from './stream-page.mjs'
-import { prepareRouting, routeRedirect } from './routing-config.mjs'
+import { externalPageRedirect, prepareRouting, routeRedirect } from './redirects.mjs'
 import { devFailure, failureDetails } from './dev-diagnostics.mjs'
 import { defaultBodyBytes, responseDeadline, serverLimits, uploadBudget } from './server-limits.mjs'
 import { shutdownScope } from './shutdown.mjs'
@@ -31,6 +31,7 @@ const MAX_TARGET = 8192
 const skipped = new Set(['connection', 'keep-alive', 'transfer-encoding', 'content-length', 'upgrade', 'te', 'trailer', 'expect'])
 const invalidation = Symbol.for('bless.invalidate')
 const compress = compressionBudget()
+let listView
 
 const siteOrigin = (req, configured) => configured?.origin ?? 'http://' + (req.headers.host ?? 'localhost')
 
@@ -47,8 +48,13 @@ function toRequest(req, signal, configured, route, body) {
   try {
     // A live read owns its Web Request immediately. Fill its headers once
     // instead of building and then copying a second collection.
-    const live = !route.seconds && (req.method === 'GET' || req.method === 'HEAD')
-      ? new Request(url, { method: req.method, signal }) : undefined
+    let live
+    if (!route.seconds && (req.method === 'GET' || req.method === 'HEAD')) {
+      // Only a fresh loader with a closed set of request reads can omit
+      // the link. The server still enforces the same abort and timeout.
+      const metadata = pageRead && !route.stream && route.requestMetadata === true
+      live = new Request(url, metadata ? { method:req.method } : { method:req.method, signal })
+    }
     const headers = live?.headers ?? new Headers()
     for (const key of Object.keys(req.headers)) {
       if (skipped.has(key) || transportOnly(key) || (configured && key === 'host')) continue
@@ -92,7 +98,7 @@ function apiMethods(module) {
   return available
 }
 
-function appState(directory, manifest, engine, metadata) {
+function appState(directory, manifest, engine, metadata, previousLog) {
   const match = serverRouter(manifest.routes)
   const routing = prepareRouting(manifest.routing)
   const byId = new Map(manifest.routes.map(r => [r.id, r]))
@@ -109,7 +115,6 @@ function appState(directory, manifest, engine, metadata) {
     }
   }
   const cache = new DataCache()
-  const log = traceLog(metadata, manifest.id)
   const origin = requestOrigin(process.env.VESSEL_ORIGIN ?? process.env.BLESS_ORIGIN)
   const modules = new Map()
   function select(req, path) {
@@ -123,8 +128,14 @@ function appState(directory, manifest, engine, metadata) {
   function loadModules(route) {
     if (!modules.has(route.id)) {
       manifest.memory?.prepare(route.server)
-      const pending = Promise.all(route.server.map(file => import(pathToFileURL(join(directory, file)))))
-      modules.set(route.id, pending.then(components => {
+      const pending = route.server.map(file => import(pathToFileURL(join(directory, file))))
+      // Load the optional writer alongside the first page that needs it.
+      // Concurrent routes can each have an import at the end of their own
+      // array. Use the decision made before awaiting to remove it exactly once.
+      const needsView = !listView && (route.lists || route.direct || route.listPlan)
+      if (needsView) pending.push(import('./list-view.mjs'))
+      modules.set(route.id, Promise.all(pending).then(components => {
+        if (needsView) listView = components.pop()
         modules.set(route.id, components)
         return components
       }))
@@ -132,6 +143,7 @@ function appState(directory, manifest, engine, metadata) {
     return modules.get(route.id)
   }
   const actionCache = manifest.routes.some(route=>route.seconds) ? cache : null
+  const log = traceLog(metadata, manifest.id, previousLog)
   return { manifest, cache, actionCache, log, select, assets, prebuilt, loadModules, origin, special, routing, templates: new Map() }
 }
 
@@ -173,12 +185,6 @@ async function pageFailure(app, req, res, status, changes, hint, issues, submitt
 function documentRedirect(req, res, location) {
   res.setHeader('X-Bless-Redirect', '1')
   return json(req, res, 200, { redirect: location })
-}
-
-function leavesOrigin(req, location, configured) {
-  const base = new URL(siteOrigin(req, configured))
-  const target = URL.parse(location, base)
-  return target !== null && target.origin !== base.origin
 }
 
 // Node keeps only the first Host in req.headers. Scan the original names
@@ -301,7 +307,7 @@ export function startRuntime({ directory, manifest, engine, changes, metadata = 
     server,
     update(next, activation) {
       const previous = state
-      state = appState(directory, next, engine, metadata)
+      state = appState(directory, next, engine, metadata, previous.log)
       // During first use another tab may still be fetching the previous
       // graph. Retain bounded immutable bytes only until the next file save.
       if (activation) {
@@ -312,7 +318,6 @@ export function startRuntime({ directory, manifest, engine, changes, metadata = 
           left -= entry.bytes
         }
       }
-      previous.log.flush()
       previous.cache.clear()
       previous.manifest.memory?.retire()
     },
@@ -322,9 +327,10 @@ export function startRuntime({ directory, manifest, engine, changes, metadata = 
         const timer = setTimeout(() => server.closeAllConnections(), 2500).unref()
         await new Promise(resolve => server.close(resolve))
         clearTimeout(timer)
-        state.log.flush()
       }
-      await shutdown.close()
+      // Include final responses from the drain without delaying the start
+      // of application cleanup behind a slow diagnostics volume.
+      await Promise.all([state.log.drain(), shutdown.close()])
     }
   }
 }
@@ -519,7 +525,8 @@ async function handle(req, res, current, engine, signal, changes, observation, d
       phase = 'load()'
       const before = phaseStart = performance.now()
       const load = async (workSignal, shared) => {
-        const headers = submission?.headers ?? new Headers()
+        // Action headers, streams and shared cache entries keep their full contract.
+        const headers = freshRead && route.omitHeaders === true ? undefined : submission?.headers ?? new Headers()
         const loaderRequest = shared ? new Request(request.url, { signal: workSignal }) :
           route.seconds && !submission ? new Request(request.url, request) : request
         const context = { params, request: loaderRequest, headers }
@@ -590,8 +597,14 @@ async function handle(req, res, current, engine, signal, changes, observation, d
           app.log.complete(traced, { bodyBytes, decodedBytes:bodyBytes, encoding:'identity', dataBytes, streamed:true })
         return
       }
-      const view = route.browser.islands && renderWidgets(components,data,actionData,route.browser.islands,renderToString,route.widgetLayers)
-      const markup = view ? view.markup : renderToString(pageTree(components,data,actionData))
+      const lists = route.lists && listView.compactLists
+      const direct = route.direct && components.length === 1 && !route.browser.islands
+      const prepared = route.listPlan && listView.renderListPlan(route.listPlan,data,direct)
+      const view = route.browser.islands && renderWidgets(components,data,actionData,route.browser.islands,renderToString,route.widgetLayers,lists,prepared)
+      const markup = view ? view.markup
+        : direct ? prepared || listView.renderDocumentBody(components,data,renderToString)
+        : prepared ? renderToString(wrapLayouts(components,prepared))
+        : renderToString(pageTree(components,data,actionData,lists))
       if (view) dataBytes = Buffer.byteLength(view.state)
       text = template.document(markup, view ? view.state : snapshot)
       renderMs = performance.now() - before
@@ -611,6 +624,7 @@ async function handle(req, res, current, engine, signal, changes, observation, d
     }
   } catch (error) {
     if (signal.aborted || res.destroyed) return
+    if (access) access.sqlite = sqliteFailure(error)
     if (traced && res.headersSent) {
       if (access) access.failed = true
       if (!traced.interrupted) app.log.interrupted(traced)
@@ -624,12 +638,11 @@ async function handle(req, res, current, engine, signal, changes, observation, d
         stopped(status)
         return await webResponse(req, res, error, record, observation.progress)
       }
-      const location = [301, 302, 303, 307, 308].includes(status) && error.headers.get('location')
-      if (location && navigation(req) && leavesOrigin(req, location, app.origin)) {
+      const move = navigation(req) && externalPageRedirect(error, siteOrigin(req, app.origin))
+      if (move) {
         record(200)
-        const cookies = error.headers.getSetCookie()
+        const { location, cookies, clear } = move
         if (cookies.length) res.setHeader('Set-Cookie', cookies)
-        const clear = error.headers.get('clear-site-data')
         if (clear) res.setHeader('Clear-Site-Data', clear)
         res.setHeader('Cache-Control', 'no-store')
         return documentRedirect(req, res, location)

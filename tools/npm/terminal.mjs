@@ -1,8 +1,32 @@
 // Shared by create-vessel-app and vessel. A pipe is a log, even with FORCE_COLOR.
+import { statfsSync } from 'node:fs'
 import { stripVTControlCharacters } from 'node:util'
 
 export function clean(value) {
   return stripVTControlCharacters(String(value)).replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, '')
+}
+
+// Report the working volume separately. A runtime cache, output directory
+// or signing tool can write to another device. Never mask the first error.
+export function failureMessage(error, cwd = '.') {
+  const message = String(error?.message ?? error)
+  let hint
+  for (let e = error, depth = 0; e && depth < 6 && !hint; e = e.cause, depth++) {
+    const detail = String(e.message ?? '')
+    if (e.code === 'ENOSPC' && /watch|inotify/.test(e.syscall ?? '')) continue
+    if (e.code === 'EDQUOT') hint = 'Check your storage quota and free up space before retrying.'
+    else if (e.code === 'ENOSPC' || /^Failed to write to output file: .*: no space left on device$/im.test(detail))
+      hint = 'Free up space on the output or cache volume, then retry.'
+    else if (detail.startsWith('Command failed: /usr/bin/codesign ') &&
+             /: internal error in Code Signing subsystem$/m.test(detail))
+      hint = 'Check available space for the executable and temporary signing files, then run the build again.'
+  }
+  if (!hint) return message
+  try {
+    const { bavail, bsize } = statfsSync(cwd)
+    hint += ' ' + Math.floor(bavail * bsize / 1048576) + ' MiB available on the working directory volume.'
+  } catch { /* The working directory itself can be inaccessible. */ }
+  return message + (message.endsWith('\n') ? '' : '\n') + hint
 }
 
 export const elapsed = ms => ms < 1000 ? Math.round(ms) + ' ms' : (ms / 1000).toFixed(2) + ' s'

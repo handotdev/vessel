@@ -7,6 +7,7 @@ import { specializeDocument } from '../static-view.mjs'
 import { buildModeDefines } from '../split.mjs'
 import { discover } from '../routes.mjs'
 import { inspectSource, shims, common, shimFile } from './compiler-inputs.mjs'
+import { deploymentError } from './diagnostics.mjs'
 import { packageNotices } from './compiler-notices.mjs'
 
 const here = import.meta.dirname
@@ -17,9 +18,9 @@ const entry = 'bless-bootstrap.mjs'
 // Literal import() calls let esbuild link every dependency into this script,
 // but only evaluate an application's modules once a request selects them.
 function bootstrap(root, manifest) {
-  const {id, index, boot} = manifest
-  const routes = manifest.routes.map(({id,kind,pattern,loader,seconds,js,browser,widgetLayers})=>
-    ({id,kind,pattern,loader,seconds,js,browser,widgetLayers}))
+  const {id, index, boot, routing} = manifest
+  const routes = manifest.routes.map(({id,kind,pattern,loader,omitHeaders,seconds,js,browser,special,widgetLayers,lists,direct,listPlan})=>
+    ({id,kind,pattern,loader,omitHeaders,seconds,js,browser,special,widgetLayers,lists,direct,listPlan}))
   const modules = manifest.routes.map(route => {
     const imports = [...route.layouts,route.file].map(file => `import(${JSON.stringify(join(root,file))})`)
     return `${JSON.stringify(route.id)}: () => Promise.all([${imports.join(',')}])`
@@ -27,13 +28,17 @@ function bootstrap(root, manifest) {
   // Keep unused form and widget code entirely out of the linked program,
   // including the React imports of the optional widget renderer.
   const features = []
+  if (routing) features.push(['resolveRedirect','redirects.mjs'])
   if (routes.some(route=>route.browser?.action)) features.push(['runAction','action.mjs'])
+  if (routes.some(route=>route.lists)) features.push(['compactLists','list-view.mjs'])
+  if (routes.some(route=>route.direct)) features.push(['renderDocumentBody','list-view.mjs'])
+  if (routes.some(route=>route.listPlan)) features.push(['renderListPlan','list-view.mjs'])
   if (routes.some(route=>route.browser?.islands)) features.push(['renderWidgets','widget-server.mjs'])
   return [
     `import ${JSON.stringify(join(here,'globals.mjs'))}`,
     `import { install } from ${JSON.stringify(join(here,'renderer.mjs'))}`,
     ...features.map(([name,file])=>`import { ${name} } from ${JSON.stringify(join(here,'..',file))}`),
-    `install(${JSON.stringify({id,index,boot,routes})}, {${modules.join(',')}}, {${features.map(([name])=>name).join(',')}})`
+    `install(${JSON.stringify({id,index,boot,routes,routing})}, {${modules.join(',')}}, {${features.map(([name])=>name).join(',')}})`
   ].join('\n')
 }
 
@@ -118,7 +123,7 @@ function diagnostic(root, parents, message) {
     at = parents.get(at)
   }
   const line = location.line ? `:${location.line}:${location.column+1}` : ''
-  return chain.length ? `${chain.join(' → ')}${line} — ${text}` : text
+  return chain.length ? `${chain.join(' → ')}${line} - ${deploymentError(chain,text)}` : text
 }
 
 export async function bundle(root,manifest) {
@@ -142,7 +147,7 @@ export async function bundle(root,manifest) {
     })
   } catch (error) {
     if (!error.errors) throw error
-    const messages = error.errors.slice(0,4).map(item=>diagnostic(root,parents,item))
+    const messages = [...new Set(error.errors.map(item=>diagnostic(root,parents,item)))].slice(0,4)
     throw Error(`Cannot build a standalone executable.\n${messages.join('\n')}\n${fallback}`)
   }
   const output = result.metafile.outputs['standalone.js']

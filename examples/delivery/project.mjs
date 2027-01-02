@@ -5,12 +5,12 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { appendFileSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
+import { previewArchive } from '../../tools/npm/preview.mjs'
 import { createDemo } from './create.mjs'
 
 const stage=resolve(import.meta.dirname,'../../.work/npm-release')
 const read=file=>JSON.parse(readFileSync(file,'utf8'))
-const {compact}=read(join(stage,'preview/manifest.json'))
-const {framework}=read(join(stage,'manifest.json'))
+const {archive,framework}=previewArchive('compact',stage)
 const target=resolve(process.argv[2] ?? '.work/side-a')
 function checked(file,item) {
   const bytes=readFileSync(file)
@@ -18,9 +18,6 @@ function checked(file,item) {
   assert.equal('sha512-'+createHash('sha512').update(bytes).digest('base64'),item.integrity)
   return bytes
 }
-assert.equal(compact.version,framework.version)
-assert.match(compact.filename,/^create-vessel-app-[a-z0-9.-]+\.tgz$/)
-const archive=checked(join(stage,'preview/compact',compact.filename),compact)
 const scratch=mkdtempSync(join(stage,'side-a-'))
 try {
   execFileSync('tar',['-xzf','-','-C',scratch],{input:archive})

@@ -1,6 +1,7 @@
 // Package the verified SDK for npm without changing archived runtime inputs.
 // All registry packages are built offline. This script never publishes.
 import assert from 'node:assert/strict'
+import { transformSync } from 'esbuild'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -66,11 +67,28 @@ const pack = (dir, expected, dest) => store(archive(dir, expected), dest)
 async function packCompressed(dir, dest = output) {
   const item = archive(dir)
   const path = join(stage, item.filename)
-  const gzip = await recompress(readFileSync(path))
+  const gzip = await recompress(readFileSync(path), { sdk:item.name === sdkName })
   writeFileSync(path, gzip)
   item.integrity = 'sha512-' + createHash('sha512').update(gzip).digest('base64')
   item.size = gzip.length
   return store(item, dest)
+}
+
+// Keep source positions in the application compiler and renderer. Compact
+// only the disposable npm command wrappers and their packaging helpers.
+// No bundling, resolution or transformation of application code here.
+function compactCommands(dir, names) {
+  for (const name of names) {
+    const path = join(dir, name+'.mjs')
+    const input = text(path)
+    const { code, warnings } = transformSync(input, {
+      sourcefile:name+'.mjs', format:'esm', target:'node22', charset:'utf8',
+      minify:true, legalComments:'inline'
+    })
+    assert.deepEqual(warnings,[])
+    assert.equal(code.startsWith('#!'),input.startsWith('#!'))
+    writeFileSync(path, code)
+  }
 }
 
 // Change module specifiers and framework labels only in the distribution.
@@ -100,6 +118,8 @@ try {
   cpSync(join(import.meta.dirname, 'sdk'), sdk, { recursive: true })
   stageCli(sdk, { live:true })
   await precheck(sdk)
+  compactCommands(join(sdk,'bin'), ['vessel','terminal'])
+  compactCommands(join(sdk,'src/standalone'), ['check','executable','package','payload','runtime','selection'])
   // Use the staged SDK's repository for the installer. The pinned runtime
   // archives must keep their original metadata to reproduce their checksums.
   const { repository } = json(join(sdk, 'package.json'))
@@ -155,6 +175,7 @@ try {
   rmSync(join(cli, 'bin/create-vessel.mjs'))
   const entry = join(cli, 'bin', cliName + '.mjs')
   stageInstaller(entry)
+  compactCommands(join(cli,'bin'), [cliName,'terminal'])
   const tool = {
     name: cliName, version, type: 'module', description: 'Create a Vessel app with React and TypeScript.',
     homepage: pkg.homepage, repository, license: pkg.license,
@@ -177,17 +198,25 @@ try {
     save(appFile, app)
     save(lockfile, lock)
     save(join(cli, 'package.json'), { ...tool, private: true })
-    const preview = join(output,'preview')
-    const readme = join(template,'README.md')
-    const body = text(readme)
-    writeFileSync(readme, body + '\nKeep `vendor/vessel-react.tgz` with this preview app. Before the runtime archives are public, copy the selected runtime tarball to `vendor/` before running `vessel runtime --offline`.\n')
-    const compact = await packCompressed(cli, join(preview,'compact'))
+    // The registry setup instructions do not apply to a private archive.
+    // Give both previews the offline guide and keep all starter inputs intact.
+    for (const dir of [cli, template])
+      copyFileSync(join(import.meta.dirname, 'preview.md'), join(dir, 'README.md'))
+
+    // Finish both archives before replacing either previous preview. Record
+    // the exact release so a later public-only pack cannot reuse stale bytes.
+    const preview = join(stage, 'preview')
+    const compact = await packCompressed(cli, join(preview, 'compact'))
     assert(compact.size < 1_000_000, 'The compact installer and SDK together should stay below 1 MB')
     for (const { filename } of Object.values(runtimes))
       copyFileSync(join(output, filename), join(vendor, filename))
-    writeFileSync(readme, body + '\nKeep `vendor/` with this preview app, including the offline runtime archives.\n')
     const bundled = pack(cli, version, preview)
-    save(join(preview,'manifest.json'),{version, compact, bundled})
+    const releaseSha256 = digest(join(output, 'manifest.json'))
+    save(join(preview, 'manifest.json'), { version, releaseSha256, compact, bundled })
+    const dest = join(output, 'preview')
+    mkdirSync(join(dest, 'compact'), { recursive: true })
+    for (const file of [join('compact', compact.filename), bundled.filename, 'manifest.json'])
+      renameSync(join(preview, file), join(dest, file))
   }
 } finally {
   rmSync(stage, { recursive: true, force: true })

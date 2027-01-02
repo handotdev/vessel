@@ -6,6 +6,7 @@ import { pathname, router } from './match.mjs'
 import { section } from './nav-index.mjs'
 import { inspectTrace } from './trace.mjs'
 import { packaged, lastObservation } from './standalone/inspect.mjs'
+import { standaloneBlockers } from './routes.mjs'
 
 const bytes = n => n >= 1024 ? (n / 1024).toFixed(1) + ' KiB' : n + ' B'
 const ms = n => n == null ? '-' : n.toFixed(3) + ' ms'
@@ -66,8 +67,11 @@ export function describe(root, target) {
   const entry = build.prerendered?.find(page => page.path === path)
   const canonical = entry && pageTarget(path,build.routing)
   const direct = entry && canonical === target
+  const blockers = standaloneBlockers(route)
   const fact = {
     ...(executable && {executable}),
+    ...(build.runtime && { runtime:build.runtime }),
+    standalone: { state: blockers.length ? 'requires-node' : executable ? 'packaged' : 'unchecked', blockers },
     id: build.id, mode: build.dev ? 'development' : 'production',
     route: route.pattern, kind: route.kind, file: route.file, layouts: route.layouts,
     precedence: route.pattern.includes('[') ? 'First match, literals before parameters at each segment' : 'Exact literal wins before parameters',
@@ -108,6 +112,8 @@ export function formatExplanation({ build: b, observed: t }) {
       ...(f.curl ? [`  Fetch    curl ${f.curl} + Mbed TLS ${f.mbedtls}`] : []),
       `  Private  ${bytes(s.server)} bundled server JS · ${bytes(s.routes)} route table`,
       `  Public   ${bytes(s.assets)} raw assets · ${bytes(s.compressed)} extra gzip copies`,
+      ...(f.prerender?.disabled ? ['  Built    Prerendering disabled for this executable'] : []),
+      ...(f.prerender?.pages ? [`  Built    ${f.prerender.pages} prerendered pages · ${bytes(f.prerender.bytes)} including navigation data`] : []),
       `  Largest  Estimated server contributions across all routes before packaging`,
       ...f.largest.map(item=>`           ${bytes(item.bytes)}  ${item.path}`),
       '  Report   .bless/build/standalone.json · full inventory and checksum','')
@@ -119,6 +125,13 @@ export function formatExplanation({ build: b, observed: t }) {
   ].join('\n')
   if (b.layouts.length) lines.push(`  Layouts  ${b.layouts.join(' → ')}`)
   if (b.pending) return [...lines,'','UNCOMPILED  ·  Visit this route in dev or use npm run build. No request was sent.'].join('\n')
+  if (b.runtime) {
+    lines.push('  Runtime  Blood + '+(b.runtime.selected==='node'?'Node.js':'V8')+' ('+b.runtime.policy+')')
+    for (const item of b.runtime.reasons) lines.push('           '+item.message)
+  } else if (b.standalone?.state === 'requires-node')
+    lines.push(...b.standalone.blockers.map(item=>'  Runtime  ' + item.message))
+  if (!b.runtime && b.standalone?.state === 'unchecked')
+    lines.push('  Runtime  Standalone dependencies unchecked. Run npx bless build --standalone to verify the app.')
   if (b.prerender) {
     const { target, eligible, html, json } = b.prerender
     lines.push(eligible ? `  Delivery Prerendered · ${bytes(html.bytes)} HTML · ${bytes(json.bytes)} navigation JSON` :

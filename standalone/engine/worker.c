@@ -334,13 +334,14 @@ static void sample(struct engine *e) {
     size_t queued=queue_size(&peak,&stop_pending);
     fprintf(e->metrics,"{\"time\":%lld,\"worker\":%d,\"heap\":%lld,\"allocated\":%lld,\"active\":%zu,\"queue\":%zu,\"queuePeak\":%zu,\"stopPending\":%d,\"timers\":%zu,\"fetches\":%d,\"served\":%llu,\"aborted\":%llu,\"errors\":%llu,"
         "\"faults\":%llu,\"timeouts\":%llu,\"dbBusy\":%llu,\"dbErrors\":%llu,\"dbRetries\":%llu,"
-        "\"dbRollbacks\":%llu,\"droppedEvents\":%llu,\"uploadBytes\":%llu,\"inputBytes\":%llu,"
+        "\"dbWriteDeferrals\":%llu,\"dbRollbacks\":%llu,\"droppedEvents\":%llu,\"uploadBytes\":%llu,\"inputBytes\":%llu,"
         "\"responseBytes\":%llu,\"capacityRefusals\":%llu,\"dbPrepares\":%llu,\"dbReuses\":%llu}\n",
         (long long)time(NULL),e->index,(long long)usage.memory_used_size,(long long)usage.malloc_size,
         e->pending,queued,peak,stop_pending,e->timers,n,(unsigned long long)e->served,
         (unsigned long long)e->aborted,(unsigned long long)e->errors,
         (unsigned long long)e->faults,(unsigned long long)e->timeouts,(unsigned long long)e->db_busy,
         (unsigned long long)e->db_errors,(unsigned long long)e->db_retries,
+        (unsigned long long)e->db_write_deferrals,
         (unsigned long long)e->db_rollbacks,(unsigned long long)lost_events(),
         (unsigned long long)reserved_bytes(UPLOADS),(unsigned long long)reserved_bytes(INPUTS),
         (unsigned long long)reserved_bytes(RESPONSES),(unsigned long long)refused_reservations(),

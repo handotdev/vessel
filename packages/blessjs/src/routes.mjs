@@ -4,14 +4,22 @@ import { createHash } from 'node:crypto'
 
 export const hash = input => createHash('sha256').update(input).digest('hex').slice(0, 16)
 
-// The experimental embedded runtime has a separate router baked into its host.
-export function checkStandaloneRoutes(manifest) {
-  const streamed = manifest.routes.find(route => route.stream)
-  if (streamed) throw Error(`Streaming HTML in ${streamed.file} needs a Node.js runtime. Use npm run build and npm start.`)
-  const upload = manifest.routes.find(route => route.browser?.multipart)
-  if (upload) throw Error(`Multipart actions in ${upload.file} need a Node.js runtime. Use npm run build and npm start.`)
-  if (manifest.routing || manifest.routes.some(route => route.special || route.pattern.includes('[...')))
-    throw Error('Standalone executables do not support routing configuration, custom errors or catch-all routes yet. Use npm run build and npm start.')
+export function standaloneBlockers(route) {
+  const blockers = []
+  if (route.stream) blockers.push({ feature:'stream',
+    message:`Streaming HTML in ${route.file} (${route.pattern}) needs the Node.js React streaming renderer. Remove stream for buffered HTML or use npm run build and npm start.` })
+  if (route.browser?.multipart) blockers.push({ feature:'multipart',
+    message:`Multipart actions in ${route.file} (${route.pattern}) need the Node.js file upload parser. Use URL-encoded forms without files or use npm run build and npm start.` })
+  return blockers
+}
+
+export function checkStandaloneRoutes(manifest, { embeddedRouting = false } = {}) {
+  const blockers = manifest.routes.flatMap(standaloneBlockers)
+  if (blockers.length) throw Error(blockers.map(item=>item.message).join('\n'))
+  const snapshot = !embeddedRouting && manifest.routes.find(route => route.prerender)
+  if (snapshot) throw Error(`Prerendering ${snapshot.file} requires the current Vessel runtime. Use the current vessel-react SDK or npm run build and npm start.`)
+  if (!embeddedRouting && (manifest.routing || manifest.routes.some(route => route.special || route.pattern.includes('[...'))))
+    throw Error('This legacy host cannot serve custom routing. Use the current vessel-react SDK or npm run build and npm start.')
 }
 
 const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0

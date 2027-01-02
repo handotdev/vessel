@@ -25,7 +25,7 @@ test('correlates 64-bit IDs across files and counts shared counters once',t=>{
     dbRollbacks:0,dbPrepares:1,dbReuses:3,droppedEvents:5,capacityRefusals:2,uploadBytes:0,inputBytes:0,responseBytes:0}
   const ms={routing:.04,ingress:.2,handler:1,modules:0,load:0,render:0}
   writeFileSync(log,format(fault)+format(http)+format({...http,id:'2',status:0,outcome:'disconnect'}))
-  writeFileSync(metrics,format(sample)+format({...sample,worker:0,time:12,capacityRefusals:3})+
+  writeFileSync(metrics,format(sample)+format({...sample,worker:0,time:12,capacityRefusals:3,dbWriteDeferrals:4})+
     format({...sample,time:9,served:1})+format({...sample,worker:0,time:11}))
   writeFileSync(trace,format({requestId:id,worker:1,at:10,status:500,route:secret,...ms}))
   const result=diagnose({...paths,id})
@@ -38,6 +38,10 @@ test('correlates 64-bit IDs across files and counts shared counters once',t=>{
   assert.deepEqual(result.outcomes,{complete:1,disconnect:1})
   assert.equal(result.latestProcess.capacityRefusals,3)
   assert.equal(result.latestProcess.droppedEvents,5)
+  assert.equal(result.latestByWorker[0].dbWriteDeferrals,4)
+  assert.equal(result.latestByWorker[1].dbWriteDeferrals,undefined)
+  writeFileSync(metrics,format({...sample,dbWriteDeferrals:-1}))
+  assert.equal(diagnose({log,metrics}).invalid.metrics,1)
   assert.deepEqual(result.latestByWorker.map(r=>[r.worker,r.time,r.served]),[[0,12,2],[1,10,2]])
   assert.deepEqual(result.request.events.map(r=>r.event),['error','http','trace'])
   assert.deepEqual(result.request.events[2].ms,ms)

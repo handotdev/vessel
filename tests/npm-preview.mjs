@@ -1,20 +1,64 @@
 // Exercise both private pre-publication installers with a disconnected npm.
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
+import { previewArchive } from '../tools/npm/preview.mjs'
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { digest, execute, explain, json, root, serve, text, watchErrors } from './support.mjs'
 import { launch } from '../standalone/tests/service.mjs'
+import { files } from '../standalone/vessel/shared.mjs'
 
 const release = join(root,'.work/npm-release')
-const preview = join(release,'preview')
-const { version, framework, runtimes } = json(join(release,'manifest.json'))
-const previews = json(join(preview,'manifest.json'))
+const { version, framework, generator, runtimes } = json(join(release,'manifest.json'))
 const local = process.platform + '-' + process.arch
 const pin = runtimes[local]
-assert.equal(previews.version,version)
-assert(previews.compact.size < 1_000_000)
+// A stale pack with the same version must fail before running npx.
+function checkStalePreview() {
+  const stage=mkdtempSync(join(tmpdir(),'vessel-stale-'))
+  try {
+    const preview=join(stage,'preview'), compact=join(preview,'compact')
+    mkdirSync(compact,{recursive:true})
+    const manifest=join(stage,'manifest.json')
+    copyFileSync(join(release,'preview/manifest.json'),join(preview,'manifest.json'))
+    writeFileSync(manifest,JSON.stringify({...json(join(release,'manifest.json')),framework:{...framework,integrity:'old'}}))
+    for(const kind of ['compact','bundled'])
+      assert.throws(()=>previewArchive(kind,stage),/different build/)
+    copyFileSync(join(release,'manifest.json'),manifest)
+    const file=join(compact,generator.filename)
+    const bytes=readFileSync(join(release,'preview/compact',generator.filename))
+    writeFileSync(file,bytes.subarray(1))
+    assert.throws(()=>previewArchive('compact',stage),/preview size/)
+    bytes[0]^=1
+    writeFileSync(file,bytes)
+    assert.throws(()=>previewArchive('compact',stage),/preview integrity/)
+  } finally { rmSync(stage,{recursive:true,force:true}) }
+}
+checkStalePreview()
+
+function checkStarter(home,app) {
+  // Use the public installer from this very build as the reference. Only the
+  // preview guide and the location of the pinned SDK should be different.
+  execute('tar',['-xzf',join(release,generator.filename)],home)
+  const project=join(home,'reference','my-app')
+  execute(process.execPath,['package/bin/create-vessel-app.mjs',project,'--no-install'],home)
+  const pkg=json(join(project,'package.json')), lock=json(join(project,'package-lock.json'))
+  const sdk='file:vendor/vessel-react.tgz'
+  const pin=lock.packages['node_modules/vessel-react']
+  assert.equal(pin.integrity,framework.integrity)
+  pkg.dependencies['vessel-react']=lock.packages[''].dependencies['vessel-react']=pin.resolved=sdk
+  assert.deepEqual(json(join(app,'package.json')),pkg)
+  assert.deepEqual(json(join(app,'package-lock.json')),lock)
+  const skip=path=>['README.md','package.json','package-lock.json','vendor','node_modules'].includes(path)
+  const starter=files(project,skip)
+  assert.deepEqual(files(app,skip),starter)
+  for(const path of starter)
+    assert.equal(digest(join(app,path)),digest(join(project,path)),path)
+  const guide=text(join(app,'README.md'))
+  assert.match(guide,/vendor\/vessel-react\.tgz/)
+  assert.match(guide,/npm run build -- --standalone --offline/)
+  assert.match(guide,/node_modules\/vessel-react\/README\.md/)
+  assert.doesNotMatch(guide,/create-vessel-app@latest/)
+}
 
 async function browseProject(url) {
   const { chromium } = await import('playwright')
@@ -149,9 +193,7 @@ for (const kind of ['compact','bundled']) {
   try {
     const cwd = join(home,'start here')
     mkdirSync(cwd)
-    const item = previews[kind]
-    const tgz = join(preview,kind==='compact'?'compact':'.',item.filename)
-    assert.equal('sha512-'+createHash('sha512').update(readFileSync(tgz)).digest('base64'),item.integrity)
+    const {file:tgz}=previewArchive(kind)
     // Reuse only dependency blobs. A stale extracted installer for the same
     // preview version must never satisfy this test or accumulate in the repo.
     const cache = join(home,'cache')
@@ -164,8 +206,9 @@ for (const kind of ['compact','bundled']) {
       npm_config_offline:'true',npm_config_audit:'false',npm_config_fund:'false',npm_config_update_notifier:'false',
       VESSEL_RUNTIME_CACHE:join(home,'runtime cache')
     }
-    execute('npx',['--yes','--package=file:'+tgz,'create-vessel-app','my-app','--offline'],cwd,env)
+    execute('npx',['--yes','--offline','--package=file:'+tgz,'create-vessel-app','my-app','--offline'],cwd,env)
     const app = join(cwd,'my-app'), vendor = join(app,'vendor')
+    checkStarter(home,app)
     assert.equal(json(join(app,'node_modules/vessel-react/package.json')).version,version)
     assert.equal(digest(join(vendor,'vessel-react.tgz')),digest(join(release,framework.filename)))
     const bin = join(app,'node_modules/.bin/vessel')
@@ -191,6 +234,26 @@ for (const kind of ['compact','bundled']) {
       assert.equal(response.status,200)
       assert.match(await response.text(),/Add a star/)
     } finally { await server.stop() }
+    if (kind==='bundled') {
+      const settings=join(app,'vessel.config.json')
+      const wizard=['--yes','--offline','--package=file:'+tgz,'create-vessel-app','managed','--no-install','--runtime']
+      assert.throws(()=>execute('npx',[...wizard,'maybe'],cwd,{...env,npm_config_cache:cache}),error=>
+        /Use --runtime auto, node or standalone/.test(error.stderr))
+      execute('npx',[...wizard,'auto'],cwd,{...env,npm_config_cache:cache})
+      copyFileSync(join(cwd,'managed/vessel.config.json'),settings)
+      assert.deepEqual(json(settings),{runtime:'auto'})
+      const decision={policy:'auto',selected:'standalone',reasons:[]}
+      assert.deepEqual(JSON.parse(execute(bin,['check','--json'],app,env)).runtime,decision)
+      execute('npm',['run','build'],app,env)
+      assert.deepEqual(explain(app,'/',env,bin).build.runtime,decision)
+      const selected=await launch(process.execPath,{cwd:app,env,args:[bin,'start','--port','0']})
+      try {
+        const reply=await selected.get('/')
+        assert.equal(reply.status,200)
+        assert.equal(reply.headers.get('x-bless-engine'),'standalone')
+        assert.match(await reply.text(),/Add a star/)
+      } finally {await selected.stop()}
+    }
     if (kind==='compact') {
       await checkProject(cwd,{...env,npm_config_cache:cache})
       // Keep the previous standalone out of the static export directory.

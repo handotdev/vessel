@@ -32,6 +32,7 @@ export async function checkRuntimes({ app, bin, env, fetched, release }) {
   assert.deepEqual(Object.keys(runtimes).sort(), Object.keys(pinned.hosts).sort())
   for (const [target, item] of Object.entries(runtimes)) {
     assert.equal(item.version, pinned.version)
+    assert.equal(item.hostSha256, pinned.hosts[target].sha256)
     assert.equal(digest(join(installed, 'bin/vessel-' + target)), pinned.listeners[target])
   }
   const downloaded = () => Object.values(runtimes).filter(x => fetched.has(path(x))).map(x => x.name).sort()
@@ -53,6 +54,30 @@ export async function checkRuntimes({ app, bin, env, fetched, release }) {
   const read = () => json(join(app, '.vessel/build/standalone.json'))
   const dest = join(app, 'dist/my-app')
 
+  const result = JSON.parse((await run(['check','--standalone','--json'])).stdout)
+  assert.equal(result.state, 'linked')
+  assert.equal(result.version, framework.version)
+  assert.deepEqual(result.issues, [])
+  assert.ok(result.routes.length)
+  assert.deepEqual(downloaded(), [], 'A standalone check fetched a runtime')
+  assert.ok(!existsSync(cache) && !existsSync(dest))
+  assert.equal(text(lock), before)
+
+  const verify = async target => {
+    const empty = join(env.HOME, 'no verify cache')
+    const { stdout } = await run(['verify', dest, '--json', '--target', target],
+      { VESSEL_RUNTIME_CACHE: empty, npm_config_offline: 'true' })
+    const result = JSON.parse(stdout)
+    assert.equal(result.version, framework.version)
+    assert.equal(result.runtime, pinned.version)
+    assert.equal(result.target, target)
+    assert.equal(result.hostSha256, pinned.hosts[target].sha256)
+    assert.equal(result.verified, true)
+    assert.equal(result.sha256, digest(dest))
+    assert.equal(result.build, read().build)
+    assert.equal(existsSync(empty), false)
+    assert.equal(text(lock), before)
+  }
   await assert.rejects(run(['runtime', '--target', '../bad']), /Use --target/)
   await assert.rejects(run(['runtime', '--offline']), /Could not install/)
   assert.deepEqual(downloaded(), [])
@@ -60,6 +85,7 @@ export async function checkRuntimes({ app, bin, env, fetched, release }) {
 
   await run(build)
   assert.deepEqual(downloaded(), [runtimes[local].name])
+  await verify(local)
   assert.equal(read().hostSha256, pinned.hosts[local].sha256)
   assert.equal(read().version, framework.version)
   assert.equal(read().blood, pinned.blood)
@@ -199,6 +225,8 @@ export async function checkRuntimes({ app, bin, env, fetched, release }) {
   assert.deepEqual(downloaded(), [runtimes[local].name, runtimes[foreign].name].sort())
   assert.equal(readdirSync(cache).length, 2)
   await run([...build, '--target', foreign, '--offline'], offline)
+  await verify(foreign)
+  await assert.rejects(run(['verify', '--target', local]), /different target/)
   assert.equal(read().hostSha256, pinned.hosts[foreign].sha256)
   assert.equal(read().blood, pinned.blood)
   assert.equal(text(lock), before)

@@ -37,7 +37,7 @@ export function packRuntimes(sdk, stage, pkg, release, pack) {
     ].join('\n'))
     const archive = pack(build, version)
     assert(archive.size < 24 * 1024 * 1024, 'Unexpected runtime size for ' + target)
-    runtimes[target] = { ...archive, descriptor }
+    runtimes[target] = { ...archive, descriptor, hostSha256:host.sha256 }
   }
   rmdirSync(dir)
   writeFileSync(join(sdk, 'bin/runtimes.json'), print(runtimes))

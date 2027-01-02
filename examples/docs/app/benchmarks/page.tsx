@@ -68,7 +68,9 @@ function Results({ section, data }: { section: BenchmarkSection, data: Report })
 }
 
 function revealStudy() {
-  const target = document.getElementById(location.hash.slice(1))
+  const id = location.hash.slice(1)
+  if (!id) return
+  const target = document.getElementById(id)
   const disclosure = target?.closest<HTMLDetailsElement>("details.benchmarkDetails")
   if (!target || !disclosure || disclosure.open) return
   disclosure.open = true

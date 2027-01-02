@@ -34,6 +34,7 @@ pub struct Connection {
     asset: u64 = 0,
     offset: u64 = 0,
     pending: bool = false,
+    assigned: bool = false,
     committed: bool = false,
     worker: u64 = 0,
     chunks: ChunkReader = ChunkReader {},
@@ -49,6 +50,7 @@ pub struct Runtime {
     routes: Routes,
     workers: u64,
     next: u64 = 0,
+    outstanding: Vec<u64> = [],
     draining: bool = false,
 }
 
@@ -116,7 +118,18 @@ priv fn complete_exchange(mut c: Connection) needs { Embedded, std.sys.Clock } {
     }
 }
 
-pub fn end_client(mut p: std.sys.Poller, mut c: Connection) needs { std.sys.Poll, std.sys.Net, Embedded, std.sys.Clock, std.os.Libc } {
+// Count one assignment until the first response or disconnect. A slow
+// client draining a stream still owns its worker but does not prevent
+// another request from being assigned there.
+priv fn retire(mut runtime: Runtime, mut c: Connection) {
+    if c.assigned {
+        runtime.outstanding[c.worker] = runtime.outstanding[c.worker] - 1
+        c.assigned = false
+    }
+}
+
+pub fn end_client(mut runtime: Runtime, mut p: std.sys.Poller, mut c: Connection) needs { std.sys.Poll, std.sys.Net, Embedded, std.sys.Clock, std.os.Libc } {
+    retire(mut runtime, mut c)
     if c.outcome == 0 { c.outcome = 1 }
     complete_exchange(mut c)
     if c.pending { Embedded.cancel(c.worker, c.key) }
@@ -226,13 +239,21 @@ priv fn body_ready(mut c: Connection) -> bool fails { Refusal } {
 
 priv fn dispatch(mut runtime: Runtime, mut c: Connection)
         needs { std.sys.Clock, Embedded } fails { Refusal } {
-    if direct(runtime.routes, mut c) { c.status = 200; return }
+    if c.request.id != "__check" && direct(runtime.routes, mut c) { c.status = 200; return }
     if c.request.id == "__assets" || c.request.id == "__public" { fail Refusal { status: 405 } }
     // Each request has one owner until its last byte or disconnect. Public
     // loader data can be shared without pinning rendering to one thread.
     if runtime.workers > 1 {
-        c.worker = runtime.next
-        runtime.next = (runtime.next + 1) % runtime.workers
+        // Preserve round robin for ties. A worker waiting for a database
+        // write can still have an empty mailbox.
+        let best = runtime.next
+        for i in 1..runtime.workers {
+            if runtime.outstanding[best] == 0 { break }
+            let slot = (runtime.next + i) % runtime.workers
+            if runtime.outstanding[slot] < runtime.outstanding[best] { best = slot }
+        }
+        c.worker = best
+        runtime.next = (best + 1) % runtime.workers
     }
     let result = if c.request.chunked {
         Embedded.submit(c.worker, c.key, c.request_id, c.route_ns, c.outbound, c.body)
@@ -245,15 +266,29 @@ priv fn dispatch(mut runtime: Runtime, mut c: Connection)
     else if c.request.body_len > 0 { c.inbuf.consume(c.request.body_len) }
     release_upload(mut c)
     c.phase = WAIT
+    if runtime.workers > 1 {
+        runtime.outstanding[c.worker] = runtime.outstanding[c.worker] + 1
+        c.assigned = true
+    }
     c.pending = true
     c.deadline = std.sys.Clock.now() + DEADLINE
 }
 
 // Called with the current completion pinned by the dispatch queue. One ready
 // message belongs to one live key. Never reuse it after dropping a connection.
-pub fn accept_reply(mut c: Connection, now: u64) -> bool needs { Embedded } {
+pub fn accept_reply(mut runtime: Runtime, mut c: Connection, now: u64) -> bool needs { Embedded } {
+    retire(mut runtime, mut c)
     let kind = Embedded.kind()
     if c.phase != WAIT { return false }
+    // PUBLIC_FILE resumes the mapped-file path for this exact connection.
+    // A redirect target may be ineligible because of the query or URL size.
+    if kind == 4 {
+        if c.committed || c.request.id != "__check" { return false }
+        c.pending = false
+        c.status = 200
+        c.deadline = now + DEADLINE
+        return direct(runtime.routes, mut c)
+    }
     if kind < 1 {
         if c.committed { c.outcome = 6; return false }
         refuse(mut c, 503)

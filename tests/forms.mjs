@@ -29,6 +29,18 @@ function prepare() {
     .match(/```tsx\n([\s\S]+?)\n```/)[1]
   mkdirSync(join(app,'app/preferences'))
   writeFileSync(join(app,'app/preferences/page.tsx'),packed ? preference : preference.replace('"vessel-react"','"blessjs"'))
+  mkdirSync(join(app,'app/titles'))
+  writeFileSync(join(app,'app/titles/page.tsx'),`
+    import type {LoadContext,PageProps} from '${packed?'vessel-react':'blessjs'}'
+    export function load({request}:LoadContext) {
+      const title=request.headers.get('x-book') ?? 'Guest'
+      return {books:['One','Two','Three',title], unused:'PRIVATE_BOOK_NOTE'}
+    }
+    export default function Page({data}:PageProps<typeof load>) {
+      return <main><ul>{data.books.map((book,i)=>
+        <li data-item={i} key={i} title={book}><strong>{book}</strong>#{i}</li>
+      )}</ul></main>
+    }`)
   if (!packed) return
   testSDK(app)
   const page = join(app,'app/page.tsx')
@@ -177,6 +189,7 @@ async function run() {
   assert.equal(manifest.boot,null)
   assert.equal(manifest.index,null)
   assert(manifest.routes[0].browser.action)
+  assert.equal(manifest.routes.find(r=>r.pattern==='/titles').lists,true)
   assert(!manifest.assets.some(a=>a.path.endsWith('.js')))
   const explanation = JSON.parse(command(app,['explain','/','--json'],env,bin)).build
   assert.equal(explanation.action,true)
@@ -190,6 +203,15 @@ async function run() {
       let server = await start(engine,db)
       let cookie
       try {
+        for(const value of ['Guest','"><script>end</script>&','Guest']) {
+          const response=await server.get('/titles',{headers:{'x-book':value}})
+          assert.equal(response.status,200)
+          const body=await response.text()
+          noScripts(body)
+          assert.doesNotMatch(body,/PRIVATE_BOOK_NOTE/)
+          const title=value==='Guest'?value:'&quot;&gt;&lt;script&gt;end&lt;/script&gt;&amp;'
+          assert.ok(body.includes('<li data-item="3" title="'+title+'"><strong>'+title+'</strong>#<!-- -->3</li>'))
+        }
         await checkPreferences(server)
         cookie = await checkShelf(server)
       }

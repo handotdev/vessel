@@ -151,11 +151,33 @@ Run `npx vessel export` to write a static site to `dist/`. Fixed pages without l
 
 By default, Vessel renders one path at a time. If independent loaders spend time waiting for data, try `npx vessel export --concurrency 4`. Choose a limit from 1 to 16 that fits your data source. The limit applies to generated paths within each route. Vessel finishes that route before starting another.
 
-Add `app/404.tsx` and `app/error.tsx` to render failures with `ErrorPageProps`. Set `redirects` and `trailingSlash` in `vessel.config.json` for server routing. Static hosts handle these HTTP rules and the status codes for `404.html` and `500.html`. Custom errors, catch-all routes and routing configuration require the regular server or a static export.
+Add `app/404.tsx` and `app/error.tsx` to render failures with `ErrorPageProps`. Set `redirects` and `trailingSlash` in `vessel.config.json` for server routing. Static hosts handle these HTTP rules and the status codes for `404.html` and `500.html`. The regular server and the standalone executable share route precedence, catch-all matching, redirects, slash rules and custom error pages.
 
 ## Resume public downloads
 
 For a file such as `public/clip.mp4`, the regular production server advertises `Accept-Ranges: bytes` and a strong ETag. Send one `Range` on GET. To continue a download, send the original ETag in `If-Range`. Append only a 206 response with the expected offset. A 200 response contains the whole file. Files with a precompressed copy use a weak ETag and whole responses.
+
+## Choose the production runtime
+
+Try `npx vessel check` first. It type-checks the project and previews one runtime for the whole server. It does not run loaders, fetch an executable or replace a working build. With `--json`, look for `policySource` and `applyCommand` alongside the decision and import paths. A source of `preview` or `flag` means you must pass the suggested option when building. A source of `config` means `npm run build` uses the saved policy.
+
+To apply the choice on every build, add this setting to `vessel.config.json`.
+
+```json
+{ "runtime": "auto" }
+```
+
+Keep using `npm run dev`, `npm run build` and `npm start`. Development uses Node.js. The production build records its decision. Check it with `npx vessel explain /`.
+
+- **auto** selects a Blood + V8 executable for compatible routes using React, Vessel and a narrow set of built-ins including SQLite. External server packages such as `pg`, server lifecycle hooks, streaming, multipart forms and opted-in public snapshots keep the app on Blood + Node.js. A type, linking, download or verification failure stops the build.
+- **node** pins the regular server. Use this setting for existing Node.js infrastructure or APIs outside the executable subset.
+- **standalone** requires an executable and checks portable npm dependencies during linking. A failed check never switches runtimes.
+
+Auto checks individual imports, too. For example, a named import of `setTimeout` from `node:timers/promises` can run in the executable. Importing `setImmediate` from the same module needs Node.js. The runtime report identifies the file and the import. For partially supported modules, use named imports so Vessel can check them. Namespace and default imports keep the app on Node.js.
+
+Override one build with `npm run build -- --runtime node` or `--runtime standalone`. Without a setting the regular server remains the default. The original `--standalone` flag still creates a separate executable alongside a regular build.
+
+For an executable selection, `npm start` verifies the file in `dist/` and replaces the CLI process. You can deploy just that file and run it directly without installing Node.js. The starter container includes Node.js to support either selection. Rebuild on your target platform when changing the selection. Use the current build report to identify the file. An older executable can remain in `dist/` after a Node build.
 
 ## Deploy a full-stack app
 
@@ -221,7 +243,19 @@ The JSON report shows the SDK version, local Node.js version, target, Blood comp
 
 This alpha can package a Blood server, V8 and your app into one executable. It supports a subset of Node APIs. Test with trusted apps before deploying. The standard build, development and static export need no standalone download.
 
-Browser npm packages work as usual. Server packages must link into the executable and use supported APIs. For a native Node addon or an unsupported import, use `npm run build` and `npm start`. You can keep the default listener.
+Opted-in public pages travel inside the executable. Blood can serve the built HTML and navigation JSON directly. Signed-in requests and unlisted paths still run the app. Use `npx vessel explain /hello/Emi` to inspect the route, output size and runtime after a successful build.
+
+Browser packages work as usual. Server packages must link into the executable and use supported APIs. Keep the regular build for `pg`, native Node addons, general filesystem access, `onShutdown()`, multipart actions or streaming React pages. Run `npm run build` and `npm start` to use those features with the default Blood listener.
+
+Check the installed project before downloading a runtime.
+
+```sh
+./node_modules/.bin/vessel check --standalone
+```
+
+Vessel compiles the current sources, runs the TypeScript checker and links the server imports. It uses temporary build files and leaves the installed build and executable in place. It does not run application modules or prerender loaders. With `--json`, inspect `state`, `routes` and `issues`. A blocked check exits with status 1. The report includes local build diagnostics, so keep it private. A `linked` result still needs a target build, runtime verification and a real app test.
+
+After a regular build, `npx vessel explain /path --json` exposes `build.standalone.state` for a compiled page or API. A value of `requires-node` lists route features that need the regular server. A value of `unchecked` means the dependency graph still needs to be linked. The state changes to `packaged` when the build includes an executable. Run that executable on the intended target and test every server integration.
 
 ```sh
 npm run build -- --standalone
@@ -232,9 +266,16 @@ The first build retrieves only the selected host through npm. Vessel checks the 
 ```sh
 ./node_modules/.bin/vessel runtime --target linux-x64
 npm run build -- --standalone --target linux-x64 --offline
+./node_modules/.bin/vessel verify --target linux-x64
 ```
 
+Run `vessel verify [file]` in the build directory before distributing a copy. It checks the executable offline against the last successful standalone build, including its target, SHA-256 and embedded build details. Use `--json` for CI. Keep the build reports trusted and private. Replacing the reports and executable together defeats this check.
+
+Use `vessel build --standalone --no-prerender` to run page loaders at request time, even on opted-in pages. This skips generating public snapshots. It costs more CPU on public traffic. The next normal build uses the page settings again. To require this mode in a deployment check, run `vessel verify [file] --no-prerender`. It fails on a normal build even if that build happened to generate zero snapshots. Combine it with `--target` and `--json` to check a copy before moving traffic.
+
 The other targets are `linux-arm64` and `darwin-arm64`. Build for macOS on a Mac with `codesign`. Omit `--target` to use the current machine. Set `VESSEL_RUNTIME_CACHE` to share a persistent cache between build jobs. The default is `$XDG_CACHE_HOME/vessel/runtimes` or `~/.cache/vessel/runtimes`. The executable needs neither the cache nor npm to serve requests.
+
+A standalone executable starts with one V8 worker. To try two, set `VESSEL_WORKERS=2` when starting it, or pass `--workers 2` directly to the executable. The flag takes precedence. Blood sends new work to the worker with the fewest requests waiting for a first reply. Ties rotate. Each worker has its own module state and database connections. Keep shared data in persistent storage and compare memory, CPU and tail latency under your own traffic before increasing the count.
 
 See [Vessel](https://vesseljs.com) for more.
 
@@ -303,6 +344,8 @@ Match the response's `X-Vessel-Request-Id` with `requestId` in the log. The same
 Check `outcome` alongside `status`. A response can start with 200 and then time out, disconnect or fail while streaming. A `complete` record describes the renderer finishing its response. Check the final event at the client for end-to-end delivery. Compare `durationMs` with `handlerMs` to see how long a stream stayed open after its handler ran.
 
 The log uses route patterns such as `/orders/[id]` and omits query strings, parameter values, headers, request bodies, loader results and exception messages. If the output is backed up, the next record reports how many lines were `dropped`. Requests handled entirely by the native listener or a proxy need their own ingress logs. The standalone executable does not emit these records.
+
+A regular server can include an optional `sqlite` field when an uncaught `node:sqlite` error reaches the renderer. For example, `SQLITE_BUSY` indicates contention and `SQLITE_FULL` can indicate a database or filesystem limit. The field only contains recognized names. Use it as a diagnostic hint. Verify the stored result before repeating a failed write.
 
 ## Close a database pool
 

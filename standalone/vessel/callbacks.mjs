@@ -21,7 +21,7 @@ export function directCalls(bridge,read,clock,dispatch){
     r->input_charge=m->input_charge; m->input_charge=0;
     r->next=e->requests; e->requests=r; ++e->pending;
     e->executing=0;
-    int rc=vessel_dispatch(ctx,e->dispatch,r->id,r->route,method,target,fields_in,(size_t)count,
+    int rc=vessel_dispatch(ctx,e->dispatch,r->id,r->request_id,r->route,method,target,fields_in,(size_t)count,
         m->bytes.data+m->head_len+1,m->bytes.size-m->head_len-1);
     end_db_turn(e);
     if (rc<0) report_error(ctx,"JavaScript callback");`)

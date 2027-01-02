@@ -1,0 +1,9 @@
+{
+  "name": "vessel-postgres-rehearsal",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@types/pg": "8.23.1",
+    "pg": "8.23.1"
+  }
+}

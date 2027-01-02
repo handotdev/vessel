@@ -60,6 +60,8 @@ npm run pack:npm -- --preview
 
 The listener builds optimize for size and use full link-time optimization. The standalone V8 builds keep their own compiler settings. Each build writes a receipt under `standalone/evidence/vessel`. The final two steps record and verify the changes from the archived SDK. See [npm packaging](../tools/npm/README.md#release-prerequisites) for the separate runtime release process.
 
+The default listener and the executable share the [port binder](src/listen.blood). Run an executable with `--port auto` to try 3000, 3001 and subsequent ports when a local service is already listening. Blood keeps the socket it selects. A numeric port or `PORT` stays fixed. Port 0 asks the operating system for a free port. An executable launched directly with no settings still requires port 3000.
+
 ### Refresh the listener only
 
 Use this shorter path when the compiler, embedded runtime and shared parser inputs are unchanged. Keep `runtime.patch.gz` and the standalone receipts pinned. Replace `my-listener` with a fresh run name.
@@ -135,11 +137,15 @@ An unsent request can wait 500 ms for a connection. That interval counts toward 
 
 Blood gives a replacement renderer connection a different poll token. A disconnect event for the previous connection can arrive in the same batch as a new browser request. The old event must never cancel the new response, even when the kernel has already reused the file descriptor.
 
-The [queue test](backlog-check.mjs) pauses a disposable renderer, fills its private socket and checks expiration, cancellation, direct files, fixed and chunked POST bodies, and pipelined replies. The [CLI test](../tests/native-supervisor.mjs) opens all 256 clients at once, validates a unique response for each, then repeats twice over the same connections. On Linux it also forces two renderer replacements on one browser connection and verifies that each new write is acknowledged once. A separate test kills the worker after a write commits and checks that the listener returns 502 without replaying it.
+The [queue test](backlog-check.mjs) pauses a disposable renderer, fills its private socket and checks expiration, cancellation, direct files, fixed and chunked POST bodies, and pipelined replies. The [CLI test](../tests/native-supervisor.mjs) opens all 256 clients at once, validates a unique response for each, then repeats twice over the same connections. On Linux it also forces two renderer replacements on one browser connection and verifies that each new write is acknowledged once. The CLI test also kills the worker after a write commits. Each native and enhanced POST must receive a complete 502 without a replay. Even a HEAD queued behind a POST must leave that POST's error body intact.
+
+If a renderer fails or times out before it answers a POST, the listener warns the visitor to check the submission. A single `Accept: application/vnd.vessel+json` or `Accept: application/vnd.bless+json` gets an error envelope the browser client can read. Other POSTs get HTML. Both responses use `Cache-Control: no-store` and `Vary: Accept`. The HTTP status remains 502 or 504. Once output starts the listener can only close the stream. An application still needs its own way to look up the outcome.
 
 ### Production ownership
 
 The regular CLI pins the build before replacing itself with Blood using `process.execve`. The listener keeps the CLI PID, the public port and the private listening socket. [The supervisor](src/supervisor.blood) passes that socket to one Node renderer. A replacement can accept queued connections on the same socket while files and public snapshots remain available. Three replacement attempts are allowed within 30 seconds. Further exits stop the server with a failure status. SIGINT and SIGTERM stop new accepts, allow two seconds for active responses and then stop the renderer and release the private build. If the parent disappears, the renderer also checks ownership before cleanup.
+
+On hosts with a pollable signal descriptor, SIGINT and SIGTERM wake an idle Blood listener. The listener unregisters the descriptor when it starts draining. The periodic check remains available if the host cannot register that descriptor. Both paths keep the existing time limit for active responses.
 
 Development, embedded callers, IPC launches and Node versions without `process.execve` retain the JavaScript supervisor. The direct Node adapter runs in one Node process. The standalone executable runs a different runtime with an embedded JavaScript engine.
 

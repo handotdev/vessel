@@ -80,7 +80,11 @@ export function diagnose({log,id,metrics,trace}){
     const latest=new Map()
     summary.invalid.metrics=read(metrics,r=>{
       if(!integer(r.worker,15)||!metricsKeys.every(k=>integer(r[k])))return false
-      if((latest.get(r.worker)?.time??0)<=r.time)latest.set(r.worker,select(r,workers))
+      // Older runtimes do not emit cooperative writer counts.
+      const waiting=Object.hasOwn(r,'dbWriteDeferrals')
+      if(waiting&&!integer(r.dbWriteDeferrals))return false
+      if((latest.get(r.worker)?.time??0)<=r.time)
+        latest.set(r.worker,select(r,waiting?[...workers,'dbWriteDeferrals']:workers))
       // Workers share these counters. Concurrent writes can arrive out of order.
       if((summary.latestProcess?.time??0)<=r.time)summary.latestProcess=select(r,shared)
       return true

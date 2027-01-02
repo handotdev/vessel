@@ -9,9 +9,9 @@ import { join } from 'node:path'
 import { registerRuntimes } from './npm-runtimes.mjs'
 import { json, root } from './support.mjs'
 
-export async function localRegistry(release, home, app) {
+export async function localRegistry(release, home, app, { installedPeers = false } = {}) {
   const { version, generator, framework, runtimes } = json(join(release, 'manifest.json'))
-  const cache = process.env.npm_config_cache || join(root, '.work/npm')
+  const cache = installedPeers ? join(home, 'cache') : process.env.npm_config_cache || join(root, '.work/npm')
   const metadata = new Map(), archives = new Map(), fetched = new Set(), downloads = []
   // Mirror the dependency tarballs from the checkout's npm ci by content hash.
   // npm still verifies the lockfile and installs everything into a fresh tree.
@@ -50,6 +50,24 @@ export async function localRegistry(release, home, app) {
       assert.equal(pkg.name, name)
       assert.equal(pkg.version, version)
       assert.ok(!pkg.private)
+      // An upgrade needs registry metadata for the existing peer versions.
+      // Only advertise files that the previous locked install already verified.
+      if (installedPeers && name === framework.name) {
+        const { packages } = json(join(app, 'package-lock.json'))
+        for (const peer of Object.keys(pkg.peerDependencies ?? {})) {
+          assert.match(peer, /^(?:@[a-z0-9._-]+\/)?[a-z0-9_-][a-z0-9._-]*$/)
+          const key = 'node_modules/' + peer
+          const info = json(join(app, key, 'package.json'))
+          const pin = packages[key]
+          assert.equal(info.name, peer)
+          assert.equal(info.version, pin.version)
+          assert.match(pin.integrity, /^sha512-/)
+          info.dist = { integrity:pin.integrity, tarball:origin + new URL(pin.resolved).pathname }
+          metadata.set('/' + peer, JSON.stringify({
+            name:peer, 'dist-tags':{latest:pin.version}, versions:{[pin.version]:info}
+          }))
+        }
+      }
       const path = '/' + name + '/-/' + filename
       archives.set(path, file)
       pkg.dist = { integrity, tarball: origin + path }

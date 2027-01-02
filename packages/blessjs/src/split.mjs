@@ -11,17 +11,46 @@ const reserved = new Set(['load', 'action', 'multipart', 'stream', 'cache', 'gen
 const flags = new Set(['multipart', 'stream'])
 const nameOf = node => node?.name ?? node?.value
 
-// A loader with no parameter or a closed destructuring pattern cannot
-// observe the request through its signature. Leave indirect access via
-// arguments, eval or escaped identifiers on the normal path. Only direct,
-// immutable exports qualify. Re-exports and wrappers may use any context.
-function omitsRequest(fn, source, binding) {
+// A live Request normally follows the server's deadline and disconnect
+// signal. Linking that signal also keeps weak listeners alive until GC.
+// Keep the native Request, but skip the link when every reference is
+// provably just a direct URL, method or headers read.
+function metadataOnly(binding, parameter) {
+  if (parameter.type !== 'Identifier') return false
+  const path = binding.path.isVariableDeclarator() ? binding.path.get('init') : binding.path
+  const local = path.scope.getOwnBinding(parameter.name)
+  if (!local?.constant || local.identifier !== parameter || !local.referenced) return false
+  return local.referencePaths.every(ref => {
+    const parent = ref.parentPath
+    return parent.isMemberExpression() && ref.key === 'object' && !parent.node.computed &&
+      ['method','url','headers'].includes(parent.node.property.name)
+  })
+}
+
+// Only a local, immutable loader with a closed signature can leave out
+// work on fresh reads. A wrapper, a computed key, a rest binding or any
+// indirect access keeps the complete context.
+function unusedLoaderInputs(fn, source, binding) {
   if (!binding?.constant || !['FunctionDeclaration','FunctionExpression','ArrowFunctionExpression'].includes(fn?.type)
-      || fn.generator || /arguments|eval|\\u/.test(source)) return false
-  if (!fn.params.length) return true
+      || fn.generator || /arguments|eval|\\u/.test(source)) return
+  if (!fn.params.length) return { omitRequest:true, omitHeaders:true }
   const [input] = fn.params
-  return fn.params.length === 1 && input.type === 'ObjectPattern' &&
-    input.properties.every(p => p.type === 'ObjectProperty' && !p.computed && ['params','headers'].includes(nameOf(p.key)))
+  if (fn.params.length !== 1 || input.type !== 'ObjectPattern') return
+  const names = []
+  for (const property of input.properties) {
+    if (property.type !== 'ObjectProperty' || property.computed) return
+    const name = nameOf(property.key)
+    if (!['params','request','headers','requestId','nonce'].includes(name)) return
+    names.push(name)
+  }
+  const request = names.indexOf('request')
+  const metadata = request !== -1 && request === names.lastIndexOf('request') &&
+    metadataOnly(binding, input.properties[request].value)
+  return {
+    ...(names.every(key => key === 'params' || key === 'headers') && { omitRequest:true }),
+    ...(!names.includes('headers') && { omitHeaders:true }),
+    ...(metadata && { requestMetadata:true })
+  }
 }
 
 // Inspect the actual bundled entry so sharing a chunk, changing an export
@@ -185,8 +214,12 @@ export function splitPage(source, filename = 'page.tsx', ast = parsePage(source,
   }
   const serverRoots = new Set(), clientRoots = new Set(), edges = new Map()
   const exported = new Set(), units = new Set(), remove = new Set(), edits = []
-  let bindings, seconds, prerender, omitRequest
+  let bindings, seconds, prerender, unused
   traverse(ast, { Program(path) { bindings = path.scope.bindings; path.stop() } })
+  // A server-only assignment can replace a named default export without
+  // appearing in the browser view. Do not call such an export directly.
+  const page = ast.program.body.find(node => node.type === 'ExportDefaultDeclaration')?.declaration
+  const mutablePage = page?.id && !bindings[page.id.name]?.constant
   const bindingNode = name => bindings[name]?.path.node
   for (const statement of ast.program.body) {
     if (statement.type === 'ExportAllDeclaration' && statement.exportKind !== 'type')
@@ -206,7 +239,7 @@ export function splitPage(source, filename = 'page.tsx', ast = parsePage(source,
           exported.add(item.id.name)
           serverRoots.add(item)
           if (item.id.name === 'load' && decl.kind === 'const')
-            omitRequest = omitsRequest(item.init, source, bindings.load)
+            unused = unusedLoaderInputs(item.init, source, bindings.load)
           if (item.id.name === 'prerender' && decl.kind === 'const') {
             let value = item.init
             while (['TSAsExpression','TSSatisfiesExpression'].includes(value?.type)) value = value.expression
@@ -240,7 +273,7 @@ export function splitPage(source, filename = 'page.tsx', ast = parsePage(source,
         if (decl.type === 'ClassDeclaration') fail(decl,'Use an exported load function for data, with a default React component.')
         exported.add(decl.id.name)
         serverRoots.add(decl)
-        if (decl.id.name === 'load') omitRequest = omitsRequest(decl, source, bindings.load)
+        if (decl.id.name === 'load') unused = unusedLoaderInputs(decl, source, bindings.load)
       } else if (named || statement.type === 'ExportDefaultDeclaration') clientRoots.add(decl)
     }
     if (named) for (const item of statement.specifiers ?? []) {
@@ -313,5 +346,6 @@ export function splitPage(source, filename = 'page.tsx', ast = parsePage(source,
   for (const [start, end, text] of edits.reverse()) code = code.slice(0, start) + text + code.slice(end)
   if (seconds && !exported.has('load')) fail(ast.program, 'A cache policy needs an exported load function.')
   if (exported.has('multipart') && !exported.has('action')) fail(ast.program, 'A multipart form needs an exported action function.')
-  return { code, exports: [...exported], seconds, ...(prerender && { prerender:true }), ...(omitRequest && { omitRequest:true }) }
+  return { code, exports: [...exported], seconds, ...(prerender && { prerender:true }),
+    ...(mutablePage && { mutablePage:true }), ...unused }
 }

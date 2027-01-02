@@ -109,6 +109,8 @@ try {
   assert.match(dockerfile, /^USER 65532:65532$/m)
   assert.match(dockerfile, /^RUN npm run build && npm prune --omit=dev .*--ignore-scripts/m)
   assert.doesNotMatch(dockerfile, /--standalone/)
+  assert.ok(dockerfile.includes('COPY --from=build --chown=65532:65532 /app/.vessel/executable/ ./dist/'))
+  assert.doesNotMatch(dockerfile,/COPY --from=build \/app\/dist/)
   assert.match(dockerfile, /COPY --from=build \/app\/node_modules\//)
   assert.match(dockerfile, /--chown=65532:65532 \/app\/\.vessel\/build\//)
   assert.ok(dockerfile.includes('ENTRYPOINT ["node", "node_modules/.bin/vessel", "start", "--host", "0.0.0.0"]'))
@@ -277,9 +279,9 @@ try {
     await assert.rejects(invoke('build', flag, value), /Both HTTP listeners use the same build.*vessel start/)
   assert.match((await invoke('export', '--help')).stdout, /--concurrency/)
   await assert.rejects(invoke('export', '--concurrency', '0'), error => /whole number from 1 to 16/.test(error.stderr))
-  await assert.rejects(invoke('dev', '--concurrency', '2'), error => /with vessel export/.test(error.stderr))
+  await assert.rejects(invoke('dev', '--concurrency', '2'), error => /with npx vessel export/.test(error.stderr))
   assert.match(help, /--debug/)
-  await assert.rejects(invoke('start', '--debug'), /--debug only with vessel dev/)
+  await assert.rejects(invoke('start', '--debug'), /--debug only with npx vessel dev/)
   assert.match(help, /--no-open/)
   assert.match(help, /--port.*PORT/)
   assert.match(help, /3000.*3001.*3002/)
@@ -480,10 +482,20 @@ try {
   terminal.VESSEL_RUNTIME_CACHE = runtimeCache
   await invoke('runtime','--offline')
   writeFileSync(join(api, 'route.ts'), contextAPI)
+  const retained = digest(join(app, '.vessel/build/manifest.json'))
+  await assert.rejects(invoke('check','--standalone','--json'), error => {
+    assert.equal(error.code, 1)
+    const report = JSON.parse(error.stdout)
+    assert.equal(report.state, 'blocked')
+    assert.ok(report.issues.some(({feature,message}) => feature==='link' &&
+      message.includes('@fixture/context/index.js') && message.includes('node:async_hooks')))
+    return true
+  })
+  assert.equal(digest(join(app, '.vessel/build/manifest.json')), retained)
   await assert.rejects(invoke('build', '--standalone', '--offline'), error => {
     assert.match(error.stderr, /@fixture\/context\/index\.js/)
     assert.match(error.stderr, /Unsupported Node import "node:async_hooks"/)
-    assert.match(error.stderr, /npm run build and npm start\. Both HTTP listeners run app code in Node\.js\./)
+    assert.match(error.stderr, /npx vessel build --runtime node and npm start\. Both HTTP listeners run app code in Node\.js\./)
     assert.doesNotMatch(error.stderr, /--engine node/)
     return true
   })

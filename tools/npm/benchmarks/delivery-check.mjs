@@ -20,6 +20,13 @@ const inspect=JSON.parse(execFileSync(file,['--inspect'],{env,timeout:20000}))
 assert.equal(inspect.version,version)
 assert.equal(inspect.target,target)
 assert.equal(inspect.name,'listening-shelf')
+assert.equal(meta.verified.verified,true)
+assert.equal(meta.verified.build,inspect.build)
+assert.equal(meta.verified.sha256,sha256)
+assert.equal(meta.verified.target,target)
+assert.equal(meta.verified.version,version)
+assert.equal(meta.verified.prerenderDisabled,!!inspect.prerender?.disabled)
+assert.equal(meta.verified.prerendered,inspect.prerender?.pages)
 const cwd=mkdtempSync(join(tmpdir(),'vessel-shelf-'))
 const workers=4
 const ids=new Set()
@@ -58,6 +65,9 @@ async function check(restart) {
       await Promise.all(restart.map((cookie,i)=>read(cookie,['Record '+i])))
       return
     }
+    const tempo=await send('/tempo',200)
+    assert.equal(tempo.headers.get('x-bless-cache'),meta.verified.prerenderDisabled?'none':'prerender')
+    assert.match(await tempo.text(),/data-vessel-root="0"/)
     const bytes={}
     for(const [path,plan] of Object.entries(meta.routes)) {
       const html=await (await send(path,200)).text()

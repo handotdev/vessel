@@ -4,6 +4,7 @@ import { isBuiltin } from 'node:module'
 import { transform as transformCSS } from 'lightningcss'
 import { checkBrowserGlobals, loadTraversal, parsePage, splitPage } from './split.mjs'
 import { possibleWidget, staticView } from './static-view.mjs'
+import { listPlan } from './list-plan.mjs'
 import { viewReason } from './delivery.mjs'
 import { contentPlan, widgetPlan } from './widget-plan.mjs'
 import { hash } from './routes.mjs'
@@ -68,7 +69,9 @@ function analyzePage(original, file, dev, views) {
   const action = split.exports.includes('action')
   const multipart = split.exports.includes('multipart')
   const stream = split.exports.includes('stream')
-  const server = { loader, action, multipart, stream, seconds:split.seconds, prerender:split.prerender, omitRequest:split.omitRequest }
+  const server = { loader, action, multipart, stream, seconds:split.seconds, prerender:split.prerender,
+    fixedPage:!split.mutablePage && !ast.comments?.some(node=>/@jsx/i.test(node.value)) && !/eval|\\u/.test(original),
+    omitRequest:split.omitRequest, omitHeaders:split.omitHeaders, requestMetadata:split.requestMetadata }
   const policy = { ...server, html:false }
   if (stream) return { contents:split.code, policy }
   if (!dev) {
@@ -81,11 +84,17 @@ function analyzePage(original, file, dev, views) {
       return { contents:split.code, policy:{ ...prior, ...server } }
     const client = split.code === original ? ast : parsePage(split.code, file)
     policy.html = staticView(client, false, policy)
+    const shell = policy.html
+    if (shell && loader && !action) policy.direct = true
     if (!policy.html && /<[A-Z]/.test(split.code)) {
       policy.content = contentPlan(client,policy)
       if (policy.content?.imports.size === 0) policy.html = true
       else policy.widgets = widgetPlan(client,split.code,policy)
     }
+    // The syntax check is a cost hint only. Require a proven page shell
+    // and a verified server-only or island delivery graph before using it.
+    if ((shell || policy.widgets) && loader && !action && /\.map\s*\(/.test(split.code)) policy.lists = true
+    if (policy.lists && shell) policy.listPlan = listPlan(client,split.code)
     if (!policy.html && !policy.widgets) policy.reason = viewReason(client)
     views?.set(split.code,policy)
   }

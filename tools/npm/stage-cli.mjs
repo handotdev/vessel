@@ -38,12 +38,14 @@ export function stageCli(sdk, { live = false } = {}) {
   if (live) return
   const standalone = join(sdk, 'src/standalone/package.mjs')
   const report = '    const count = result.routes === 1'
-  const contents = 'function contents(dir, manifest, app, info, nativeLicenses) {'
   const native = stageNative(sdk)
   const sourceWithPin = replace(text(standalone), 'descriptor.version !== version',
     'descriptor.version !== ' + JSON.stringify(native.version))
-  const host = replace(sourceWithPin, contents, contents + '\n  checkStandaloneRoutes(manifest)')
-  writeFileSync(standalone, "import { checkStandaloneRoutes } from '../routes.mjs'\nimport { out as terminal } from '../../bin/terminal.mjs'\n" +
+  const routes = replace(sourceWithPin,'const lines = manifest.routes.map(r=>[r.id,r.kind,r.pattern])',
+    'const {lines,assetId,embedPages} = embeddedRoutes(manifest)')
+  const assets = replace(routes,"kind === 'asset' ? '__assets' : '__public'",'assetId(kind,path)')
+  const host = replace(assets,'  if (lines.some(','  embedPages(dir,items,info)\n  if (lines.some(')
+  writeFileSync(standalone, "import { embeddedRoutes } from './manifest.mjs'\nimport { out as terminal } from '../../bin/terminal.mjs'\n" +
     replace(host, report, '    if (terminal.interactive) return { ...result, dataHint }\n' + report))
 }
 

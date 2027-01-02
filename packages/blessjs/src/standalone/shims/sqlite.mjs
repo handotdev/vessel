@@ -36,6 +36,17 @@ export class DatabaseSync {
   }
   get isOpen() { return this.#id != null }
   get isTransaction() { return native.dbTransaction(this.#handle()) }
+  // Optional Vessel extension. The caller owns the synchronous transaction
+  // on success and can yield before another attempt only on a false result.
+  tryBeginImmediate() {
+    const id = this.#handle()
+    try { return native.dbTryBegin(id) }
+    catch (error) { throw rememberFailure(error, 'exec') }
+  }
+  static {
+    // The offline checkout also stages this shim against a frozen host.
+    if (typeof native?.dbTryBegin !== 'function') delete this.prototype.tryBeginImmediate
+  }
   exec(sql) {
     const id = this.#handle()
     let query = statement(sql)

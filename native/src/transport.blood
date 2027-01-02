@@ -229,6 +229,7 @@ pub fn refuse(mut c: Connection, status: u16) {
     }
     c.to_client.clear()
     c.to_client.push_str("HTTP/1.1 $title\r\n")
+    if status == 503 { c.to_client.push_str("Retry-After: 1\r\n") }
     if uncertain { c.to_client.push_str("Vary: Accept\r\n") }
     c.to_client.push_str("Content-Type: $mime; charset=utf-8\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Bless-Engine: blood\r\nConnection: close\r\nContent-Length: ${body.len()}\r\n\r\n")
     // After the head is consumed inbuf holds body or pipelined bytes.

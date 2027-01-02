@@ -54,6 +54,11 @@ try{
         .match(/^function bootstrap\(root, manifest\) \{[\s\S]*?^\}/m)?.[0]
       assert.match(bootstrap(sdk),/runAction/)
       assert.equal(bootstrap(sdk),bootstrap(join(root,'packages/blessjs')))
+      const {scripts}=json(join(app,'package.json'))
+      assert.equal(scripts.build,'vessel build')
+      assert.equal(scripts.start,'vessel start')
+      const bundle=readFileSync(join(sdk,'src/standalone/bundle.mjs'),'utf8')
+      assert.match(bundle,/^const fallback = 'For Node dependencies use npm run build and npm start\. Both HTTP listeners run app code in Node\.js\.'$/m)
       const hooks=new Set(['src/serve.mjs','src/compile-plugins.mjs','src/standalone/package.mjs',...staged])
       for (const file of ['export.mjs','routing-config.mjs','routes.mjs','match.mjs','split.mjs'])
         assert.equal(digest(join(sdk,'src',file)),digest(join(root,'packages/blessjs/src',file)),file)
@@ -80,7 +85,9 @@ try{
       }
       for(const file of ['vessel.mjs','terminal.mjs'])
         assert.equal(digest(join(sdk,'bin',file)),digest(join(root,'tools/npm',file)))
-      assert.match(execFileSync(process.execPath,[join(sdk,'bin/vessel.mjs'),'--help'],{encoding:'utf8'}),/--no-open/)
+      const help=execFileSync(process.execPath,[join(sdk,'bin/vessel.mjs'),'--help'],{encoding:'utf8'})
+      assert.match(help,/--no-open/)
+      assert.doesNotMatch(help,/--runtime\b/)
     }else if(!legacy){
       assert.equal(lock.integrity,runtime.integrity)
       assert.equal(lock.version,sdkVersion)

@@ -142,7 +142,41 @@ export function addDatabaseCheck(app) {
     export function GET() {
       const db = new DatabaseSync('capabilities.sqlite')
       try {
-        // Exercise normal generated columns and triggers on the patched host.
+        const cols = db.prepare(\`
+          SELECT 1 AS label, 2 AS label, 'own' AS "__proto__", NULL AS constructor,
+            3 AS "7", char(65,0,66) AS "café", 1.25 AS price, x'00FF' AS art,
+            x'' AS empty, 9007199254740991 AS hi, -9007199254740991 AS lo
+        \`)
+        const row = cols.get()!
+        const bytes = row.art
+        if (Object.getPrototypeOf(row) !== null || row.label !== 2 || row['__proto__'] !== 'own' ||
+            row.constructor !== null || row['7'] !== 3 || row['café'] !== 'A\\0B' || row.price !== 1.25 ||
+            row.hi !== Number.MAX_SAFE_INTEGER || row.lo !== Number.MIN_SAFE_INTEGER ||
+            !(row.empty instanceof Uint8Array) || row.empty.length ||
+            !(bytes instanceof Uint8Array) || bytes.length !== 2 || bytes[0] || bytes[1] !== 255)
+          throw Error('Unexpected SQLite types')
+        bytes[1] = 0
+        const again = cols.all()[0]
+        const desc = Object.getOwnPropertyDescriptor(again, 'label')
+        if (!desc?.enumerable || !desc.writable || !desc.configurable ||
+            !(again.art instanceof Uint8Array) || again.art[1] !== 255)
+          throw Error('SQLite values must be owned by the result')
+        const wide = Array.from({ length: 80 }, (_, i) => 'v+' + i + ' AS c' + i).join(',')
+        const list = db.prepare('WITH nums(v) AS (VALUES (10),(20),(30)) SELECT ' + wide + ' FROM nums ORDER BY v').all()
+        if (list.length !== 3 || list.some((item, n) => Object.getPrototypeOf(item) !== null ||
+            Object.keys(item).length !== 80 || Object.values(item).some((v, i) => v !== 10*(n+1)+i)))
+          throw Error('Wide SQLite result changed')
+        const empty = db.prepare('SELECT 1 AS n WHERE 0')
+        if (empty.get() !== undefined || empty.all().length) throw Error('Expected empty results')
+        db.exec('CREATE TEMP TABLE tracks(id INTEGER PRIMARY KEY); INSERT INTO tracks VALUES (1),(2)')
+        const cached = db.prepare('SELECT * FROM tracks WHERE id >= ? ORDER BY id')
+        if (Object.keys(cached.get(1)!).join() !== 'id') throw Error('Unexpected initial schema')
+        db.exec("ALTER TABLE tracks ADD COLUMN title TEXT DEFAULT 'Moon'")
+        const changed = cached.all(1)
+        if (changed.length !== 2 || changed[1].id !== 2 || changed[1].title !== 'Moon')
+          throw Error('Expected recompiled SQLite columns')
+        // Ordinary generated columns and triggers must still compose after
+        // the expression depth and defensive mode backports.
         db.exec(\`
           CREATE TEMP TABLE sale(price INTEGER, quantity INTEGER,
             subtotal INTEGER GENERATED ALWAYS AS (price * quantity) VIRTUAL,
@@ -154,6 +188,20 @@ export function addDatabaseCheck(app) {
           END;
           INSERT INTO sale(price,quantity) VALUES (12,3),(2,5);
         \`)
+        const invoice = db.prepare('SELECT sum(amount) AS paid FROM journal').get()
+        const lines = db.prepare('SELECT subtotal, total FROM sale ORDER BY price').all()
+        if (invoice?.paid !== 56 || lines.length !== 2 || lines[0].subtotal !== 10 ||
+            lines[0].total !== 15 || lines[1].subtotal !== 36 || lines[1].total !== 41)
+          throw Error('Generated columns or trigger results changed')
+        for (const bad of ['SELECT 1 UNION ALL SELECT 9007199254740992', 'SELECT -9007199254740992']) {
+          let rejected = false
+          try { db.prepare(bad).all() } catch (error) { rejected = error instanceof RangeError }
+          if (!rejected) throw Error('Unsafe integer escaped a SQLite result')
+        }
+        let failed = false
+        try { db.prepare("SELECT 1 UNION ALL SELECT json('broken')").all() }
+        catch (error) { failed = (error as {code?: string}).code === 'ERR_SQLITE_ERROR' }
+        if (!failed || cached.get(2)?.title !== 'Moon') throw Error('SQLite step recovery failed')
         return Response.json(db.prepare(\`
           SELECT sqlite_version() AS version,
             (SELECT sum(subtotal) FROM sale) AS subtotal,
@@ -183,5 +231,5 @@ export async function checkDatabase(server, host) {
     version: host.sqlite, omitted: 1, fts3: 0, fts4: 0, fts5: 0, rtree: 0, modules: 0,
     subtotal: 46, recorded: 56, eachValue: 7, treeValue: 7, binaryEach: 7, binaryTree: 7
   })
-  console.log('Verified SQLite ' + result.version + ' JSON support without FTS, R-Tree or extension loading on ' + host.target)
+  console.log('Verified SQLite ' + result.version + ' row semantics and JSON without FTS, R-Tree or extension loading on ' + host.target)
 }
