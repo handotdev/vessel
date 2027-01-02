@@ -96,6 +96,82 @@ test('a cancelled contender never starts a transaction after the writer releases
   assert.equal(db.isTransaction,false)
 })
 
+test('a queued writer can expire or disconnect while its predecessor still waits for SQLite',async t=>{
+  const {db,other,values}=fixture(t)
+  const signal=new AbortController().signal
+  const cancelled=new AbortController(),reason=new Error('visitor left')
+  const received=[],entered=[]
+  function save(id,request=signal,until){
+    return write(db,request,()=>{
+      entered.push(id)
+      db.prepare('INSERT INTO changes VALUES (?)').run(id)
+    },until)
+  }
+  other.exec('BEGIN IMMEDIATE')
+  const first=save(1)
+  const expired=save(2,signal,performance.now()+30)
+  const left=save(3,cancelled.signal)
+  const last=save(4)
+  const failures=Promise.all([
+    assert.rejects(left,e=>e===reason).then(()=>received.push('cancelled')),
+    assert.rejects(expired,e=>e.status===503&&e.headers.get('Retry-After')==='1').then(()=>received.push('expired'))
+  ])
+  cancelled.abort(reason)
+  let before
+  try{
+    await new Promise(done=>setTimeout(done,100))
+    before={received:[...received],entered:[...entered],values:values()}
+  }finally{
+    other.exec('ROLLBACK')
+    await Promise.all([first,last,failures])
+  }
+  assert.deepEqual(before,{received:['cancelled','expired'],entered:[],values:[]})
+  assert.deepEqual(entered,[1,4])
+  assert.deepEqual(values(),[1,4])
+  assert.equal(db.isTransaction,false)
+})
+
+test('a cancelled queue head hands the lock to the next visitor without reordering survivors',async t=>{
+  const {db,other,values}=fixture(t)
+  const cancel=new AbortController(),signal=new AbortController().signal
+  const entered=[]
+  function save(id,request=signal){
+    return write(db,request,()=>{
+      entered.push(id)
+      db.prepare('INSERT INTO changes VALUES (?)').run(id)
+    })
+  }
+  other.exec('BEGIN IMMEDIATE')
+  const first=save(1,cancel.signal)
+  const rest=Array.from({length:8},(_,i)=>save(i+2))
+  const aborted=assert.rejects(first,{name:'AbortError'})
+  cancel.abort()
+  other.exec('ROLLBACK')
+  await Promise.all([aborted,...rest])
+  assert.deepEqual(entered,[2,3,4,5,6,7,8,9])
+  assert.deepEqual(values(),entered)
+  await save(10)
+  assert.deepEqual(values(),[2,3,4,5,6,7,8,9,10])
+})
+
+test('a failing promoted writer rolls back and hands off exactly once',async t=>{
+  const {db,other,values}=fixture(t)
+  const signal=new AbortController().signal
+  const seen=[],error=new Error('reject second change')
+  const save=id=>write(db,signal,()=>{
+    seen.push(id)
+    db.prepare('INSERT INTO changes VALUES (?)').run(id)
+    if(id===2)throw error
+  })
+  other.exec('BEGIN IMMEDIATE')
+  const first=save(1),second=assert.rejects(save(2),e=>e===error),last=save(3)
+  other.exec('ROLLBACK')
+  await Promise.all([first,second,last])
+  assert.deepEqual(seen,[1,2,3])
+  assert.deepEqual(values(),[1,3])
+  assert.equal(db.isTransaction,false)
+})
+
 for(const errcode of [5,261])test('busy '+errcode+' inside an action or at commit cannot replay the callback',async t=>{
   const {db,values}=fixture(t)
   const signal=new AbortController().signal

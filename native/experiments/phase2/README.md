@@ -69,6 +69,20 @@ To keep the proof, add `--record .work/record-shop.html`. The demo captures five
 npm run demo:production -- --verify --isolated --from "$previous" --record .work/record-shop.html --output .work/record-shop.json
 ```
 
+### Stop a live executable behind nginx
+
+The [nginx rehearsal](../../../tests/production/nginx.mjs) runs both standalone builds behind the same TLS endpoint. Prepare the checkout and previous SDK as above. Cache the [client image](../../../tools/npm/template/Dockerfile.vercel) and the nginx image pinned in the test for the target platform. The test runs offline on a private Docker network. It publishes no ports and mounts no host directories.
+
+```sh
+node tests/production/nginx.mjs --from "$previous" --output .work/nginx.json
+```
+
+The default Linux architecture matches the test driver. Pass `--target linux-arm64` or `--target linux-x64` to select it explicitly. Use a new output file for each run. A translated run checks functionality only.
+
+Each trial starts two unprivileged servers. Each server contains one executable and six shared libraries. A separate Node client reads an HTML form on the previous version and submits it on the candidate. While a second visitor saves, the controller stops the candidate before commit in one trial and after commit in the other. Expect one 502 per trial. The client checks the durable journal and the previous server's view before resubmitting only the rolled-back save. It also checks a deliberate duplicate and a stale form. Both visitors must finish with exactly one change each.
+
+The client keeps one HTTP/2 connection open through both switches. The test compares each response with nginx's upstream address and status, checks both builds' hashed assets on every visit and verifies the action counts independently in SQLite. The test uses the shop's private crash controls and same-host shared memory. It does not test power loss or qualify a hosted deployment. Never expose this fixture as an application.
+
 ## Prepare a checkout
 
 Use Node 22 with `node:sqlite`, npm 10, Git, tar, OpenSSL, Chrome and a supported macOS ARM64 or glibc Linux target. Match the CI Node release for qualification. On macOS the benchmark meter uses Clang and executable assembly needs codesign. Check [the native instructions](../../README.md) before changing binaries. The pinned npm hosts and listeners are restored from this checkout. A source compiler is unnecessary for these tests.
@@ -189,9 +203,19 @@ A short pilot cannot pass the gate. A failed run needs its own log and diagnosis
 
 Read `Stopped arrivals` for the counts due, issued, completed and unverified. `Partial durations` covers only verified responses in the stopped batch. A separate `Reconciled partial workload` line includes earlier warmup traffic and checks all issued changes against the journal and shop. When issued replies fail validation, `Unverified workload` records up to 32 scheduled operations after outstanding calls settle. Use the numeric index to match timing, status, admission, attempts and commits. Only the independent expected state can verify the client result. A stored effect and a client acknowledgement are separate observations. An unverified reply requires investigation. Never submit the form again automatically. A full queue still fails even when every issued request reconciles.
 
+When every unresolved request is a 500 or 503 from an account form that entered the action once and recorded no attempt, look for `effectCheck`. The driver checks the proxy, action entries, account history, shelf history and current state against the acknowledged operations. A `matched` result gives the number of changes in each store and counts the refusals in `withoutAttempt`. The requests remain unverified and the run still fails. A `failed` result means the evidence disagreed or could not be checked. Missing, incomplete or ambiguous evidence can leave the field absent. Never infer that resubmitting a write is safe from this field.
+
+If the queue exceeded two seconds, use `Occupied slots` to see which requests were active when the driver stopped admitting work. The driver waits for outstanding calls to settle. It records every occupied slot at the standard limit of 64. For larger limits it keeps the first 64 to settle and counts the rest in `omitted`. Rows are sorted by scheduled index.
+
+- `ageMs` measures time in the slot before the stop. `settledMs` measures how long the call took to settle afterward. A slot may be waiting for an earlier visit by the same shopper.
+- If present, `resumedMs` shows when that wait ended relative to the stop. A positive value means the driver sent the request after admission had already closed.
+- `verified: false` means the client could not confirm the reply. Check the journal before inferring whether a write took effect. Verified rows can include the operation type, server instance, HTTP status and selected server timings.
+
 Each phase keeps the longest scheduled, service and dispatch delay samples. For requests taking at least 10 ms after dispatch, `tails.slow` also counts responses by type and saves the samples with the largest handler and ingress times when the server supplies them. A large handler time includes application work. A large ingress time can indicate a wait before the renderer started. Neither alone proves a storage problem.
 
 The first command below holds a committed form until the queue fails. It also queues a second visit from the same user behind the held reply. In both cases the test must reject the run, reconcile the store and report every verified reply once. A session wait longer than two seconds increments `overdueVisits` even if the queue has already failed. A clock interruption is eligible for a restart only with zero overdue visits and complete responses.
+
+The first command also refuses a form after two account changes, a save and a removal. It verifies all four changes and requires the inspector to reject damaged histories even if row counts stay identical.
 
 The second command checks the **checker** after a full `--mixed` rehearsal. It reproduces the original summary before modifying disposable copies one at a time. Every corrupted copy must fail validation with no summary, even when the real comparison already failed for performance.
 
@@ -287,6 +311,25 @@ npm run bench:rehearsal -- --mode compare --engine blood --mix shop --probe acco
   --from "$previous" --rounds 16 --seconds 16 --warm 4 --rate 800 --users 640 \
   --idle 11 --output .work/profile-account.json
 ```
+
+### Split file latency into driver delay and time after dispatch
+
+Use this diagnostic if a file gets slower at p99 in the full shop. Start from a complete shop comparison for the same engine, commit and archives. Choose fresh output names.
+
+```sh
+npm run bench:rehearsal -- --mode compare --engine standalone --mix shop \
+  --from "$previous" --rounds 16 --seconds 16 --warm 4 --rate 800 --users 640 \
+  --idle 11 --probe files --output .work/standalone-files.json
+node tests/production/files.mjs \
+  --comparison .work/beta/mixed/final-standalone-shop.json \
+  --probe .work/standalone-files.json --output .work/standalone-files-report.json
+```
+
+Use `--engine blood` and the matching default comparison for Blood + Node. The probe sets the full comparison defaults above, including a 64-client limit. It rejects a different plan before building. It keeps the same validation, launch order and idle checks. Only timed file requests get extra records. Each row holds the scheduled index, active client count, delay, service and total time. The last three values use integer microseconds.
+
+Read `publicFile` and `browserAsset` separately. The app server serves `/probe.txt`. The proxy serves a different hashed JavaScript file. The report reconstructs the file latency summary and cross-checks the slow requests against the existing driver records. It then selects the slowest 1% by total time in each process, eight requests per file, and averages the stages of those same requests in milliseconds. `driverMajority` counts the selected requests that spent more time waiting for dispatch than in service. `atLimit` counts those that used the last client slot. A full set of slots alone cannot prove that a request waited in the queue.
+
+Time after dispatch includes the proxy, server, response transfer and client checks. It does not isolate the listener. Percentiles for the two stages can come from different requests. Keep the original release result, even when the instrumented run points in another direction.
 
 ### Fill and recover the shelf pool
 

@@ -8,7 +8,7 @@ import { Worker } from 'node:worker_threads'
 import { prepareMeter, snapshot } from '../../bench/system.mjs'
 import { checkElapsed, now, stamp } from './clock.mjs'
 
-export { now }
+export { now, series as latencySeries }
 // Preserve equality after a JSON round trip for small negative deltas.
 export const round=n=>Math.round(n*1000)/1000 + 0
 export const percentile=(numbers,p)=>[...numbers].sort((a,b)=>a-b)[Math.max(0,Math.ceil(numbers.length*p/100)-1)]
@@ -130,6 +130,38 @@ export function tailTimings(){
   }
 }
 
+// Create this recorder only when the queue has already failed. Each
+// outstanding dispatch still holds its original index and admission time.
+function occupiedSlots(active, waiting) {
+  const at=now(), rows=[]
+  const modes=new Set(['shopForm','nativeForm','enhancedForm','invalidForm','saved','identity','health',
+    'homeData','detail','browserAsset','publicFile','accountHtml','accountData','shopHtml',
+    'privateHtml','privateData','publicHtml','publicData','reserve'])
+  const instances=new Set(['A-blood','B-blood','A-standalone','B-standalone','assets'])
+  return {
+    settle(index,admitted,end,reply){
+      if(rows.length===64)return
+      const row={index,ageMs:round(at-admitted),settledMs:round(end-at),verified:!!reply}
+      rows.push(row)
+      if(!reply)return
+      // Restrict diagnostics to known labels and numeric timings. Never
+      // allow an optional header or a late exception to mask the stop.
+      try{
+        const {mode,instance,status,resumedAt}=reply
+        if(modes.has(mode))row.mode=mode
+        if(instances.has(instance))row.instance=instance
+        if(Number.isInteger(status)&&status>=100&&status<=599)row.status=status
+        if(Number.isFinite(resumedAt))row.resumedMs=round(resumedAt-at)
+        const {timing}=reply
+        if(typeof timing==='string')addTimings(row,timing)
+      }catch{row.incompleteMetadata=true}
+    },
+    report(){
+      return {active,waiting,omitted:active-rows.length,rows:rows.sort((a,b)=>a.index-b.index)}
+    }
+  }
+}
+
 // The total includes every arrival, even when the driver is late. Separate
 // the time spent waiting for a driver slot from actual dispatch to completion.
 export async function paced({rate,total,limit=64,send,tick,tails,reconcile,inspect}){
@@ -138,7 +170,7 @@ export async function paced({rate,total,limit=64,send,tick,tails,reconcile,inspe
   const clock=new Worker(new URL('./arrivals.mjs',import.meta.url),{workerData:{rate,total}})
   const arrivalClock={ticks:0,largestBatch:0,lagMs:0,at:0,active:0,waiting:0}
   const sessionWait={count:0,totalMs:0,maxMs:0}
-  let overdueVisits=0
+  let overdueVisits=0,backlog
   let start,wall,startSpan,issued=0,due=0,active=0,completed=0,peak=0,queuePeak=0,lastError,previousDue
   let resolve
   const settled=new Promise(done=>{resolve=done})
@@ -149,12 +181,13 @@ export async function paced({rate,total,limit=64,send,tick,tails,reconcile,inspe
   async function dispatch(n){
     const at=start+(n+1)*1000/rate
     const admitted=now()
+    let verified,end
     active++
     peak=Math.max(peak,active)
     try{
       const stage=tails?.stage,concurrency=active
       const result=await send(n)
-      const end=now()
+      end=now()
       // Account for a visit waiting on an earlier reply as dispatch
       // delay. The slot stays occupied and the original deadline stands.
       const sent=result.resumedAt??admitted
@@ -174,6 +207,7 @@ export async function paced({rate,total,limit=64,send,tick,tails,reconcile,inspe
       service.record(end-sent)
       statuses[status]=(statuses[status]??0)+1
       completed++
+      verified=result
       // send() already verified the reply. Retain its timing and status
       // so the store can reconcile the write even when the visit was late.
       if(sent-admitted>2000){
@@ -182,6 +216,7 @@ export async function paced({rate,total,limit=64,send,tick,tails,reconcile,inspe
       }
     }catch(error){fail(error)}
     finally{
+      if(backlog)backlog.settle(n,admitted,end??now(),verified)
       active--
       if((completed===total||lastError)&&!active)resolve()
       else if(!lastError && issued<due)dispatch(issued++)
@@ -226,7 +261,10 @@ export async function paced({rate,total,limit=64,send,tick,tails,reconcile,inspe
       tick?.(due)
       while(issued<due && active<limit && !lastError)dispatch(issued++)
       queuePeak=Math.max(queuePeak,due-issued)
-      if(due-issued>rate*2)fail(Error('Backlog exceeded two seconds at '+due))
+      if(due-issued>rate*2){
+        if(!lastError)backlog=occupiedSlots(active,due-issued)
+        fail(Error('Backlog exceeded two seconds at '+due))
+      }
     }catch(error){fail(error)}
   })
   await settled
@@ -284,6 +322,7 @@ export async function paced({rate,total,limit=64,send,tick,tails,reconcile,inspe
     }
     console.error('Stopped arrivals',JSON.stringify({rate,total,previousDue,due,issued,completed,unverified:issued-completed,
       peak,queuePeak,statuses,overdueVisits,reconciliation}))
+    if(backlog)console.error('Occupied slots',JSON.stringify(backlog.report()))
     // Late completions still help explain a failure. Keep these measurements
     // separate from the single-use restart record and every successful run.
     if(completed){
