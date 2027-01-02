@@ -91,3 +91,19 @@ export async function profiledAccount(lab,front,store,users,skip,rate,limit){
     (path,options)=>path==='/account'&&!options.form&&(options.headers.accept==='text/html'?'accountHtml':'accountData'))
   return wrap(await workload(lab,observe,store,users,rate,limit))
 }
+
+// Install on the timed window alone, before the first arrival. The existing
+// timing checks run first. Store only the selected file positions, in integer
+// microseconds. Completion order need not agree with scheduled order.
+export function observeFiles(tails){
+  const samples={publicFile:[],browserAsset:[]}
+  const record=tails.record
+  tails.record=(index,stage,active,reply,delay,service)=>{
+    record(index,stage,active,reply,delay,service)
+    if(reply.mode==='publicFile'||reply.mode==='browserAsset'){
+      samples[reply.mode].push([index,active,Math.round(delay*1000),
+        Math.round(service*1000),Math.round((delay+service)*1000)])
+    }
+  }
+  return samples
+}

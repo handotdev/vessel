@@ -19,7 +19,7 @@ assert.ok(mix==='shop'||(mode!=='soak'&&mix==='public'))
 const config={mode,engine,peer,mix}
 if(values.probe!==undefined){
   assert.ok(mode==='compare','Only compare mode supports probes')
-  if(values.probe==='account')assert.equal(mix,'shop','Profile the shop account in the shop workload')
+  if(['account','files'].includes(values.probe))assert.equal(mix,'shop','Use the shop workload for this probe')
   else{
     assert.equal(mix,'public','Use these probes on public comparisons')
     assert.ok(['html-first','data-first','all-live','file-gaps','varied','dynamic','opt-in'].includes(values.probe))
@@ -27,9 +27,11 @@ if(values.probe!==undefined){
   config.probe=values.probe
 }
 const defaults=mode==='soak'?{rate:320,seconds:3600,cycles:120,users:10000,warm:5,limit:64,cooldown:12}:
+  config.probe==='files'?(await import('./compare.mjs')).pairedPlan:
   {rate:640,seconds:10,rounds:8,users:512,warm:3,limit:64}
 for(const [key,value] of Object.entries(defaults)){
   const n=Number(values[key]??value)
+  if(config.probe==='files')assert.equal(n,value,'File probe requires --'+key+' '+value)
   assert.ok(Number.isSafeInteger(n)&&n>0,key)
   config[key]=n
 }
@@ -70,6 +72,7 @@ try {
   const run=mode==='soak'?soak:(await import('./compare.mjs'))[method]
   const result=await run(lab,tls,perf,config)
   const report={...lab.report,machine:perf.machine,config,result,finished:new Date().toISOString()}
+  if(config.probe==='files')report.qualifies=false
   if(control){
     // Both process labels use the very same compiled app. Keep the
     // control distinct from a release comparison in every receipt.

@@ -883,13 +883,27 @@ test('the control checks the recorded launch order, including warmup and the fin
   const phase=t=>({start:start(t),wallMs:50,scheduled:{p99:4},service:{p99:3},delay:{p99:1}})
   const at=t=>({warmup:phase(t),measured:phase(t+50)})
   const result={pairs:[{order:'AB',A:at(0),B:at(100)},{order:'BA',B:at(200),A:at(300)}]}
-  const {rows}=launches({result,finished:start(400)})
+  const {rows,start:first}=launches({result,finished:start(400)})
+  assert.equal(first,Date.parse(start(0)))
   assert.deepEqual(rows.map(r=>r.name),['A','B','B','A'])
   assert.equal(rows[2].driverP99,1)
   assert.equal(rows[2].serviceP99,3)
   assert.throws(()=>launches({result,finished:start(399)}),/timeline/)
   result.pairs[1].B.warmup.start=start(199)
   assert.throws(()=>launches({result,finished:start(400)}),/overlap/)
+})
+
+test('shop launches include reservations before warmup in both launch orders',()=>{
+  const start=t=>new Date(1000+t).toISOString()
+  const phase=t=>({start:start(t),wallMs:50,scheduled:{p99:4},service:{p99:3},delay:{p99:1}})
+  const at=t=>({checks:{opening:phase(t)},warmup:phase(t+50),measured:phase(t+100)})
+  for(const order of ['AB','BA']){
+    const pair={order,[order[0]]:at(0),[order[1]]:at(150)}
+    const report={result:{pairs:[pair]},finished:start(300)}
+    assert.equal(launches(report).start,Date.parse(start(0)))
+    pair[order[1]].checks.opening.start=start(149)
+    assert.throws(()=>launches(report),/overlap/)
+  }
 })
 
 test('clean builds must balance both orders and reproduce each complete executable',()=>{

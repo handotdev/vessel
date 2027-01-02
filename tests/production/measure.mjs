@@ -8,7 +8,7 @@ import { Worker } from 'node:worker_threads'
 import { prepareMeter, snapshot } from '../../bench/system.mjs'
 import { checkElapsed, now, stamp } from './clock.mjs'
 
-export { now }
+export { now, series as latencySeries }
 // Preserve equality after a JSON round trip for small negative deltas.
 export const round=n=>Math.round(n*1000)/1000 + 0
 export const percentile=(numbers,p)=>[...numbers].sort((a,b)=>a-b)[Math.max(0,Math.ceil(numbers.length*p/100)-1)]

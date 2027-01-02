@@ -7,6 +7,8 @@ import { cpu, stop } from './soak.mjs'
 import { workload } from './workload.mjs'
 import { publicReads } from './public.mjs'
 
+export const pairedPlan=Object.freeze({rounds:16,seconds:16,rate:800,warm:4,users:640,idle:11,limit:64})
+
 async function roundTrip(lab,tls,{sample},name,{engine,rate,seconds,warm,limit,users,mix,idle,probe,signedInterval,delivery}) {
   const store=storage(lab.home,users)
   const front=await proxy(tls,lab.assets)
@@ -14,19 +16,23 @@ async function roundTrip(lab,tls,{sample},name,{engine,rate,seconds,warm,limit,u
   try {
     server=await replica(lab.builds[name],engine,store,front.origin,{metrics:'workers'})
     front.route(server)
+    const fileProbe=probe==='files'
     let work
-    if(probe){
+    if(probe&&!fileProbe){
       const {profiledAccount,profiledReads}=await import('./profile.mjs')
       work=probe==='account'?await profiledAccount(lab,front,store,users,rate*warm,rate,limit)
         :profiledReads(lab,front,server,users,probe,rate*warm,signedInterval)
     }else work=mix==='public'?publicReads(lab,front,server,users,{dynamic:delivery==='live'}):await workload(lab,front,store,users,rate,limit)
     const offer=duration=>({rate,total:rate*duration,limit,send:work.next,tails:tailTimings(),reconcile:work.verify,inspect:work.inspect})
+    const observe=fileProbe?(await import('./profile.mjs')).observeFiles:undefined
     const warmup=await paced(offer(warm))
-    // Reuse the three existing process samples. Keep diagnostics out of timed traffic.
+    // Reuse the three existing process samples for the descriptor breakdown.
     const split=engine==='blood'&&mix==='public'&&!!idle
     const before=sample(server,split)
     const warmConnections=idle&&front.connections()
-    const measured=await paced(offer(seconds))
+    const timed=offer(seconds)
+    const fileSamples=observe?.(timed.tails)
+    const measured=await paced(timed)
     const after=sample(server,split)
     assert.equal(front.inflight,0)
     front.route()
@@ -55,7 +61,7 @@ async function roundTrip(lab,tls,{sample},name,{engine,rate,seconds,warm,limit,u
       metrics.idleFds=retention.retained.fds
       metrics.idleRssMiB=retention.retained.rssMiB
     }
-    if(probe){
+    if(probe&&!fileProbe){
       for(const [mode,values] of Object.entries(checks.profile)){
         assert.equal(values.count,measured.byWork[mode].count)
         for(const field of ['p50','p95','p99']){
@@ -67,7 +73,8 @@ async function roundTrip(lab,tls,{sample},name,{engine,rate,seconds,warm,limit,u
         }
       }
     }
-    return {name,warmup,measured,before,after,checks,exit,metrics,readinessRequests:1,retention}
+    return {name,warmup,measured,before,after,checks,exit,metrics,readinessRequests:1,retention,
+      ...(fileProbe&&{fileSamples})}
   } finally {
     await front.close()
     try{await server?.close()}finally{store.close()}
