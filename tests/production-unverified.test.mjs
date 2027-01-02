@@ -18,7 +18,8 @@ const headers={'x-bless-engine':'blood','cache-control':'private, no-store','con
 const cookie='='+key+'; HttpOnly; Path=/; SameSite=Lax; Max-Age=2592000; Secure'
 
 async function stopped(t,scenario){
-  const refusal=scenario==='refused'||scenario==='missing-forward'
+  const admitted=scenario.startsWith('attempt-')
+  const refusal=admitted||scenario==='refused'||scenario==='missing-forward'
   const accountWrite=refusal||scenario==='signals'
   const home=mkdtempSync(join(tmpdir(),'vessel-inspect-'))
   t.after(()=>rmSync(home,{recursive:true,force:true}))
@@ -41,6 +42,19 @@ async function stopped(t,scenario){
             statuses:{200:3,303:1,503:1},incomplete:0,wrongEngine:0,failed:0,
             routed:{'A-blood':5},engines:{'A-blood':5}})
           if(scenario==='missing-forward')front.stats.forwardedPosts--
+          if(admitted){
+            const attempt=store.db.prepare('INSERT INTO attempts VALUES (?,?,?)')
+            const who=scenario==='attempt-owner'?'private-other':'private-member-0'
+            if(scenario!=='attempt-missing')attempt.run(who,form.operation,scenario==='attempt-revision'?1:0)
+            if(scenario==='attempt-extra')attempt.run(who,'private-other',0)
+            if(scenario==='attempt-duplicate')attempt.run(who,form.operation,0)
+            const fault=store.markers.prepare('INSERT INTO failures VALUES (3,?,?)')
+            if(scenario!=='attempt-unknown')fault.run(scenario==='attempt-write'?'write':'admit',scenario==='attempt-code'?5:0)
+            if(scenario==='attempt-conflict')fault.run('commit',0)
+            if(scenario==='attempt-commit')store.db.prepare('INSERT INTO journal VALUES (?,?,1)').run(who,form.operation)
+            if(scenario==='attempt-state')store.db.exec('UPDATE members SET revision=1')
+            if(scenario==='attempt-denied')store.markers.prepare('INSERT INTO denied VALUES (?)').run(form.operation)
+          }
           return {...reply,status:503,body:'private-refusal'}
         }
         assert.equal(scenario,'signals')
@@ -95,6 +109,19 @@ test('a refused account request can preserve proof of the prior save without val
   assert.equal(r.submitted,2)
   assert.deepEqual(r.effectCheck,{status:'matched',journal:0,shopEffects:1,withoutAttempt:1})
 })
+test('a durable attempt refused before the update preserves proof without verifying the request',async t=>{
+  const r=await stopped(t,'attempt-refused')
+  assert.equal(r.verified,3)
+  assert.equal(r.submitted,2)
+  assert.deepEqual(r.rows[0].failure,{stage:'admit',sqlite:0})
+  assert.deepEqual(r.effectCheck,{status:'matched',journal:0,shopEffects:1,withoutAttempt:0,afterAttempt:1})
+})
+for(const reason of ['owner','revision','extra','commit','state','missing','conflict','duplicate','unknown','write','code','denied']){
+  test('a refused attempt cannot cover inconsistent evidence for '+reason,async t=>{
+    const r=await stopped(t,'attempt-'+reason)
+    assert.notEqual(r.effectCheck?.status,'matched')
+  })
+}
 test('a correct shelf cannot cover a missing proxy forward',async t=>{
   const r=await stopped(t,'missing-forward')
   assert.deepEqual(r.effectCheck,{status:'failed'})
