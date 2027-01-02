@@ -69,6 +69,20 @@ To keep the proof, add `--record .work/record-shop.html`. The demo captures five
 npm run demo:production -- --verify --isolated --from "$previous" --record .work/record-shop.html --output .work/record-shop.json
 ```
 
+### Stop a live executable behind nginx
+
+The [nginx rehearsal](../../../tests/production/nginx.mjs) runs both standalone builds behind the same TLS endpoint. Prepare the checkout and previous SDK as above. Cache the [client image](../../../tools/npm/template/Dockerfile.vercel) and the nginx image pinned in the test for the target platform. The test runs offline on a private Docker network. It publishes no ports and mounts no host directories.
+
+```sh
+node tests/production/nginx.mjs --from "$previous" --output .work/nginx.json
+```
+
+The default Linux architecture matches the test driver. Pass `--target linux-arm64` or `--target linux-x64` to select it explicitly. Use a new output file for each run. A translated run checks functionality only.
+
+Each trial starts two unprivileged servers. Each server contains one executable and six shared libraries. A separate Node client reads an HTML form on the previous version and submits it on the candidate. While a second visitor saves, the controller stops the candidate before commit in one trial and after commit in the other. Expect one 502 per trial. The client checks the durable journal and the previous server's view before resubmitting only the rolled-back save. It also checks a deliberate duplicate and a stale form. Both visitors must finish with exactly one change each.
+
+The client keeps one HTTP/2 connection open through both switches. The test compares each response with nginx's upstream address and status, checks both builds' hashed assets on every visit and verifies the action counts independently in SQLite. The test uses the shop's private crash controls and same-host shared memory. It does not test power loss or qualify a hosted deployment. Never expose this fixture as an application.
+
 ## Prepare a checkout
 
 Use Node 22 with `node:sqlite`, npm 10, Git, tar, OpenSSL, Chrome and a supported macOS ARM64 or glibc Linux target. Match the CI Node release for qualification. On macOS the benchmark meter uses Clang and executable assembly needs codesign. Check [the native instructions](../../README.md) before changing binaries. The pinned npm hosts and listeners are restored from this checkout. A source compiler is unnecessary for these tests.
