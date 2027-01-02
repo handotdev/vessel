@@ -98,7 +98,7 @@ function apiMethods(module) {
   return available
 }
 
-function appState(directory, manifest, engine, metadata) {
+function appState(directory, manifest, engine, metadata, previousLog) {
   const match = serverRouter(manifest.routes)
   const routing = prepareRouting(manifest.routing)
   const byId = new Map(manifest.routes.map(r => [r.id, r]))
@@ -115,7 +115,6 @@ function appState(directory, manifest, engine, metadata) {
     }
   }
   const cache = new DataCache()
-  const log = traceLog(metadata, manifest.id)
   const origin = requestOrigin(process.env.VESSEL_ORIGIN ?? process.env.BLESS_ORIGIN)
   const modules = new Map()
   function select(req, path) {
@@ -144,6 +143,7 @@ function appState(directory, manifest, engine, metadata) {
     return modules.get(route.id)
   }
   const actionCache = manifest.routes.some(route=>route.seconds) ? cache : null
+  const log = traceLog(metadata, manifest.id, previousLog)
   return { manifest, cache, actionCache, log, select, assets, prebuilt, loadModules, origin, special, routing, templates: new Map() }
 }
 
@@ -307,7 +307,7 @@ export function startRuntime({ directory, manifest, engine, changes, metadata = 
     server,
     update(next, activation) {
       const previous = state
-      state = appState(directory, next, engine, metadata)
+      state = appState(directory, next, engine, metadata, previous.log)
       // During first use another tab may still be fetching the previous
       // graph. Retain bounded immutable bytes only until the next file save.
       if (activation) {
@@ -318,7 +318,6 @@ export function startRuntime({ directory, manifest, engine, changes, metadata = 
           left -= entry.bytes
         }
       }
-      previous.log.flush()
       previous.cache.clear()
       previous.manifest.memory?.retire()
     },
@@ -328,9 +327,10 @@ export function startRuntime({ directory, manifest, engine, changes, metadata = 
         const timer = setTimeout(() => server.closeAllConnections(), 2500).unref()
         await new Promise(resolve => server.close(resolve))
         clearTimeout(timer)
-        state.log.flush()
       }
-      await shutdown.close()
+      // Include final responses from the drain without delaying the start
+      // of application cleanup behind a slow diagnostics volume.
+      await Promise.all([state.log.drain(), shutdown.close()])
     }
   }
 }
